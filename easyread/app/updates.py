@@ -17,8 +17,7 @@ from ..server import http
 from .log import log
 from ..library.store import read_json, write_json_atomic
 
-REPO = "Edwardxlai/easyread"
-API = f"https://api.github.com/repos/{REPO}/releases/latest"
+REPO = ""  # 研墨暂不发布安装包：空着就不联网检查（研墨上游是 Edwardxlai/easyread）
 EVERY = 24 * 3600   # 成功问到后多久再问
 RETRY = 3 * 3600    # 没问到（没网）多久后再试
 _lock = threading.Lock()
@@ -38,7 +37,7 @@ def newer(latest: str, current: str = __version__) -> bool:
 
 
 def _fetch() -> dict:
-    req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json", "User-Agent": f"EasyRead/{__version__}"})
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest", headers={"Accept": "application/vnd.github+json", "User-Agent": f"YanMo/{__version__}"})
     with http.urlopen(req, timeout=8) as r:
         rel = json.loads(r.read())
     return {"latest": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url") or f"https://github.com/{REPO}/releases/latest",
@@ -50,7 +49,11 @@ def check(force: bool = False) -> dict:
 
     failed：最近一次去问 GitHub 没问到（记在缓存里，没到重试时间也一直算失败）。latest 仍是上次问到的版本，页面不能据此说“已经是最新版”。
     """
-    out = {"current": __version__, "latest": "", "newer": False, "enabled": bool(config.load().get("check_updates", True)), "failed": False}
+    out = {"current": __version__, "latest": "", "newer": False, "enabled": bool(config.load().get("check_updates", True)), "failed": False,
+           "available": bool(REPO)}
+    if not REPO:
+        out["enabled"] = False
+        return out
     if not out["enabled"] and not force:
         return out
     with _lock:  # 两个页面同时打开只问一次

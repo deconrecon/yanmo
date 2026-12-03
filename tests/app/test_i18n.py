@@ -47,7 +47,7 @@ class I18nTest(unittest.TestCase):
                 self.assertEqual(i18n.tr("已导入 {n} 篇", n=3), "已导入 3 篇")
 
     def test_inject(self):
-        page = '<html lang="zh-CN">\n<head><title>EasyRead</title></head>'
+        page = '<html lang="zh-CN">\n<head><title>研墨</title></head>'
         self.assertNotIn("pr-i18n", i18n.inject(page, "zh"))
         with mock.patch.object(i18n, "en_dict", lambda: {"设置": "Settings</script>"}):
             out = i18n.inject(page, "en")
@@ -66,7 +66,7 @@ class I18nTest(unittest.TestCase):
             self.assertEqual(re.findall(r"\{\w+\}", key), re.findall(r"\{\w+\}", traditional[key]), key)
         with mock.patch.object(i18n, "lang", lambda: "zh-Hant"):
             self.assertEqual(i18n.tr("设置"), "設定")
-        out = i18n.inject('<html lang="zh-CN"><head><title>EasyRead</title></head>', "zh-Hant")
+        out = i18n.inject('<html lang="zh-CN"><head><title>研墨</title></head>', "zh-Hant")
         self.assertIn('<html lang="zh-Hant"', out)
         self.assertIn('id="pr-i18n"', out)
 

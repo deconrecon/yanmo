@@ -167,7 +167,10 @@ def listing(cfg: dict) -> dict:
                     "detail": (actual_of(m.get("model", "")) or m.get("model") or _claude_default()) if e == "claude"
                     else m.get("model") or (tr("{model}（跟随 Codex 默认）", model=codex_default_model()) if e == "codex" and codex_default_model() else "")})
     default = (cfg.get("chat") or {}).get("default") or (out[0]["id"] if out else "")
+    from ..yanmo import fallback, task_models  # 研墨：按任务选模型、额度用完的备用顺序
     return {"models": out, "default": default, "answer_prompts": cfg.get("answer_prompts", {}),
+            "tasks": task_models.chosen(cfg), "task_list": task_models.task_list(),
+            "fallbacks": fallback.sanitize((cfg.get("chat") or {}).get("fallbacks"), out),
             "translate": translation_id(cfg), "presets": [{"id": p["id"], "name": p["name"], "models": p.get("models", []), "api": p.get("api", "chat")} for p in PRESETS]}
 
 

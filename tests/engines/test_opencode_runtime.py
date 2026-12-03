@@ -1,4 +1,4 @@
-"""Direct OpenCode calls must not depend on an EasyRead-specific agent."""
+"""Direct OpenCode calls must not depend on an YanMo-specific agent."""
 import json
 import unittest
 from pathlib import Path
@@ -21,7 +21,7 @@ class OpenCodeRuntimeTest(unittest.TestCase):
             self.assertFalse((root / ".opencode").exists())
             self.assertFalse((root / "opencode.json").exists())
             self.assertEqual(Path(kwargs["env"]["PWD"]), root.resolve())
-            self.assertEqual(args, ["opencode", "run", "--format", "json", "--title", "EasyRead translation"])
+            self.assertEqual(args, ["opencode", "run", "--format", "json", "--title", "YanMo translation"])
             return Mock(poll=Mock(return_value=0))
 
         with patch.object(opencode_cli, "path", return_value="opencode"), \

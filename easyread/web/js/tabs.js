@@ -43,7 +43,7 @@
     }
     const tab = tabs.get(id);
     syncTheme(tab);
-    document.title = tab.button.textContent + " · EasyRead";
+    document.title = tab.button.textContent + " · " + PR.t("研墨");
     tab.node.scrollIntoView({ block: "nearest", inline: "nearest" });
     tab.frame.contentWindow.focus();
     rememberTabs();
@@ -129,10 +129,10 @@
     }, true);
     doc.addEventListener("keydown", keyboard, true);
     const updateTitle = () => {
-      const title = tab.id === "library" ? t("文献库") : (doc.title.replace(/\s*[·|–-]\s*EasyRead.*$/i, "") || t("论文"));
+      const title = tab.id === "library" ? t("文献库") : (doc.title.replace(/\s*[·|–-]\s*(?:研墨|YanMo).*$/i, "") || t("论文"));
       tab.button.textContent = title; tab.button.title = title;
       tab.frame.title = title;
-      if (active === tab.id) document.title = title + " · EasyRead";
+      if (active === tab.id) document.title = title + " · " + PR.t("研墨");
     };
     tab.observer?.disconnect();
     tab.observer = new MutationObserver(updateTitle);

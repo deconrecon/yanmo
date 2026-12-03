@@ -1,7 +1,7 @@
 [project]
-name = "easyread"
-version = "1.5.1"
-description = "EasyRead：把英文论文读成舒服的中文——后台翻译、对照原文、批注笔记、文献库"
+name = "yanmo"
+version = "0.1.0"
+description = "研墨：论文阅读、翻译、批注与研究工作区（基于 EasyRead）"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
+yanmo = "easyread.app.cli:main"
 easyread = "easyread.app.cli:main"
 
 [build-system]

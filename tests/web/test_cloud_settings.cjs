@@ -15,13 +15,13 @@ function setup(confirm = true) {
     api: async (url, opts) => {
       calls.push([url, opts]);
       if (url.endsWith("location")) return s.cloud;
-      if (url.endsWith("inspect")) return { path: "D:/sync/EasyRead", papers: 2, writable: true };
+      if (url.endsWith("inspect")) return { path: "D:/sync/YanMo", papers: 2, writable: true };
       if (url.endsWith("move")) return { ok: true, old_path: "C:/library", message: "Restart" };
     },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/library/settings-cloud.js"), "utf8"), { window: { PR } });
   PR.libraryLocationNotice = (data) => calls.push(["notice", data]);
-  const click = (action) => PR.settingsTabs.cloud.click({ target: { closest: () => ({ dataset: { cloud: action, path: "D:/sync/EasyRead" } }) } }, s);
+  const click = (action) => PR.settingsTabs.cloud.click({ target: { closest: () => ({ dataset: { cloud: action, path: "D:/sync/YanMo" } }) } }, s);
   return { PR, s, calls, click };
 }
 
@@ -41,10 +41,10 @@ test("cloud merge requires confirmation and locks further changes until restart"
   await click("merge");
   const move = calls.find(([url]) => url.endsWith("/move"));
   assert.equal(move[1].body.mode, "merge");
-  assert.equal(move[1].body.path, "D:/sync/EasyRead");
+  assert.equal(move[1].body.path, "D:/sync/YanMo");
   assert.ok(calls.findIndex(([url]) => url === "confirm") < calls.indexOf(move));
   assert.equal(s.cloud.restart_required, true);
-  assert.match(PR.settingsTabs.cloud.render(s), /Close|请关掉 EasyRead/);
+  assert.match(PR.settingsTabs.cloud.render(s), /Close|请关掉研墨/);
   await click("copy");
   assert.equal(calls.filter(([url]) => url.endsWith("/move")).length, 1);
 });
@@ -57,13 +57,13 @@ test("cancelled confirmation never changes the library location", async () => {
 
 test("cloud settings say where the library is now and keep other drives one click away", () => {
   const { PR, s } = setup();
-  for (const candidates of [[], [{ label: "OneDrive", root_path: "D:/OneDrive", path: "D:/OneDrive/EasyRead", papers: 0, writable: true }]]) {
+  for (const candidates of [[], [{ label: "OneDrive", root_path: "D:/OneDrive", path: "D:/OneDrive/YanMo", papers: 0, writable: true }]]) {
     s.cloud.candidates = candidates;
     const html = PR.settingsTabs.cloud.render(s);
     assert.match(html, /在本机，不会同步/);
     assert.match(html, /坚果云、Google Drive 等：选它们的同步文件夹/);
     assert.match(html, /data-cloud="custom"/);
   }
-  s.cloud.path = String.raw`D:\OneDrive\EasyRead`;
+  s.cloud.path = String.raw`D:\OneDrive\YanMo`;
   assert.match(PR.settingsTabs.cloud.render(s), /在 OneDrive 里，会自动同步/);
 });

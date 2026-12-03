@@ -16,13 +16,13 @@
     [PR.t("怎么更新？论文和笔记会丢吗？"), PR.t("点上面的“检查更新”。Windows、macOS 安装版和 Linux 的 AppImage 点“更新”会自动下载并重启装好（macOS 从 1.3.3 起）；从源码运行的照旧下载新版。论文、笔记和设置都不受影响。")],
     [PR.t("论文和笔记存在哪？怎么备份、换电脑？"), PR.t("都在文献库文件夹里，每篇论文一个文件夹，复制整个文件夹就是备份。想在几台电脑上接着读，在“设置 → 云文献库”里把它迁到网盘的同步文件夹。") +
       act("library", PR.t("打开文献库文件夹"))],
-    [PR.t("能发给没装 EasyRead 的人看吗？"), PR.t("能。在文献库里右键论文，选“导出离线 HTML”，得到一个网页文件，对方用浏览器打开就能看译文、原页、你的划线和笔记。")],
+    [PR.t("能发给没装研墨的人看吗？"), PR.t("能。在文献库里右键论文，选“导出离线 HTML”，得到一个网页文件，对方用浏览器打开就能看译文、原页、你的划线和笔记。")],
     [PR.t("用 Claude Code 翻译要挂梯子吗？"), PR.t("和你平时在终端里用 claude 一样：平时要，这里也要。不想折腾就在“设置 → 模型”里加智谱、硅基流动、DeepSeek 这类国内能直连的 API，或者本机 Ollama。")],
   ];
 
   PR.openHelp = function () {
     dlg.querySelector(".dialog").innerHTML =
-      '<div class="help-head">' + PR.logo("hero sm") + '<div><h2>EasyRead</h2><div class="hint">' + PR.t("本地运行，论文和笔记只存在你的电脑上") + "</div></div></div>" +
+      '<div class="help-head">' + PR.logo("hero sm") + '<div><h2>' + PR.t("研墨") + '</h2><div class="hint">' + PR.t("本地运行，论文和笔记只存在你的电脑上") + "</div></div></div>" +
       (PR.updatePanel ? PR.updatePanel() : "") +
       '<h4 class="help-h">' + PR.t("常见问题") + '</h4><div class="help-faq">' +
       faq().map(([q, a]) => "<details><summary>" + q + "</summary><p>" + a + "</p></details>").join("") + "</div>" +

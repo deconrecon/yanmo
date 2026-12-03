@@ -36,7 +36,7 @@ class HTTPSVerificationTest(unittest.TestCase):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
-        ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "EasyRead test root CA")])
+        ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "YanMo test root CA")])
         now = datetime.datetime.now(datetime.timezone.utc)
         ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
               .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(minutes=1))

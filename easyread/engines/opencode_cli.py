@@ -22,7 +22,7 @@ def path(c):
 def build_args(exe, c, images):
     # Give every scripted run an explicit title. Otherwise OpenCode generates one
     # with its small_model (often a separate paid model) for each fresh session.
-    title = "EasyRead chat" if c.get("_chat") else "EasyRead translation"
+    title = "YanMo chat" if c.get("_chat") else "YanMo translation"
     args = [exe, "run", "--format", "json", "--title", title]
     if c.get("model"):
         args += ["--model", c["model"]]

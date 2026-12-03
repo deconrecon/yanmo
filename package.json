@@ -1,8 +1,8 @@
 {
-  "name": "easyread-desktop",
-  "version": "1.5.1",
-  "description": "EasyRead desktop application powered by Electron",
-  "author": "Edwardxlai",
+  "name": "yanmo-desktop",
+  "version": "0.1.0",
+  "description": "研墨：论文阅读、翻译、批注与研究工作区（基于 EasyRead）",
+  "author": "lanbox",
   "main": "electron/main.cjs",
   "private": true,
   "scripts": {
@@ -37,20 +37,13 @@
     "sass": "^1.106.1"
   },
   "build": {
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Edwardxlai",
-        "repo": "easyread"
-      }
-    ],
-    "appId": "com.edwardxlai.easyread",
-    "productName": "EasyRead",
+    "appId": "app.yanmo.desktop",
+    "productName": "YanMo",
     "protocols": [
       {
-        "name": "EasyRead",
+        "name": "YanMo",
         "schemes": [
-          "easyread"
+          "yanmo"
         ]
       }
     ],
@@ -72,24 +65,6 @@
         ]
       }
     ],
-    "win": {
-      "icon": "electron/assets/icon.ico",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "include": "installer/installer.nsh",
-      "createDesktopShortcut": true,
-      "artifactName": "EasyRead-Setup-${version}.exe"
-    },
     "mac": {
       "icon": "electron/assets/icon.png",
       "target": [
@@ -98,26 +73,14 @@
           "arch": [
             "arm64"
           ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64"
-          ]
         }
       ],
-      "category": "publications",
+      "category": "public.app-category.education",
       "identity": null,
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "artifactName": "YanMo-${version}-${arch}.${ext}"
     },
-    "afterSign": "scripts/mac_sign.cjs",
-    "linux": {
-      "icon": "electron/assets/icon.png",
-      "target": [
-        "AppImage"
-      ],
-      "category": "Office"
-    }
+    "afterSign": "scripts/mac_sign.cjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.9"

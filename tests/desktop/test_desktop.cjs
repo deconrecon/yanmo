@@ -53,7 +53,7 @@ async function desktop(platform = "darwin", lock = true, ready = true, argv = []
     },
   };
   const proc = new EventEmitter();
-  Object.assign(proc, { platform, env: {}, resourcesPath: "/tmp/Resources", argv: ["EasyRead.exe", ...argv] });
+  Object.assign(proc, { platform, env: {}, resourcesPath: "/tmp/Resources", argv: ["YanMo.exe", ...argv] });
   const fakeRequire = name => name === "electron" ? { app, BrowserWindow: Window, Menu, ipcMain, crashReporter: { start() {} }, dialog: { showErrorBox() {}, showMessageBox: async () => ({ response: 0 }), showOpenDialog: async () => ({ canceled: false, filePaths: ["/tmp/chosen"] }) }, shell: {} }
     : name === "child_process" ? childProcess : name === "fs" ? { existsSync: () => true }
     : name === "http" ? { request(url, options, callback) {
@@ -83,7 +83,7 @@ async function desktop(platform = "darwin", lock = true, ready = true, argv = []
 
 test("startup survives a missing appData path instead of crashing the main process", async () => {
   const d = await desktop("win32", true, true, [], true);
-  assert.ok(d.app.paths.userData.endsWith("EasyRead"));
+  assert.ok(d.app.paths.userData.endsWith("YanMo"));
   assert.equal(d.windows.length, 1);
   d.app.quit();
 });
@@ -206,10 +206,10 @@ test("cloud library IPC restricts folder picking and relaunch to the local main 
 
 const SHA = "a".repeat(64);
 
-test("easyread:// links open the paper once the backend is ready", async () => {
-  const d = await desktop("win32", true, true, [`easyread://open?sha256=${SHA}&block=p3-2`]);
+test("yanmo:// links open the paper once the backend is ready", async () => {
+  const d = await desktop("win32", true, true, [`yanmo://open?sha256=${SHA}&block=p3-2`]);
   await d.settled();
-  assert.equal(d.app.protocol, "easyread");
+  assert.equal(d.app.protocol, "yanmo");
   const url = new URL(d.windows[0].url);
   assert.equal(url.pathname, '/web/tabs.html');
   assert.equal(url.searchParams.get('open'), `/open?sha256=${SHA}&block=p3-2`);
@@ -219,7 +219,7 @@ test("easyread:// links open the paper once the backend is ready", async () => {
 test("a link from a second instance reuses the open window", async () => {
   const d = await desktop("win32");
   await d.settled();
-  d.app.emit("second-instance", {}, ["EasyRead.exe", "easyread://open?id=abc123def456"]);
+  d.app.emit("second-instance", {}, ["YanMo.exe", "yanmo://open?id=abc123def456"]);
   assert.equal(d.windows.length, 1);
   assert.equal(d.windows[0].url, "http://127.0.0.1:9876/web/tabs.html");
   assert.ok(d.scripts.some(source => source.includes('/open?id=abc123def456')));
@@ -230,9 +230,9 @@ test("a link from a second instance reuses the open window", async () => {
 test("macOS open-url links are handled and unknown links ignored", async () => {
   const d = await desktop();
   await d.settled();
-  d.app.emit("open-url", { preventDefault() {} }, "easyread://other?id=abc123def456");
+  d.app.emit("open-url", { preventDefault() {} }, "yanmo://other?id=abc123def456");
   assert.equal(d.windows[0].url, "http://127.0.0.1:9876/web/tabs.html");
-  d.app.emit("open-url", { preventDefault() {} }, `easyread://open?sha256=${SHA}&block=<x>`);
+  d.app.emit("open-url", { preventDefault() {} }, `yanmo://open?sha256=${SHA}&block=<x>`);
   assert.ok(d.scripts.some(source => source.includes(`/open?sha256=${SHA}`)));
   d.app.quit();
 });

@@ -90,7 +90,7 @@ def main():
     parser.add_argument("--port", type=int, default=18815)
     parser.add_argument("--full", action="store_true", help="Run the normal app in an isolated library, with real model calls")
     parser.add_argument("--cli", choices=("local", "none", "one", "many"), default="local")
-    parser.add_argument("--model-cache", type=Path, help="Replay Claude model IDs from an EasyRead .models-seen.json")
+    parser.add_argument("--model-cache", type=Path, help="Replay Claude model IDs from an YanMo .models-seen.json")
     args = parser.parse_args()
     scenario = "full" if args.full else args.cli
     home = ROOT / "outputs" / "v15-preview" / f"{scenario}-{args.port}"

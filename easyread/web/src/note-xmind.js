@@ -39,7 +39,7 @@ export async function exportXmind(root, filename) {
         const PR = window.PR, hash = PR.state.paper.meta?.source_sha256;
         const query = new URLSearchParams(hash ? { sha256: hash } : { id: PR.pid });
         query.set('block', href.slice(1));
-        result.href = 'easyread://open?' + query;
+        result.href = 'yanmo://open?' + query;
       } else result.href = href;
     }
     if (node.children?.length) result.children = { attached: [...(result.children?.attached || []), ...node.children.map(topic)] };
@@ -50,7 +50,7 @@ export async function exportXmind(root, filename) {
   await Promise.all(pending);
   const files = {
     'content.json': [{ id: 'sheet-1', class: 'sheet', title: rootTopic.title, rootTopic }],
-    'metadata.json': { creator: { name: 'EasyRead', version: '1.4.6' } },
+    'metadata.json': { creator: { name: 'YanMo', version: '1.4.6' } },
     'manifest.json': { 'file-entries': { 'content.json': {}, 'metadata.json': {}, ...Object.fromEntries(Object.keys(resources).map(path => [path, {}])) } },
   };
   const data = zipSync({ ...resources, ...Object.fromEntries(Object.entries(files).map(([name, value]) => [name, strToU8(JSON.stringify(value))])) });

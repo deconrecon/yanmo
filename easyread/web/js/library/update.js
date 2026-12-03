@@ -53,7 +53,7 @@
     const v = nativeUpdate.version || (PR.update && PR.update.latest) || "";
     if (readyNotified === v || dialogOpen()) return;
     readyNotified = v;
-    PR.toast(PR.t("EasyRead {v} 已经下好了", { v: PR.esc(v) }), { label: PR.t("更新并重启"), fn: () => { PR.openUpdate(); runUpdate(); } }, 15000);
+    PR.toast(PR.t("YanMo {v} 已经下好了", { v: PR.esc(v) }), { label: PR.t("更新并重启"), fn: () => { PR.openUpdate(); runUpdate(); } }, 15000);
   }
   function acceptNativeUpdate(state) {
     const was = nativeUpdate.phase;
@@ -122,10 +122,10 @@
     if (!on) return;
     chip.innerHTML = '<span class="dot"></span><span class="chip-text">' + PR.t("新版本 {v}", { v: PR.esc(u.latest) }) + "</span>";
     renderChip();
-    chip.title = PR.t("EasyRead {v} 已发布，点开看更新了什么", { v: u.latest });
+    chip.title = PR.t("YanMo {v} 已发布，点开看更新了什么", { v: u.latest });
     if (PR.ls.get(SEEN, "") !== u.latest) {  // 每个新版本只弹一次
       PR.ls.set(SEEN, u.latest);
-      PR.toast(PR.t("EasyRead {v} 发布了", { v: PR.esc(u.latest) }), { label: PR.t("看看更新了什么"), fn: PR.openUpdate }, 9000);
+      PR.toast(PR.t("YanMo {v} 发布了", { v: PR.esc(u.latest) }), { label: PR.t("看看更新了什么"), fn: PR.openUpdate }, 9000);
     }
   }
 
@@ -134,7 +134,7 @@
     if (!u || !u.latest) return;
     const dlg = PR.$("#textDlg");
     dlg.querySelector(".dialog").innerHTML =
-      '<div class="help-head">' + PR.logo("hero sm") + "<div><h2>EasyRead " + PR.esc(u.latest) + (u.newer ? PR.t(" 可以更新了") : "") + '</h2><div class="hint">' + PR.t("你现在用的是 {v}", { v: PR.esc(u.current) }) +
+      '<div class="help-head">' + PR.logo("hero sm") + "<div><h2>YanMo " + PR.esc(u.latest) + (u.newer ? PR.t(" 可以更新了") : "") + '</h2><div class="hint">' + PR.t("你现在用的是 {v}", { v: PR.esc(u.current) }) +
       (u.published ? PR.t(" · {date} 发布", { date: PR.esc(u.published.slice(0, 10)) }) : "") + "</div></div></div>" +
       '<div class="update-notes">' + (notesHtml(u.notes) || '<p class="hint">' + PR.t("这次没写更新说明。") + "</p>") + "</div>" +
       (u.newer ? '<div class="up-status" id="upStatus" hidden></div><div class="actions up-foot" id="upFoot"></div>'
@@ -157,6 +157,10 @@
   // bad：这次没查成（没连上 GitHub 或接口报错），圆点和小字都标红，不能看着像“已经是最新版”
   function panelInner(msg, bad) {
     const u = PR.update, newer = !!(u && u.newer);
+    if (u && u.available === false) {
+      return '<div class="hu-row"><span class="hu-dot"></span><div class="hu-text"><b>' + PR.t("版本 {v}", { v: PR.esc(PR.lib.version || "") }) +
+        '</b><span class="hint" id="helpUpdateMsg">' + PR.t("自用版本，不自动检查更新") + "</span></div></div>";
+    }
     bad = bad || (!msg && !newer && !!(u && u.failed));
     const line = msg || (bad ? PR.t("没连上 GitHub，稍后再试") : newer ? PR.t("新版本 {v} 可以更新", { v: PR.esc(u.latest) }) : u && u.latest ? PR.t("已经是最新版") : "");
     return '<div class="hu-row"><span class="hu-dot' + (bad ? " fail" : newer ? " new" : "") + '"></span><div class="hu-text"><b>' + PR.t("版本 {v}", { v: PR.esc(PR.lib.version || "") }) +

@@ -11,7 +11,7 @@
   const rootsFor = (id, side) => side === "en" && codeRoots.has(id) ? [codeRoots.get(id)] : (PR.blockById[id]?.web_runs || [])
     .map(r => runs.get(r.id)?.[side]).filter(Boolean);
 
-  // Only EasyRead's own nodes are styled; the site's layout and assets stay intact.
+  // Only YanMo's own nodes are styled; the site's layout and assets stay intact.
   const FRAME_STYLE = `
     [data-easyread-run] { display:contents }
     [data-easyread-side][hidden] { display:none!important }
@@ -367,7 +367,7 @@
       document.body.classList.add("web-article");
       nativeMode = (PR.prefs["web_layout_" + PR.pid] || PR.ls.get("easyread-web-layout-" + PR.pid, "native")) !== "reader";
       layout = PR.el("div", { class: "seg", id: "webLayoutToggle", role: "group", "aria-label": PR.t("阅读排版") });
-      for (const [value, label] of [["native", PR.t("网页排版")], ["reader", PR.t("EasyRead 风格")]]) {
+      for (const [value, label] of [["native", PR.t("网页排版")], ["reader", PR.t("研墨风格")]]) {
         const button = PR.el("button", { "data-web-layout": value, text: label });
         button.onclick = () => setLayout(value);
         layout.append(button);

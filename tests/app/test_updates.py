@@ -10,7 +10,9 @@ from easyread.app import config, updates
 class UpdatesTest(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp())
-        self.patches = [mock.patch.object(config, "HOME", self.home), mock.patch.object(config, "CONFIG_PATH", self.home / "config.json")]
+        # 研墨默认没有更新源（REPO 为空）；这些用例检查有更新源时的行为
+        self.patches = [mock.patch.object(config, "HOME", self.home), mock.patch.object(config, "CONFIG_PATH", self.home / "config.json"),
+                        mock.patch.object(updates, "REPO", "owner/repo")]
         for p in self.patches:
             p.start()
         self.calls = 0
@@ -26,6 +28,13 @@ class UpdatesTest(unittest.TestCase):
                 raise OSError("没网")
             return {"latest": tag.lstrip("v"), "url": "https://example/r", "notes": "- 新功能", "published": "2026-10-02T00:00:00Z"}
         return mock.patch.object(updates, "_fetch", fetch)
+
+    def test_no_repo_never_asks(self):
+        with self.fake(), mock.patch.object(updates, "REPO", ""):
+            u = updates.check(force=True)
+        self.assertEqual(self.calls, 0)
+        self.assertFalse(u["available"])
+        self.assertFalse(u["enabled"])
 
     def test_compare(self):
         self.assertTrue(updates.newer("1.2.10", "1.2.9"))

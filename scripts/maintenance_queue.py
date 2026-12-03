@@ -1,4 +1,4 @@
-"""Read EasyRead's maintenance queue and checkpoint only a reviewed snapshot."""
+"""Read YanMo's maintenance queue and checkpoint only a reviewed snapshot."""
 
 import argparse
 import json
@@ -15,7 +15,7 @@ from pathlib import Path
 
 REPO = "Edwardxlai/easyread"
 ROOT = Path(__file__).resolve().parents[1]
-STATE = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/state") / "EasyRead-maintainer" / "queue.sqlite3"
+STATE = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local/state") / "YanMo-maintainer" / "queue.sqlite3"
 
 
 def run(*args):

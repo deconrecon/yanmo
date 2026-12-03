@@ -84,7 +84,7 @@
   let modelSaveQueue = Promise.resolve();
   PR.saveModelSettings = function () {
     const config = JSON.parse(JSON.stringify(PR.settingsTabs.engine.collect(st)));
-    const chat = JSON.parse(JSON.stringify({ models: st.chat.models, default: st.chat.default, keys: st.chatKeys || {} }));
+    const chat = JSON.parse(JSON.stringify({ models: st.chat.models, default: st.chat.default, tasks: st.chat.tasks || {}, fallbacks: st.chat.fallbacks || [], keys: st.chatKeys || {} }));
     const revision = ++saveRevision;
     setSaveStatus("saving", PR.t("正在保存…"));
     modelSaveQueue = modelSaveQueue.then(async () => {
@@ -105,7 +105,7 @@
     sync();
     const r = await PR.api("/api/config", { method: "POST", body: PR.settingsTabs.engine.collect(st) });
     st.cfg = r.config;
-    if (st.chat) st.chat = await PR.api("/api/chat/models", { method: "POST", body: { models: st.chat.models, default: st.chat.default, keys: st.chatKeys || {} } });
+    if (st.chat) st.chat = await PR.api("/api/chat/models", { method: "POST", body: { models: st.chat.models, default: st.chat.default, tasks: st.chat.tasks || {}, fallbacks: st.chat.fallbacks || [], keys: st.chatKeys || {} } });
     PR.applyUi(st.ui, true);
     PR.ls.set("easyread-auto-translate", !!st.cfg.auto_translate);
     const prefs = PR.ls.get("easyread-prefs", {});

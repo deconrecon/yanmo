@@ -50,6 +50,11 @@ def engine_name(engine: str | None) -> str:
 def run(cfg: dict, prompt: str, cwd: Path, images: list[Path] | None = None, cancel: threading.Event | None = None,
         meter: usage.Meter | None = None) -> str:
     """meter：传了就把这次调用的 token 用量记进去（整篇翻译时用）。"""
+    from ..yanmo import fallback  # 研墨：额度用完按备用顺序换模型
+    return fallback.call(cfg, images, lambda c: _run_checked(c, prompt, cwd, images, cancel, meter))
+
+
+def _run_checked(cfg: dict, prompt: str, cwd: Path, images: list[Path] | None, cancel: threading.Event | None, meter) -> str:
     bad = netcheck.problem(cfg)
     if bad:
         raise EngineError(bad)
@@ -316,7 +321,7 @@ def test(cfg: dict) -> dict:
     if engine == "none":
         return {"ok": True, "message": tr("未启用自动翻译")}
     try:
-        out = run(cfg, '只回复 JSON，不要别的文字：{"ok": true}', Path(tempfile.gettempdir()), None, None)  # i18n-ok
+        out = _run_checked(cfg, '只回复 JSON，不要别的文字：{"ok": true}', Path(tempfile.gettempdir()), None, None, None)  # i18n-ok 研墨：只测这一个，不换备用
         parse_json(out)
         return {"ok": True, "message": tr("可以用：{out}", out=out.strip()[:40])}
     except (EngineError, Cancelled) as e:

@@ -3,6 +3,7 @@ from concurrent.futures import CancelledError, ThreadPoolExecutor
 from threading import Event, RLock
 from uuid import uuid4
 
+from ..yanmo import task_models  # 研墨：按任务选模型
 from ..app import config
 from ..app.i18n import tr
 from ..app.log import log
@@ -109,7 +110,7 @@ class SimilarTasks:
             if scan is None:
                 scan = [ws.id for ws in self.lib.all() if ws.id != task["focus"]]
             checkpoint(state="running", scan=scan, total=len(scan))
-            cfg, _ = chat_models.engine_cfg(config.load(), None)
+            cfg, _ = task_models.engine_cfg(config.load(), "organize")
             for offset in range(task["done"], max(1, len(scan)), 24):
                 seed = similar_papers.catalog_card(self.lib, task["focus"])
                 if not seed:
@@ -151,7 +152,7 @@ class SimilarTasks:
         if not seed:
             raise ValueError(tr("这篇论文已不在 AI 目录中"))
         cards = {pid: card for pid in task["matches"][:12] if (card := similar_papers.catalog_card(self.lib, pid))}
-        cfg, _ = chat_models.engine_cfg(config.load(), None)
+        cfg, _ = task_models.engine_cfg(config.load(), "organize")
         _, name = similar_papers.find_matches(cfg, seed, task["note"], cards, folders=_folder_choices(body), suggest=True)
         if not name:
             raise ValueError(tr("模型没有返回可用的分类建议"))

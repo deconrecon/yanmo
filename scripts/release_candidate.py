@@ -8,10 +8,10 @@ from urllib.parse import unquote
 
 MANIFEST = "candidate.json"
 ASSETS = {
-    "Windows": ["EasyRead-Setup-{v}.exe", "EasyRead-Setup-{v}.exe.blockmap", "latest.yml"],
-    "macOS": ["EasyRead-{v}-arm64.dmg", "EasyRead-{v}-arm64.dmg.blockmap",
-              "EasyRead-{v}-arm64-mac.zip", "EasyRead-{v}-arm64-mac.zip.blockmap", "latest-mac.yml"],
-    "Linux": ["EasyRead-{v}.AppImage", "latest-linux.yml"],
+    "Windows": ["YanMo-Setup-{v}.exe", "YanMo-Setup-{v}.exe.blockmap", "latest.yml"],
+    "macOS": ["YanMo-{v}-arm64.dmg", "YanMo-{v}-arm64.dmg.blockmap",
+              "YanMo-{v}-arm64-mac.zip", "YanMo-{v}-arm64-mac.zip.blockmap", "latest-mac.yml"],
+    "Linux": ["YanMo-{v}.AppImage", "latest-linux.yml"],
 }
 
 

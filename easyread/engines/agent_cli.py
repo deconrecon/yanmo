@@ -93,7 +93,7 @@ def build_args(engine: str, c: dict) -> list[str]:
         args += ["--model", model] if model else []
     elif engine == "agy":
         args = ["--input-format", "stream-json", "--output-format", "stream-json"] + (["--model", model] if model else [])
-        if effort in SPECS["agy"]["efforts"]:
+        if effort in SPECS["agy"]["efforts"] and not model.endswith(tuple("-" + e for e in SPECS["agy"]["efforts"])):
             args += ["--effort", effort]
     else:
         args = ["-p", "--output-format", "json", "--trust", "--mode", "ask"] + (["--model", model] if model else [])

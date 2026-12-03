@@ -71,6 +71,9 @@ def _refresh(cfg: dict) -> dict:
         t.join(40)
     with _lock:
         _cache.update(at=time.time(), data=out, busy=False)
+    if out.get("agy", {}).get("found"):  # 研墨：预先缓存 agy models
+        from ..yanmo import agy_models
+        threading.Thread(target=agy_models.catalog, args=(cfg,), daemon=True).start()
     if out.get("claude", {}).get("found"):
         from ..app.cli_models import probe_claude
         threading.Thread(target=probe_claude, args=(cfg["claude"], out["claude"]["version"]), daemon=True).start()

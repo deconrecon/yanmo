@@ -215,6 +215,30 @@ def cmd_migrate(a):
     out(f"已搬入文献库：{ws.id}（{ws.root}）")
 
 
+def cmd_import_legacy(a):
+    """研墨：从 EasyRead / PaperRead 的数据目录导入论文（不改原库），见 yanmo/library_import.py。"""
+    from ..yanmo import library_import as li
+    sources = [Path(s) for s in a.sources] or li.default_sources()
+    if not sources:
+        out("没找到 ~/EasyRead 或 ~/PaperRead")  # i18n-ok 命令行
+        return
+    dest = Path(config.library_dir())
+    p = li.plan(sources, dest, config.HOME)
+    if a.dry_run:
+        for chosen, others in p.copy:
+            out(f"将导入 {chosen.name}：{chosen}" + (f"（另有 {len(others)} 份重复）" if others else ""))  # i18n-ok 命令行
+        for pid in p.existing:
+            out(f"将跳过 {pid}：研墨库里已有")  # i18n-ok 命令行
+        for db in p.planning_dbs:
+            out(f"将复制看板数据：{db}")  # i18n-ok 命令行
+        if p.config_from:
+            out(f"将沿用设置：{p.config_from}")  # i18n-ok 命令行
+        out(f"目标文献库：{dest}")  # i18n-ok 命令行
+        return
+    for line in li.run(p, dest, config.HOME):
+        out(line)
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["--pdf-prepare-worker"]:
@@ -246,6 +270,10 @@ def main(argv=None):
     p = sub.add_parser("demo"); p.add_argument("id"); p.add_argument("--out", default="docs/demo"); p.add_argument("--credit", help="署名和许可说明")
     p.set_defaults(fn=cmd_demo)
     p = sub.add_parser("migrate"); p.add_argument("folder"); p.set_defaults(fn=cmd_migrate)
+    p = sub.add_parser("import-legacy", help="从 EasyRead / PaperRead 导入文献库（研墨）")
+    p.add_argument("sources", nargs="*", help="数据目录或文献库目录；不填就找 ~/EasyRead、~/PaperRead")
+    p.add_argument("--dry-run", action="store_true", help="只列出要做的事")
+    p.set_defaults(fn=cmd_import_legacy)
     a = ap.parse_args(argv)
     if not a.cmd:  # 直接运行 easyread：启动并打开浏览器
         a = ap.parse_args(["serve", "--open"])

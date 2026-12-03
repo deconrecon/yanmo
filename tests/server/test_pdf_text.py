@@ -42,7 +42,7 @@ class PDFTextTest(unittest.TestCase):
 
     def test_selection_requests_preserve_spaces_without_changing_layout_cache(self):
         with urllib.request.urlopen(self.url + "/p/paper/extract/page-001.chars.json?selection=2") as response:
-            self.assertIn("EasyRead packaging smoke test.", "".join(row[0] for row in json.load(response)))
+            self.assertIn("YanMo packaging smoke test.", "".join(row[0] for row in json.load(response)))
         self.assertEqual(json.loads((self.root / "extract/page-001.chars.json").read_text()), self.chars)
 
     def test_other_files_missing_pages_and_unknown_papers_are_not_exposed(self):

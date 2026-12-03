@@ -1,6 +1,6 @@
 """配置和数据位置。
 
-从源码目录运行时，数据就放在源码目录（library/、config.json）；pip 安装后放在 ~/EasyRead。
+从源码目录运行时，数据就放在源码目录（library/、config.json）；pip 安装后放在 ~/研墨。
 环境变量 EASYREAD_HOME 改数据目录，EASYREAD_LIBRARY 临时指定文献库（测试、多库）。
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from ..library.store import read_json, write_json_atomic
 PACKAGE = Path(__file__).resolve().parent.parent
 WEB = PACKAGE / "web"
 _SOURCE = PACKAGE.parent
-HOME = Path(os.environ.get("EASYREAD_HOME") or (_SOURCE if (_SOURCE / "pyproject.toml").exists() else Path.home() / "EasyRead"))
+HOME = Path(os.environ.get("EASYREAD_HOME") or (_SOURCE if (_SOURCE / "pyproject.toml").exists() else Path.home() / "YanMo"))
 PROJECT = HOME  # 旧名，cli 里还在用
 CONFIG_PATH = HOME / "config.json"
 LOG_PATH = HOME / "easyread.log"

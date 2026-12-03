@@ -34,9 +34,9 @@ class CloudLibraryDetectionTest(unittest.TestCase):
         for contents in (None, "other files"):
             if contents:
                 (selected / "notes.txt").write_text(contents)
-            self.assertEqual(cloudlib_detect.target_path(selected), selected / "EasyRead")
-            self.assertEqual(cloudlib.inspect(selected)["path"], str(selected / "EasyRead"))
-        self.assertFalse((selected / "EasyRead").exists())
+            self.assertEqual(cloudlib_detect.target_path(selected), selected / "YanMo")
+            self.assertEqual(cloudlib.inspect(selected)["path"], str(selected / "YanMo"))
+        self.assertFalse((selected / "YanMo").exists())
 
     def test_existing_library_and_explicit_easyread_folder_stay_as_selected(self):
         selected = self.root / "existing-library"
@@ -44,7 +44,7 @@ class CloudLibraryDetectionTest(unittest.TestCase):
         paper.mkdir(parents=True)
         (paper / "item.json").write_text("{}")
         self.assertEqual(cloudlib_detect.target_path(selected), selected)
-        explicit = self.root / "new" / "EasyRead"
+        explicit = self.root / "new" / "YanMo"
         self.assertEqual(cloudlib_detect.target_path(explicit), explicit)
 
     def test_partial_library_marker_is_not_hidden_in_an_extra_child(self):

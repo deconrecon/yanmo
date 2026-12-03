@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { registerUpdates, canUpdate } = require("../../electron/desktop-updates.cjs");
 
-function fixture(platform = "win32", env = {}) {
+const FEED = { provider: "github", owner: "owner", repo: "repo" };
+
+function fixture(platform = "win32", env = {}, feed = FEED) {
   const handlers = {};
   const updater = new EventEmitter();
   const calls = [];
@@ -12,7 +14,7 @@ function fixture(platform = "win32", env = {}) {
   updater.downloadUpdate = async () => { calls.push("download"); updater.emit("update-downloaded", { version: "1.3.2" }); };
   updater.quitAndInstall = (...args) => calls.push(["install", ...args]);
   registerUpdates({
-    app: { isPackaged: true }, updater, platform, env,
+    app: { isPackaged: true }, updater, platform, env, feed,
     ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
     trustedWindow: event => { if (event !== "trusted") throw Error("Untrusted"); },
     getWindow: () => null,
@@ -63,14 +65,21 @@ test("concurrent downloads are coalesced", async () => {
 });
 
 test("macOS and Linux AppImage update in place; other Linux runs keep the download link", async () => {
-  assert.equal(canUpdate("linux", { APPIMAGE: "/home/u/EasyRead.AppImage" }), true);
+  assert.equal(canUpdate("linux", { APPIMAGE: "/home/u/YanMo.AppImage" }), true);
   assert.equal(canUpdate("linux", {}), false);
   assert.equal(canUpdate("darwin", {}), true);
-  const f = fixture("linux", { APPIMAGE: "/home/u/EasyRead.AppImage" });
+  const f = fixture("linux", { APPIMAGE: "/home/u/YanMo.AppImage" });
   assert.equal((await f.run("download")).phase, "downloaded");
   await f.run("install");
   assert.deepEqual(f.calls, ["download", "shutdown", ["install", true, true]]);
   const off = fixture("linux", {});
   assert.equal((await off.run("download")).supported, false);
   assert.deepEqual(off.calls, []);
+});
+
+test("no update feed means no in-app update (YanMo ships no releases yet)", async () => {
+  const f = fixture("darwin", {}, null);
+  const state = await f.run("download");
+  assert.equal(state.supported, false);
+  assert.deepEqual(f.calls, []);
 });

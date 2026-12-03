@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
+from ..yanmo import task_models  # 研墨：按任务选模型
 from ..app import config, prefs
 from ..app.i18n import tr, lang
 from ..app.log import log
@@ -73,7 +74,7 @@ def suggest(lib, ws, cfg=None, cancel=None, meter=None):
         return ws.update("item", save)
     try:
         if cfg is None:
-            cfg, _ = chat_models.engine_cfg(config.load(), None)
+            cfg, _ = task_models.engine_cfg(config.load(), "organize")
         payload = _materials(lib, ws)
         prompt = ("Suggest up to three useful categories for filing this paper. Prefer matching existing categories "
                   "with their exact names. Suggest a new topical category only if needed. Do not repeat already_filed. "

@@ -55,7 +55,7 @@ def _base(o: dict) -> str:
 def _headers(o: dict, stream: bool = False) -> dict:
     # 要带 User-Agent：Python 默认的 "Python-urllib/x" 会被 Cloudflare 后面的接口（比如 OpenCode）直接拦掉，报 403 error code: 1010
     # x-opencode-session：OpenCode Go 要求带一个稳定的会话 ID，不带报 400 MissingSessionID；别的服务商会忽略这个头
-    h = {"Content-Type": "application/json", "User-Agent": f"EasyRead/{__version__}", "x-opencode-session": _SESSION}
+    h = {"Content-Type": "application/json", "User-Agent": f"YanMo/{__version__}", "x-opencode-session": _SESSION}
     if stream:
         h["Accept"] = "text/event-stream"
     if o.get("api_key"):

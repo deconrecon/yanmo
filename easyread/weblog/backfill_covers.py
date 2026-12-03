@@ -17,7 +17,7 @@ def backfill(library):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("library", type=Path, help="Existing EasyRead library directory")
+    parser.add_argument("library", type=Path, help="Existing YanMo library directory")
     directory = parser.parse_args().library
     if not directory.is_dir():
         parser.error("Library directory does not exist")

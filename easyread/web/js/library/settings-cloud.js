@@ -49,14 +49,14 @@
   function result(s) {
     const r = s.cloudResult;
     if (!r && !(s.cloud && s.cloud.restart_required)) return "";
-    return '<div class="cloud-result" role="status"><b>' + PR.t("需要重启 EasyRead 才能生效") + '</b><p class="cloud-path">' +
+    return '<div class="cloud-result" role="status"><b>' + PR.t("需要重启研墨才能生效") + '</b><p class="cloud-path">' +
       PR.esc(r ? r.message : PR.t("文献库位置已更改，请先重启再继续阅读。")) + "</p>" +
       (r ? '<p>' + PR.t("已复制 {copied} 篇，跳过 {skipped} 项", { copied: r.copied || 0, skipped: (r.skipped || []).length }) + "</p>" +
         ((r.skipped || []).length ? '<details><summary>' + PR.t("查看跳过的项目") + '</summary><ul>' +
           r.skipped.map((x) => '<li class="cloud-path">' + PR.esc(x.id + ": " + x.reason) + '</li>').join("") + '</ul></details>' : "") : "") +
       (r && r.old_path ? '<p class="hint cloud-path">' + PR.esc(PR.t("原文献库保留在：{path}", { path: r.old_path })) + "</p>" : "") +
       (window.easyreadDesktop && window.easyreadDesktop.relaunch ? button("restart", PR.t("现在重启"), "", busy)
-        : '<p class="hint">' + PR.t("请关掉 EasyRead 再重新打开") + "</p>") + "</div>";
+        : '<p class="hint">' + PR.t("请关掉研墨再重新打开") + "</p>") + "</div>";
   }
 
   PR.settingsTabs.cloud = {
@@ -76,11 +76,11 @@
         '<div class="cloud-cards">' + others.map((c) => target(s, c)).join("") + (s.cloudCustom && s.cloudCustom.path !== d.path ? target(s, Object.assign({ custom: true }, s.cloudCustom)) : "") +
         card("plus", "", PR.t("其他网盘"), "", (d.candidates || []).length ? PR.t("坚果云、Google Drive 等：选它们的同步文件夹") : PR.t("没检测到 OneDrive、Dropbox、iCloud。坚果云、Google Drive 等：选它们的同步文件夹"),
           button("custom", PR.t("选择文件夹…"), "", disabled(s)), "ghost") + "</div>" +
-        (busy ? '<p class="cloud-progress" role="status"><span class="spin"></span> ' + PR.t("正在处理文献库，请不要关闭 EasyRead…") + "</p>" : "") +
+        (busy ? '<p class="cloud-progress" role="status"><span class="spin"></span> ' + PR.t("正在处理文献库，请不要关闭研墨…") + "</p>" : "") +
         '<h4 class="set-h">' + PR.t("注意") + '</h4><ul class="cloud-notes"><li>' +
         PR.t("迁移是复制，原来的文件夹保留不删。") + "</li><li>" +
-        PR.t("不要在两台电脑上同时开着 EasyRead，否则同一篇论文的改动会互相覆盖。") + "</li><li>" +
-        PR.t("iCloud 和 Google Drive 的省空间模式可能让文件只留在云端。请把 EasyRead 文件夹设为始终保留在此设备上。") + "</li><li>" +
+        PR.t("不要在两台电脑上同时开着研墨，否则同一篇论文的改动会互相覆盖。") + "</li><li>" +
+        PR.t("iCloud 和 Google Drive 的省空间模式可能让文件只留在云端。请把研墨文件夹设为始终保留在此设备上。") + "</li><li>" +
         PR.t("百度网盘、迅雷没有实时同步文件夹，不适合放文献库。") + "</li></ul></div>";
     },
     async click(e, s) {
@@ -93,7 +93,7 @@
         if (action === "reveal") { await PR.api("/api/library/reveal", { method: "POST", body: {} }); return true; }
         if (action === "restart") {
           if (window.easyreadDesktop && window.easyreadDesktop.relaunch) await window.easyreadDesktop.relaunch();
-          else PR.toast(PR.t("请关掉 EasyRead 再重新打开"));
+          else PR.toast(PR.t("请关掉研墨再重新打开"));
           return true;
         }
         if (action === "forget") { s.cloudCustom = null; redraw(); return true; }
@@ -113,8 +113,8 @@
           if (!(desktop && desktop.pickFolder)) {  // 浏览器版：后端弹系统的选文件夹窗口，弹不出来才让人填路径
             const r = await PR.api("/api/library/pick-folder", { method: "POST", body: {} }).catch(() => ({ supported: false }));
             path = r.supported ? r.path : await PR.promptText({
-              title: PR.t("文献库文件夹"), body: PR.t("填写网盘同步文件夹或已有 EasyRead 文献库的完整路径。") + "\n" +
-                PR.t("普通目录会使用其下的 EasyRead 子文件夹；已有文献库直接使用。"), max: 4096,
+              title: PR.t("文献库文件夹"), body: PR.t("填写网盘同步文件夹或已有研墨文献库的完整路径。") + "\n" +
+                PR.t("普通目录会使用其下的研墨子文件夹；已有文献库直接使用。"), max: 4096,
             });
           }
           if (!path) return true;

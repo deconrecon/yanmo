@@ -1,4 +1,4 @@
-"""Run BabelDOC in its own Python environment using EasyRead's selected engine.
+"""Run BabelDOC in its own Python environment using YanMo's selected engine.
 
 The parent sends configuration on stdin, never in process arguments or files.
 Invoke this file directly so the optional BabelDOC dependencies stay isolated.
@@ -23,7 +23,7 @@ from babeldoc.translator.translator import BaseTranslator
 from easyread.engines import engines
 
 
-class EasyReadTranslator(BaseTranslator):
+class YanMoTranslator(BaseTranslator):
     name = "easyread"
 
     def __init__(self, cfg: dict, cwd: Path, target: str):
@@ -74,7 +74,7 @@ async def main():
     args = parser.parse_args()
     cfg = json.load(sys.stdin)
     with tempfile.TemporaryDirectory(prefix="easyread-pdf-engine-") as temporary:
-        translator = EasyReadTranslator(cfg, Path(temporary), args.target)
+        translator = YanMoTranslator(cfg, Path(temporary), args.target)
         layout = DocLayoutModel.load_onnx()
         settings = TranslationConfig(
             translator=translator, input_file=Path(args.input), lang_in="en", lang_out=args.target,

@@ -4,6 +4,7 @@ import tempfile
 import textwrap
 from pathlib import Path
 
+from ..yanmo import task_models  # 研墨：按任务选模型
 from ..app import config
 from ..app.i18n import tr
 from ..engines import engines, model_json
@@ -86,7 +87,7 @@ def analyze(ws, body):
         + json.dumps({"criterion": rule.strip(), "excerpts": [
             {"number": i, "text": row["text"]} for i, row in enumerate(sources, 1)
         ]}, ensure_ascii=False))
-    cfg, _ = chat_models.engine_cfg(config.load(), None)
+    cfg, _ = task_models.engine_cfg(config.load(), "organize")
     with tempfile.TemporaryDirectory(prefix="easyread-category-match-") as tmp:
         result, _ = model_json.extract(engines.run(engines.for_translation(cfg), prompt, Path(tmp)))
     if isinstance(result, dict) and result.get("match") is False:

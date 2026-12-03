@@ -7,8 +7,11 @@ function canUpdate(platform, env) {
   return platform === "win32" || platform === "darwin" || (platform === "linux" && !!env.APPIMAGE);
 }
 
-function registerUpdates({ app, ipcMain, updater, trustedWindow, getWindow, prepareInstall, recover, platform = process.platform, env = process.env }) {
-  const supported = app.isPackaged && canUpdate(platform, env);
+// 研墨暂不发布安装包，没有更新源；以后发布时填 { provider: "github", owner, repo }
+const FEED = null;
+
+function registerUpdates({ app, ipcMain, updater, trustedWindow, getWindow, prepareInstall, recover, platform = process.platform, env = process.env, feed = FEED }) {
+  const supported = !!feed && app.isPackaged && canUpdate(platform, env);
   let state = { supported, phase: "idle", version: "", percent: 0, error: "" };
   let busy = false;
   const publish = (patch) => {
@@ -20,7 +23,7 @@ function registerUpdates({ app, ipcMain, updater, trustedWindow, getWindow, prep
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
     updater.allowDowngrade = false;
-    updater.setFeedURL({ provider: "github", owner: "Edwardxlai", repo: "easyread" });
+    updater.setFeedURL(feed);
     updater.on("error", error => publish({ phase: "error", error: error.message }));
     updater.on("download-progress", progress => publish({ phase: "downloading", percent: progress.percent, transferred: progress.transferred, total: progress.total }));
     updater.on("update-downloaded", info => publish({ phase: "downloaded", version: info.version, percent: 100 }));

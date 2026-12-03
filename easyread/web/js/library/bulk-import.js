@@ -26,7 +26,7 @@
   const title = () => "<h2>" + (zotero() ? PR.t("从 Zotero 迁移") : PR.t("导入整个文件夹")) + "</h2>";
 
   function pickHtml() {
-    return '<p class="zt-lead">' + PR.t("把 Zotero 里的论文 PDF、分类、标签和元数据（标题、作者、年份、期刊、DOI、摘要）搬进 EasyRead。只读 Zotero 的数据，不会改动它。") + "</p>" +
+    return '<p class="zt-lead">' + PR.t("把 Zotero 里的论文 PDF、分类、标签和元数据（标题、作者、年份、期刊、DOI、摘要）搬进研墨。只读 Zotero 的数据，不会改动它。") + "</p>" +
       (s.candidates.length ? '<div class="zt-paths">' + s.candidates.map((c) => '<label class="zt-path"><input type="radio" name="ztPath" value="' + esc(c.path) + '"' + (c.path === s.path ? " checked" : "") + "><span>" + esc(c.path) + "</span></label>").join("") + "</div>"
         : '<p class="hint">' + PR.t("没找到 Zotero 的数据文件夹。在 Zotero 的 设置 → 高级 → 文件和文件夹 里能看到“数据存储位置”，选那个文件夹。") + "</p>") +
       '<button class="linkish" data-z="other">' + PR.t("选别的文件夹…") + "</button>" +
@@ -143,7 +143,7 @@
           path: s.scan.path, enabled: s.watch, link: s.link, keep_filename: !!s.keepFilename,
         } });
         close(); s.busy = false; s.step = "pick";
-        PR.toast(s.watch ? PR.t("EasyRead 运行时会自动导入这个文件夹里的 PDF") : PR.t("已停止自动导入"));
+        PR.toast(s.watch ? PR.t("研墨运行时会自动导入这个文件夹里的 PDF") : PR.t("已停止自动导入"));
         L.load();
         return;
       }

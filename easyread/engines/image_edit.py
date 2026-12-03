@@ -33,7 +33,7 @@ def _request(options: dict, source: bytes, prompt: str) -> bytes:
         image.convert("RGBA" if "A" in image.getbands() else "RGB").save(png, format="PNG")
     chunks.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="figure.png"\r\nContent-Type: image/png\r\n\r\n'.encode(),
                    png.getvalue(), f'\r\n--{boundary}--\r\n'.encode()])
-    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": f"EasyRead/{__version__}"}
+    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": f"YanMo/{__version__}"}
     if options.get("api_key"):
         headers["Authorization"] = "Bearer " + options["api_key"]
     req = urllib.request.Request(options["base_url"].rstrip("/") + "/images/edits", data=b"".join(chunks), headers=headers)

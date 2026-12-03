@@ -1,8 +1,8 @@
-// easyread://open?sha256=…&block=… 打开指定论文和段落（给 Zotero 插件等外部工具用，约定见 docs/api.md）。
+// yanmo://open?sha256=…&block=… 打开指定论文和段落（给 Zotero 插件等外部工具用，约定见 docs/api.md）。
 // 桌面版只做转发：交给后端的 /open，由后端按指纹找论文。
 const { URL } = require("url");
 
-const SCHEME = "easyread";
+const SCHEME = "yanmo";
 
 // 只放行 open 和已知参数，别的链接一律忽略，不把任意内容带进后端地址
 function openPath(link) {

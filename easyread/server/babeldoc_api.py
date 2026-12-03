@@ -1,4 +1,4 @@
-"""BabelDOC PDF export jobs using EasyRead's selected translation engine."""
+"""BabelDOC PDF export jobs using YanMo's selected translation engine."""
 from __future__ import annotations
 
 import json
@@ -46,7 +46,7 @@ class BabelDocJobs:
             return {"state": "idle", "files": []}
         record = dict(record)
         if record.get("state") == "running" and ws.id not in self.running:
-            record.update(state="error", message="EasyRead 已重启，任务已中断。请重新开始。", updated=now_iso())
+            record.update(state="error", message="研墨已重启，任务已中断。请重新开始。", updated=now_iso())
             write_json_atomic(self._record(ws), record)
         return record
 

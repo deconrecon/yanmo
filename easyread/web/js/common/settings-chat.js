@@ -72,7 +72,7 @@
     const rows = list.map((m, i) => {
       const follows = !m.model && PR.isCli(m.engine);
       const primary = follows ? (PR.modelDefault(s, m.engine) || m.source || PR.cliName(m.engine))
-        : s.models && m.engine === "claude" ? autoName(s, {kind: m.engine, model: m.model}) : m.label || m.name;
+        : s.models && (m.engine === "claude" || m.engine === "agy") ? autoName(s, {kind: m.engine, model: m.model}) : m.label || m.name;
       const detail = follows ? [primary !== m.source ? m.source : "", PR.modelDefault(s, m.engine) ? PR.t("跟随默认") : PR.modelDefaultLabelText(s, m.engine)].filter(Boolean).join(" · ") :
         [m.source, m.model && m.model !== primary ? m.model : ""].filter(Boolean).join(" · ");
       const menu = ' data-cm="more" data-i="' + i + '" aria-haspopup="menu"';
@@ -104,7 +104,9 @@
     const source = '<label class="field"><span>' + PR.t("模型来源") + '</span><select class="input" data-model-source>' +
       PR.opt(options, f.kind) + '</select></label>';
     let modelField = "";
-    if (PR.isAgentCli(f.kind)) {
+    const agyField = f.kind === "agy" && PR.agy?.fieldHtml(s, f);  // 研墨：agy 先选系列再选强度
+    if (agyField) modelField = agyField;
+    else if (PR.isAgentCli(f.kind)) {
       const provider = PR.agentClis[f.kind];
       modelField = provider.defaultOnly ? '<div class="field"><span>' + PR.t("模型") + '</span>' + PR.modelDefaultLabelText(s, f.kind) + '</div>' :
         '<label class="field"><span>' + PR.t("模型 ID") + '</span><input class="input" id="cmModel" value="' + PR.esc(f.model || "") +
@@ -119,6 +121,7 @@
       (status ? '<p class="hint" role="status">' + status + '</p>' : "") + fields + guides + '</section>';
   }
   function autoName(s, f) {
+    if (f.kind === "agy" && f.model && PR.agy?.hasCatalog(s)) return PR.agy.label(s, f.model);  // 研墨
     if (PR.isAgentCli(f.kind)) return f.model || PR.agentClis[f.kind].name;
     if (f.kind === "claude" || f.kind === "codex") {  // 卡片名就是模型名
       const o = PR.cliModelOptions(s, f.kind, f.model).find(([v]) => v === (f.model || ""));
@@ -140,6 +143,8 @@
     const f = s.form;
     if (!f) return;
     const v = (id) => { const el = PR.$("#" + id); return el ? el.value.trim() : null; };
+    const agy = f.kind === "agy" && PR.agy ? PR.agy.read(s, root()) : null;  // 研墨：强度写在模型 ID 里
+    if (agy !== null) { f.model = agy; f.reasoning_effort = ""; return; }
     if (isApi(f.kind)) PR.apiForm.read(root(), f, "key");
     else if (PR.isAgentCli(f.kind) && PR.agentClis[f.kind].defaultOnly) f.model = "";
     else if (v("cmModel") !== null) f.model = v("cmModel");
@@ -205,11 +210,13 @@
       if (!s.chat) return '<p class="hint">' + PR.t("读不到模型名单。") + "</p>";
       ensureTranslationCard(s);
       if (s.editing) return formHtml(s);
-      return cardsHtml(s) +
+      return cardsHtml(s) + (PR.taskModelsHtml ? PR.taskModelsHtml(s) : "") +
         '<div class="settings-sec">' + translationHtml(s) + "</div>";
     },
     sync(s) { readForm(s); readTranslation(s); },
     change(e, s) {
+      if (PR.taskModelsChange?.(e, s)) return false;  // 研墨：按任务选模型
+      if ((e.target.id === "cmAgyFamily" || e.target.id === "cmAgyEffort") && s.form) { readForm(s); autoSaveForm(s); return true; }
       if (e.target.matches("[data-figure-output]")) {
         readTranslation(s);
         s.cfg.translate_figure_text = e.target.value !== "original";
@@ -256,6 +263,7 @@
       return false;
     },
     async click(e, s) {
+      if (PR.taskModelsClick?.(e, s)) return false;  // 研墨：刷新 agy 额度
       if (e.target.closest('[data-edit-translation-prompt]')) { PR.editTranslationPrompt(); return false; }
       if (e.target.closest("#testBtn")) {
         readTranslation(s);

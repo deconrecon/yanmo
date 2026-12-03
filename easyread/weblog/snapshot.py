@@ -1,4 +1,4 @@
-"""Freeze a web article's DOM without giving imported scripts access to EasyRead."""
+"""Freeze a web article's DOM without giving imported scripts access to YanMo."""
 from __future__ import annotations
 
 import base64

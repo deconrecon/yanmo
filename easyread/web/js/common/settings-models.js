@@ -59,6 +59,7 @@
   };
 
   PR.modelReasoningFields = function (s, f) {
+    if (f.kind === "agy" && PR.agy && PR.agy.hasCatalog(s)) return "";  // 研墨：agy 的强度在模型下拉旁边选
     if (PR.isAgentCli(f.kind)) {
       const levels = PR.agentClis[f.kind].efforts;
       return levels.length ? '<div class="grid2"><label class="field"><span>' + PR.t("推理强度") + '</span><select class="input" data-reasoning="reasoning_effort">' +

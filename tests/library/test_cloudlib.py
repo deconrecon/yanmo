@@ -33,7 +33,7 @@ class CloudLibraryTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()  # macOS 的 /var 是软链接、Windows CI 是 RUNNER~1 短路径；代码比较的是解析后的路径
-        self.src, self.dst = self.root / "source", self.root / "EasyRead"
+        self.src, self.dst = self.root / "source", self.root / "YanMo"
         self.src.mkdir()
         for key, value in (("CONFIG_PATH", self.root / "config.json"),):
             cm = patch.object(config, key, value)
@@ -79,7 +79,7 @@ for operation in (lambda: cloudlib.inspect(target), lambda: location.move({"path
 print(json.dumps({"errors": errors, "times": times, "status": location.status, "path": config.load()["library_dir"]}))
 """
         result = subprocess.run([sys.executable, "-c", script, str(config.CONFIG_PATH), str(self.src),
-                                 str(missing / "nope" / "EasyRead")],
+                                 str(missing / "nope" / "YanMo")],
                                 capture_output=True, text=True, encoding="utf-8", timeout=2, check=True)
         data = json.loads(result.stdout)
         self.assertEqual(len(data["errors"]), 2)
@@ -337,9 +337,9 @@ print(json.dumps({"errors": errors, "times": times, "status": location.status, "
                 patch("easyread.library.cloudlib_detect.Path.home", return_value=self.root):
             candidates = cloudlib_detect.detect()
             self.assertEqual(len(candidates), 1)
-            self.assertEqual(candidates[0]["path"], str(disk / "EasyRead"))
-            self.assertEqual(cloudlib.inspect(disk)["path"], str(disk / "EasyRead"))
-            self.assertFalse((disk / "EasyRead").exists())
+            self.assertEqual(candidates[0]["path"], str(disk / "YanMo"))
+            self.assertEqual(cloudlib.inspect(disk)["path"], str(disk / "YanMo"))
+            self.assertFalse((disk / "YanMo").exists())
 
     def test_marker_recent_other_host_and_owned_cleanup(self):
         marker = LibraryMarker(self.src)
@@ -431,7 +431,7 @@ class MarkerRecoveryTest(unittest.TestCase):
 
     def test_ready_marker_opens_from_another_path(self):
         paper(self.dst, "paper001")
-        write_json_atomic(self.dst / cloudlib.MIGRATION_MARKER, {"state": "ready", "target": "D:/elsewhere/EasyRead"})
+        write_json_atomic(self.dst / cloudlib.MIGRATION_MARKER, {"state": "ready", "target": "D:/elsewhere/YanMo"})
         self.assertEqual(cloudlib.inspect(self.dst)["papers"], 1)
         self.migrate("use")
         self.assertFalse((self.dst / cloudlib.MIGRATION_MARKER).exists())

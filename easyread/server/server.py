@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(WEB / "tabs.html")
         if path.startswith("/read/"):
             return self._page(WEB / "reader.html")
-        if path == "/open":  # 外部工具打开指定论文/段落；桌面版的 easyread://open 也转到这里
+        if path == "/open":  # 外部工具打开指定论文/段落；桌面版的 yanmo://open 也转到这里
             return self._redirect(open_link.target(lib, parse_qs(url.query)))
         if path == "/api/version":
             return self._json(200, open_link.version())
@@ -207,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, prefs.load())
         if path == "/api/chat/models":
             return self._json(200, chat_models.listing(config.load()))
+        if path == "/api/agy/usage":  # 研墨：Antigravity 额度
+            from ..yanmo import agy_models
+            return self._json(200, agy_models.usage(config.load(), fresh=parse_qs(url.query).get("fresh") == ["1"]))
         if path == "/api/log":
             return self._json(200, {"text": tail(config.LOG_PATH, 200), "path": str(config.LOG_PATH)})
         if path == "/api/jobs":

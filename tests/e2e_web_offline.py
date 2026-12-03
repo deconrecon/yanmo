@@ -83,7 +83,7 @@ def run():
                     page.on('response', lambda response: succeeded.append(response.url) if response.url.startswith(('http://', 'https://')) else None)
                     page.goto((output / f'{case}.html').as_uri())
                     page.wait_for_function('!!PR.webContentWindow?.()')
-                    expect(page).to_have_title('Offline article ' + case + ' · EasyRead')
+                    expect(page).to_have_title('Offline article ' + case + ' · YanMo')
                     frame = page.frame_locator('#webSnapshot')
                     expect(frame.locator('#target [data-easyread-side="en"]')).to_have_text(QUOTE)
                     expect(frame.locator('article > p').last.locator('[data-easyread-side="en"]')).to_have_text('The final paragraph remains readable too.')

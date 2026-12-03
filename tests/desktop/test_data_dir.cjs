@@ -10,9 +10,9 @@ const packaged = { isPackaged: true };
 function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "easyread-datadir-"));
   const home = path.join(root, "home");
-  const install = path.join(root, "E", "EasyRead");
+  const install = path.join(root, "E", "YanMo");
   fs.mkdirSync(install, { recursive: true });
-  return { root, home, exe: path.join(install, "EasyRead.exe"), data: path.join(install, "data"), legacy: path.join(home, "EasyRead") };
+  return { root, home, exe: path.join(install, "YanMo.exe"), data: path.join(install, "data"), legacy: path.join(home, "YanMo") };
 }
 
 function seedLegacy(s, cfg) {
@@ -29,7 +29,7 @@ test("fresh install keeps data next to the program", async () => {
   assert.ok(!fs.existsSync(s.legacy));
 });
 
-test("old ~/EasyRead data moves over and the library path follows", async () => {
+test("old ~/YanMo data moves over and the library path follows", async () => {
   const s = sandbox();
   seedLegacy(s, { library_dir: path.join(s.legacy, "library"), engine: "claude" });
   const dir = await dataDir.prepare(packaged, () => {}, { exe: s.exe, home: s.home, platform: "win32" });

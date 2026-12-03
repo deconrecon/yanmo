@@ -1,12 +1,12 @@
 // Windows 安装版的数据跟着安装目录走：<安装目录>\data。装到 E 盘，论文库和设置也都在 E 盘。
-// 安装目录写不进去（装在 Program Files 之类）时退回 ~/EasyRead，和以前一样。
-// 1.3.1 及以前的数据在 ~/EasyRead：第一次启动时整份搬过来，核对无误后删掉旧的。
+// 安装目录写不进去（装在 Program Files 之类）时退回 ~/研墨，和以前一样。
+// 1.3.1 及以前的数据在 ~/研墨：第一次启动时整份搬过来，核对无误后删掉旧的。
 // 安装脚本（installer/installer.nsh）在更新和卸载时会留下 data 文件夹。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const legacyDir = home => path.join(home || os.homedir(), "EasyRead");
+const legacyDir = home => path.join(home || os.homedir(), "YanMo");
 
 function writable(dir) {
   try {

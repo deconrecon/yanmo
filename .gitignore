@@ -30,3 +30,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+# 研墨
+.agy-models.json
