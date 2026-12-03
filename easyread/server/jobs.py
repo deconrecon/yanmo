@@ -218,6 +218,7 @@ class Jobs:
         cfg = engine_for(config.load(), job.get("model"))
         from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
         cfg, _ = local_only.for_paper(cfg, ws)
+        local_only.check(cfg)
         timeline = Timeline()
         cfg = {**cfg, "translation_extra": job.get("translation_extra", "")}
         if job.get("target"):

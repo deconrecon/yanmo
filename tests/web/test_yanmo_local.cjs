@@ -84,6 +84,7 @@ test("settings list local cards to choose from, or explain how to add one", () =
   assert.equal(PR.taskModelsChange({ target }, s), true);
   assert.equal(s.chat.local_model, "q1");
   assert.equal(saved, 1);
-  assert.match(PR.localCardFieldHtml(s, { local: true }), /id="cmLocal" checked/);
-  assert.doesNotMatch(PR.localCardFieldHtml(s, {}), /checked/);
+  assert.match(PR.apiCardExtrasHtml(s, { local: true }), /id="cmLocal" checked/);
+  assert.match(PR.apiCardExtrasHtml(s, { no_think: true }), /id="cmNoThink" checked/);
+  assert.doesNotMatch(PR.apiCardExtrasHtml(s, {}), /checked/);
 });

@@ -101,11 +101,16 @@
   }
 
   /* ---------- 仅本地模型 ---------- */
-  /* API 卡片编辑页上的勾选：用户自己确认这个接口跑在本机或自己的主机上 */
-  PR.localCardFieldHtml = (s, f) => '<label class="field local-card"><span>' + PR.t("本地模型") + "</span>" +
-    '<span class="local-card-check"><input type="checkbox" id="cmLocal"' + (f.local ? " checked" : "") + ">" +
-    PR.t("这个接口的模型跑在这台电脑或我自己的主机上（如 Ollama、llama.cpp、LM Studio）") + "</span></label>" +
-    '<p class="hint">' + PR.t("标为“仅用本地模型”的论文和分类，内容只发给勾了这一项的模型。本机地址也可能是把请求转到云端的网关，确认模型真在本地再勾。") + "</p>";
+  /* API 卡片编辑页上的两个勾选。本地模型：用户自己确认这个接口跑在本机或自己的主机上。
+     关闭思考：本地推理模型（Qwen3 等）默认先长篇思考，翻译一页要很久；勾上后请求带 enable_thinking=false */
+  const check = (id, on, text) => '<span class="local-card-check"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + text + "</span>";
+  PR.apiCardExtrasHtml = (s, f) =>
+    '<label class="field local-card"><span>' + PR.t("本地模型") + "</span>" +
+    check("cmLocal", f.local, PR.t("这个接口的模型跑在这台电脑或我自己的主机上（如 Ollama、llama.cpp、LM Studio）")) + "</label>" +
+    '<p class="hint">' + PR.t("标为“仅用本地模型”的论文和分类，内容只发给勾了这一项的模型。本机地址也可能是把请求转到云端的网关，确认模型真在本地再勾。") + "</p>" +
+    '<label class="field local-card"><span>' + PR.t("关闭思考") + "</span>" +
+    check("cmNoThink", f.no_think, PR.t("让推理模型直接回答，不先思考（请求带 enable_thinking: false；Qwen3 这类模型认，有的模型不认，照样会想）")) + "</label>" +
+    '<p class="hint">' + PR.t("本地推理模型默认会先长篇思考，翻译一页可能要很久。接口报错说不认这个参数时，会去掉它再发一次。") + "</p>";
 
   function localHtml(s) {
     const cards = (s.chat.models || []).filter((m) => m.engine === "openai" && m.local);

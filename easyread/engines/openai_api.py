@@ -78,6 +78,8 @@ def _body(o: dict, prompt: str, images: list[Path], stream: bool, temperature: f
             body["reasoning_effort"] = o["reasoning_effort"]
     if o.get("service_tier"):
         body["service_tier"] = o["service_tier"]
+    if o.get("no_think") and kind(o) == "chat":  # 研墨：关掉本地推理模型的思考（vLLM、SGLang、llama.cpp 等会转给模型的对话模板；认不认看模型，有的模型就不认）
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     if temperature is not None and not o.get("reasoning_effort"):
         body["temperature"] = temperature
     if stream:
@@ -98,7 +100,7 @@ def _open(o: dict, body: dict, stream: bool):
             detail = e.read(300).decode("utf-8", "replace")
             api_diagnostics.http_error(e, o, detail)
             e.close()
-            drop = next((k for k in ("temperature", "stream_options") if k in detail and k in body), None)
+            drop = next((k for k in ("temperature", "stream_options", "chat_template_kwargs") if k in detail and k in body), None)  # 研墨：加了 chat_template_kwargs
             if e.code == 400 and drop:
                 body = {k: v for k, v in body.items() if k != drop}
                 continue
@@ -149,30 +151,54 @@ def complete(o: dict, prompt: str, images: list[Path], cancel=None, meter=None) 
     return text
 
 
+_TOTAL = 1200  # 研墨：一次调用最多等多少秒
+
+
 def _fetch(o: dict, body: dict, cancel) -> tuple[str, dict]:
     """发请求、读完整个回答，给（全文, 用量）。请求放在线程里，点取消就不再等它（这次调用的回答丢掉），
-    不然要等接口开始返回，常常要一分钟。"""
-    if cancel is None:
-        return _read(o, body, threading.Event())
-    box: dict = {}
+    不然要等接口开始返回，常常要一分钟。
+    研墨：再加两道总时限。读超时只管连接上多久没动静，本地服务（比如本机推理网关）排队或模型只在思考时一直发保活、
+    思考片段，读超时永远不触发：小模型卡在复杂页面上会一直想下去，任务就停在“正在翻译”。
+    读超时那么久还没出正文就停；整次调用最多 20 分钟（同命令行引擎）。停下时断开连接，单线程的本地服务才腾得出来。"""
+    stop, started, box = threading.Event(), threading.Event(), {}
+    wait = int(o.get("timeout") or 600)
+    limit = max(_TOTAL, wait)
 
     def run():
         try:
-            box["res"] = _read(o, body, cancel)
+            box["res"] = _read(o, body, stop, started)
         except BaseException as e:  # 原样交回主线程，限流重试、连不上这些分支照旧
             box["err"] = e
     t = threading.Thread(target=run, daemon=True)
     t.start()
+    begin = time.monotonic()
     while t.is_alive():
         t.join(0.3)
-        if cancel.is_set() and t.is_alive():
+        if not t.is_alive():
+            break
+        if cancel is not None and cancel.is_set():
+            stop.set()
             raise Cancelled()
+        waited = time.monotonic() - begin
+        if waited > limit or (waited > wait and not started.is_set()):
+            stop.set()
+            if started.is_set():
+                raise EngineError(tr("等了 {n} 分钟还没回答完，已停止。可以换个更强的模型，或把“每次交给模型的页数”调小再试", n=round(waited / 60)))
+            raise EngineError(tr("等了 {n} 分钟还没开始回答，已停止（模型可能一直在思考）。可以换个更强的模型再试", n=round(waited / 60)))
     if "err" in box:
         raise box["err"]
     return box["res"]
 
 
-def _read(o: dict, body: dict, cancel) -> tuple[str, dict]:
+def _started(pieces: Iterator[str], started: threading.Event) -> Iterator[str]:
+    """研墨：收到第一段正文时做个记号（思考片段、保活不算）。"""
+    for piece in pieces:
+        if piece and not started.is_set():
+            started.set()
+        yield piece
+
+
+def _read(o: dict, body: dict, cancel, started: threading.Event | None = None) -> tuple[str, dict]:
     try:
         response = _open(o, body, bool(body.get("stream")))
     except urllib.error.HTTPError as e:
@@ -187,11 +213,13 @@ def _read(o: dict, body: dict, cancel) -> tuple[str, dict]:
         response = _open(o, body, False)
     with response as r:
         if not body.get("stream") or "json" in r.headers.get("Content-Type", ""):  # 接口不认 stream，照旧一次性返回了整段
+            if started is not None:
+                started.set()  # 研墨：一次性返回的看不出开没开始写，只按总时限
             res = json.loads(r.read())
             return (_responses_text(res) if kind(o) == "responses" else _chat_text(res)), usage.from_openai(res)
         last = _LastUsage()
         pieces = _responses_pieces(r, cancel, last) if kind(o) == "responses" else _chat_pieces(r, cancel, last)
-        return "".join(pieces), last.used
+        return "".join(_started(pieces, started) if started is not None else pieces), last.used
 
 
 class _LastUsage:

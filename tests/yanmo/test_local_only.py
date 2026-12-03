@@ -144,6 +144,22 @@ class LocalOnlyTest(unittest.TestCase):
         self.assertEqual(len(fallback.chain(chat_models.engine_cfg(cfg_with(LOCAL, CLOUD_API, fallbacks=["deepseek"]), "ollama")[0])), 2,
                          "a local model picked for an ordinary paper may still fall back to the cloud")
 
+    def test_errors_say_which_local_model_was_used(self):
+        def down(c, *a):
+            raise engines.EngineError("连不上 接口（127.0.0.1:11434）")
+        with mock.patch.object(engines, "_run_checked", side_effect=down):
+            with self.assertRaisesRegex(engines.EngineError, r"11434）（这篇论文仅用本地模型，用的是“Qwen 本地”）"):
+                engines.run(cfg_with(LOCAL), "translate", self.secret.root)
+            with self.assertRaises(engines.EngineError) as plain:
+                engines.run(cfg_with(LOCAL), "translate", self.public.root)
+        self.assertNotIn("仅用本地模型", str(plain.exception), "ordinary papers keep the original message")
+        cfg, _ = local_only.route(cfg_with(LOCAL))
+        with mock.patch("easyread.engines.netcheck.problem", return_value="连不上 接口（127.0.0.1:11434）"):
+            with self.assertRaisesRegex(engines.EngineError, "用的是“Qwen 本地”"):
+                local_only.check(cfg)
+        with mock.patch("easyread.engines.netcheck.problem", side_effect=AssertionError("not called")):
+            local_only.check(cfg_with(LOCAL))  # 没改用本地模型的任务不试连
+
     def test_marked_cloud_config_is_refused(self):
         cfg = {**cfg_with(), local_only.MARK: True}
         with self.assertRaisesRegex(engines.EngineError, "不能发给云端"):

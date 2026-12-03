@@ -147,7 +147,7 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；API 卡片上的 `local: true` 表示用户确认它是本地模型 |
+| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；API 卡片上的 `local: true` 表示用户确认它是本地模型，`no_think: true` 表示请求带 `chat_template_kwargs: {"enable_thinking": false}` 关掉推理模型的思考（认不认看模型的对话模板；翻译用的那张卡片同时写进 `openai.no_think`）。API 调用另有总时限：读超时（`timeout`，默认 600 秒）内还没出正文、或整次超过 20 分钟就停下并断开连接 |
 | `prefs.json` | 界面偏好：阅读页字号、版心、主题、划线笔（`reader`），功能开关和快捷键总开关（`ui`），改过的键位（`keys`） |
 | `easyread.log` | 服务日志，设置底部“查看运行日志”能看到 |
 

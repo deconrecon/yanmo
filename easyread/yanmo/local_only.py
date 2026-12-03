@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..app.i18n import tr
@@ -20,6 +21,7 @@ from ..engines import engines
 from ..library.store import DataReadError, Workspace, read_json, write_json_atomic
 
 MARK = "_local_only"  # 配置上带这个键：这次调用只能用本地模型（备用链也只换本地的）
+NAME = "_local_name"  # 改用的本地模型叫什么，出错时告诉用户
 SEP = "/"
 
 
@@ -115,13 +117,13 @@ def is_local(cfg: dict) -> bool:
 def route(cfg: dict, card: dict | None = None) -> tuple[dict, dict | None]:
     """这次调用必须用本地模型：(配置, 实际用的卡片)。配置带上 MARK。"""
     if is_local(cfg):
-        return {**cfg, MARK: True}, card
+        return {**cfg, MARK: True, NAME: (cfg.get("openai") or {}).get("model") or ""}, card
     m = local_card(cfg)
     if m is None:
         raise engines.EngineError(tr("这篇论文设成了仅本地模型，但还没有本地模型。请在 设置 → 模型 里添加 Ollama、LM Studio 或自建接口，并勾选“本地模型”"))
     from ..chat import chat_models
     out, m = chat_models.engine_cfg(cfg, m["id"])
-    out[MARK] = True
+    out[MARK], out[NAME] = True, chat_models.label(m)
     return out, m
 
 
@@ -153,6 +155,28 @@ def guard(cfg: dict, cwd, images=None) -> dict:
     if images and engines.image_mode(out) == "text":
         raise engines.EngineError(tr("这篇论文仅用本地模型，本地模型不看图，这一步要发页面图片，没有发出"))
     return out
+
+
+@contextmanager
+def explained(cfg: dict):
+    """改用了本地模型的调用出错时，在报错后面说明这篇只用本地模型、用的是哪个，免得读者对不上报错里的地址。"""
+    try:
+        yield
+    except engines.EngineError as e:
+        if type(e) is not engines.EngineError or not cfg.get(MARK) or not cfg.get(NAME):
+            raise
+        raise engines.EngineError(tr("{msg}（这篇论文仅用本地模型，用的是“{name}”）", msg=str(e), name=cfg[NAME])) from None
+
+
+def check(cfg: dict) -> None:
+    """改用了本地模型的整篇任务先试连一次：整篇翻译开头自己查连通性，不经过 engines.run，报错要在这里补上说明。"""
+    if not cfg.get(MARK):
+        return
+    from ..engines import netcheck
+    bad = netcheck.problem(cfg)
+    if bad:
+        with explained(cfg):
+            raise engines.EngineError(bad)
 
 
 def hidden(item: dict, cfg: dict, cats: list[str]) -> bool:

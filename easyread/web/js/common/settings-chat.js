@@ -44,7 +44,8 @@
       const p = preset(s, m.preset), typed = (s.chatKeys || {})[PR.apiKeyId(m.preset, m.base_url)];
       const rec = ((p && p.models) || []).find((x) => x.id === m.model);
       Object.assign(c.openai, { preset: m.preset || "", base_url: m.base_url || (p ? p.base_url : ""), api: m.api || (p && p.api) || "chat",
-        model: m.model, api_key: typed || (PR.apiHasKey(s, m.preset, m.base_url) ? "••••" : ""), vision: rec ? !!rec.vision : !!c.openai.vision });
+        model: m.model, api_key: typed || (PR.apiHasKey(s, m.preset, m.base_url) ? "••••" : ""), vision: rec ? !!rec.vision : !!c.openai.vision,
+        no_think: !!m.no_think });  // 研墨：关闭思考
     } else {
       if (m.engine === "codex" && c.codex.model !== (m.model || "")) c.codex.reasoning_effort = "";
       c[m.engine].model = m.model || "";
@@ -115,7 +116,7 @@
       modelField = '<label class="field"><span>' + PR.t("模型") + '</span>' + PR.cliModelSelect(s, f.kind, f.model, 'id="cmModel"') + '</label>';
     }
     const fields = '<div class="model-fields">' + source + modelField + '</div>' +
-      (isApi(f.kind) ? PR.apiForm.html(s, f, {keyProp: "key", vision: false}) + (PR.localCardFieldHtml?.(s, f) || "") : "") + PR.modelReasoningFields(s, f);  // 研墨：本地模型
+      (isApi(f.kind) ? PR.apiForm.html(s, f, {keyProp: "key", vision: false}) + (PR.apiCardExtrasHtml?.(s, f) || "") : "") + PR.modelReasoningFields(s, f);  // 研墨：本地模型
     return '<section class="model-editor"><div class="model-heading"><h3>' + (s.editing === "new" ? PR.t("添加模型") : PR.t("编辑模型")) +
       '</h3><button class="linkish" data-rescan>' + PR.t("重新检测") + '</button></div>' +
       (status ? '<p class="hint" role="status">' + status + '</p>' : "") + fields + guides + '</section>';
@@ -137,7 +138,7 @@
       source: api ? (p ? p.name : (PR.customApis.find(s, f.base_url) || {}).name || PR.t("自定义地址")) :  // i18n-ok 存进模型名单的来源名
       PR.cliName(f.kind),
       reasoning_effort: f.reasoning_effort || "", service_tier: f.kind === "claude" || PR.isAgentCli(f.kind) ? "" : f.service_tier || "",
-      detail: f.model, ready: true, local: api && f.local === true };  // 研墨：本地模型
+      detail: f.model, ready: true, local: api && f.local === true, no_think: api && f.no_think === true };  // 研墨：本地模型、关闭思考
   }
   function readForm(s) {
     const f = s.form;
@@ -146,8 +147,9 @@
     const agy = f.kind === "agy" && PR.agy ? PR.agy.read(s, root()) : null;  // 研墨：强度写在模型 ID 里
     if (agy !== null) { f.model = agy; f.reasoning_effort = ""; return; }
     if (isApi(f.kind)) PR.apiForm.read(root(), f, "key");
-    const local = PR.$("#cmLocal", root());  // 研墨：本地模型
+    const local = PR.$("#cmLocal", root()), noThink = PR.$("#cmNoThink", root());  // 研墨：本地模型、关闭思考
     if (local) f.local = local.checked;
+    if (noThink) f.no_think = noThink.checked;
     else if (PR.isAgentCli(f.kind) && PR.agentClis[f.kind].defaultOnly) f.model = "";
     else if (v("cmModel") !== null) f.model = v("cmModel");
     for (const key of ["reasoning_effort", "service_tier"]) {
@@ -170,7 +172,8 @@
     s.fetchMsg = null; s.apiTyping = false;
     s.form.reasoning_effort = m && m.reasoning_effort || "";
     s.form.service_tier = m && m.service_tier || "";
-    s.form.local = !!(m && m.local);  // 研墨：本地模型
+    s.form.local = !!(m && m.local);  // 研墨：本地模型、关闭思考
+    s.form.no_think = !!(m && m.no_think);
   }
 
   /* ---------- 翻译自己的设置 ---------- */
@@ -219,7 +222,7 @@
     sync(s) { readForm(s); readTranslation(s); },
     change(e, s) {
       if (PR.taskModelsChange?.(e, s)) return false;  // 研墨：按任务选模型
-      if ((e.target.id === "cmAgyFamily" || e.target.id === "cmAgyEffort" || e.target.id === "cmLocal") && s.form) { readForm(s); autoSaveForm(s); return true; }
+      if ((e.target.id === "cmAgyFamily" || e.target.id === "cmAgyEffort" || e.target.id === "cmLocal" || e.target.id === "cmNoThink") && s.form) { readForm(s); autoSaveForm(s); return true; }
       if (e.target.matches("[data-figure-output]")) {
         readTranslation(s);
         s.cfg.translate_figure_text = e.target.value !== "original";

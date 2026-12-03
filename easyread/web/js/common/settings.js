@@ -179,7 +179,7 @@
         codex: { model: c.codex.model, command: c.codex.command, reasoning_effort: c.codex.reasoning_effort || "", service_tier: c.codex.service_tier || "" },
         ...Object.fromEntries(Object.keys(PR.agentClis).filter((k) => c[k]).map((k) => [k, { model: c[k].model || "", command: c[k].command || "", reasoning_effort: c[k].reasoning_effort || "" }])),
         openai: { custom_apis: o.custom_apis || [], preset: o.preset, base_url: o.base_url, api: o.api, model: o.model, api_key: o.api_key, vision: o.vision,
-          reasoning_effort: o.reasoning_effort || "", service_tier: o.service_tier || "" } };
+          reasoning_effort: o.reasoning_effort || "", service_tier: o.service_tier || "", no_think: !!o.no_think } };  // 研墨：关闭思考
     },
   };
 })(window.PR);

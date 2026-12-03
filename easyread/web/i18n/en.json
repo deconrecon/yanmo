@@ -1989,5 +1989,11 @@
   "这篇论文仅用本地模型，本地模型不看图，这一步要发页面图片，没有发出": "This paper is limited to local models and the local model doesn't read images, so the page images for this step were not sent",
   "仅本地的论文不能发给云端模型": "Papers limited to local models can't be sent to cloud models",
   "参数不对": "Invalid request",
-  "这篇论文仅用本地模型，不生成译图，保留原图和文字译文": "This paper is limited to local models, so translated figures are not generated; the original figures and text translations are kept"
+  "这篇论文仅用本地模型，不生成译图，保留原图和文字译文": "This paper is limited to local models, so translated figures are not generated; the original figures and text translations are kept",
+  "{msg}（这篇论文仅用本地模型，用的是“{name}”）": "{msg} (this paper is limited to local models; used “{name}”)",
+  "关闭思考": "Turn off thinking",
+  "让推理模型直接回答，不先思考（请求带 enable_thinking: false；Qwen3 这类模型认，有的模型不认，照样会想）": "Have reasoning models answer directly without thinking first (sends enable_thinking: false; models such as Qwen3 honor it, some models ignore it and think anyway)",
+  "本地推理模型默认会先长篇思考，翻译一页可能要很久。接口报错说不认这个参数时，会去掉它再发一次。": "Local reasoning models think at length by default, so translating a page can take a long time. If the endpoint rejects this parameter, the request is sent again without it.",
+  "等了 {n} 分钟还没回答完，已停止。可以换个更强的模型，或把“每次交给模型的页数”调小再试": "Stopped after waiting {n} minutes without a complete answer. Try a stronger model, or lower “Pages per model call” in Settings.",
+  "等了 {n} 分钟还没开始回答，已停止（模型可能一直在思考）。可以换个更强的模型再试": "Stopped after {n} minutes without the answer starting (the model may be stuck thinking). Try a stronger model."
 }

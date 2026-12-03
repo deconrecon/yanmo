@@ -102,7 +102,8 @@ def engine_cfg(cfg: dict, mid: str | None) -> tuple[dict, dict]:
                          "model": m.get("model") or (p["model"] if p else ""), "api_key": _key(cfg, m.get("preset") or "", m.get("base_url") or ""),
                          "api": m.get("api") or (p or {}).get("api") or "chat",
                          "reasoning_effort": m.get("reasoning_effort") or "", "service_tier": m.get("service_tier") or "",
-                         "local": m.get("local") is True}  # 研墨：用户标的本地模型（仅本地的论文只发给它）
+                         "local": m.get("local") is True,  # 研墨：用户标的本地模型（仅本地的论文只发给它）
+                         "no_think": m.get("no_think") is True}  # 研墨：关闭思考
     else:
         raise engines.EngineError(tr("不认识的模型来源：{engine}", engine=m.get("engine")))
     return out, m
@@ -192,7 +193,8 @@ def sanitize(items: list[dict]) -> list[dict]:
                     "api": m.get("api") if m.get("api") in ("chat", "responses") else "",
                     "reasoning_effort": m.get("reasoning_effort") if m.get("reasoning_effort") in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra") else "",
                     "service_tier": m.get("service_tier") if m.get("service_tier") in ("fast", "default") else "",
-                    **({"local": True} if e == "openai" and m.get("local") is True else {})})  # 研墨：本地模型
+                    **({"local": True} if e == "openai" and m.get("local") is True else {}),  # 研墨：本地模型
+                    **({"no_think": True} if e == "openai" and m.get("no_think") is True else {})})  # 研墨：关闭思考
     return out or copy.deepcopy(DEFAULT_MODELS)
 
 
