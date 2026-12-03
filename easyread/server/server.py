@@ -42,6 +42,11 @@ def _safe(base: Path, rel: str) -> Path | None:
     return target if target.is_relative_to(base.resolve()) and target.is_file() else None
 
 
+def _yanmo_research():  # 研墨：科研看板（用到时再导入）
+    from ..yanmo import research
+    return research
+
+
 class App:
     def __init__(self, cfg: dict):
         self.lib = Library(config.library_dir(cfg))
@@ -168,6 +173,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(WEB / "tabs.html")
         if path.startswith("/read/"):
             return self._page(WEB / "reader.html")
+        if path == "/research":  # 研墨：科研看板
+            return self._page(WEB / "research.html")
         if path == "/open":  # 外部工具打开指定论文/段落；桌面版的 yanmo://open 也转到这里
             return self._redirect(open_link.target(lib, parse_qs(url.query)))
         if path == "/api/version":
@@ -186,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"items": lib.list(), "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
                                     "engine": cfg.get("engine"), "engine_label": cli_models.engine_label(cfg),
-                                    "first_run": config.is_first_run(), "version": __version__, "trash": len(trash.items(lib.root))})
+                                    "first_run": config.is_first_run(), "version": __version__, "trash": len(trash.items(lib.root)),
+                                    "statuses": _yanmo_research().statuses(lib.root)})  # 研墨：阅读状态（科研看板的列）
         if path == "/api/update":  # 有没有新版本（一天最多问一次 GitHub）
             return self._json(200, updates.check(force=parse_qs(url.query).get("force") == ["1"]))
         if path == "/api/trash":
@@ -210,6 +218,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/local-only":  # 研墨：仅本地模型的标记
             from ..yanmo import local_only
             return self._json(200, local_only.status(lib, config.load()))
+        if path == "/api/yanmo/discover":  # 研墨：在 OpenAlex 找论文（只发搜索词）
+            from ..yanmo import candidates, discover
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                found = discover.search(q.get("q", ""), q.get("year_from", ""), q.get("year_to", ""), q.get("oa") == "1", q.get("sort", ""), q.get("page", 1))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            found["results"] = candidates.mark(found["results"], lib.list(), lib.root)
+            return self._json(200, {**found, "key": discover.key_status()})
+        if path == "/api/yanmo/discover/key":  # 研墨：OpenAlex Key 填了没有（只给后四位）
+            from ..yanmo import discover
+            return self._json(200, discover.key_status())
+        if path == "/api/yanmo/candidates":  # 研墨：候选清单
+            from ..yanmo import candidates
+            return self._json(200, {"items": candidates.listing(lib)})
         if path == "/api/agy/usage":  # 研墨：Antigravity 额度
             from ..yanmo import agy_models
             return self._json(200, agy_models.usage(config.load(), fresh=parse_qs(url.query).get("fresh") == ["1"]))
@@ -344,6 +367,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/local-only":  # 研墨：给论文或分类打“仅本地模型”
             from ..yanmo import local_only
             return self._json(200, local_only.change(lib, config.load(), json.loads(self._body() or b"{}")))
+        if path == "/api/yanmo/statuses":  # 研墨：科研看板的列
+            body = json.loads(self._body() or b"{}")
+            return self._json(200, {"statuses": _yanmo_research().save(lib, body.get("statuses"), body.get("moves"))})
+        if path == "/api/yanmo/discover/key":  # 研墨：填或删 OpenAlex Key（只存本机）
+            from ..yanmo import discover
+            return self._json(200, discover.set_key(json.loads(self._body() or b"{}").get("key")))
+        if path == "/api/yanmo/discover/mark":  # 研墨：从文献库导入完回来，重新对一下搜索结果哪些已在文献库、已在候选
+            from ..yanmo import candidates
+            works = json.loads(self._body() or b"{}").get("works")
+            works = [w for w in works if isinstance(w, dict)][:1000] if isinstance(works, list) else []
+            return self._json(200, {"results": candidates.mark(works, lib.list(), lib.root)})
+        if path == "/api/yanmo/candidates":  # 研墨：候选清单的加入、移出、备注
+            from ..yanmo import candidates
+            return self._json(200, {"items": candidates.change(lib, json.loads(self._body() or b"{}"))})
         if path == "/api/update":  # 开关“自动检查新版本”
             config.save({"check_updates": bool(json.loads(self._body() or b"{}").get("enabled"))})
             return self._json(200, updates.check())

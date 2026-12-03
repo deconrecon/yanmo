@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/web/css/settings-cloud.css">
 <link rel="stylesheet" href="/web/css/usage.css">
 <link rel="stylesheet" href="/web/css/library-search.css">
+<link rel="stylesheet" href="/web/css/yanmo-board.css"><!-- 研墨：科研看板入口 -->
 <script>try{var p=JSON.parse((localStorage.getItem("easyread-prefs")||localStorage.getItem("coread-prefs"))||"{}");var d=p.theme==="dark"||(p.theme!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}</script>
 </head>
 <body>
@@ -32,6 +33,7 @@
     <kbd>/</kbd>
   </label>
   <span class="grow"></span>
+  <a class="btn line yanmo-board-link" href="/research" title="按阅读状态看全部论文，拖动卡片改状态">科研看板</a><!-- 研墨 -->
   <button class="engine-chip" id="engineChip"></button>
   <button class="btn accent" id="importBtn"></button>
   <button class="btn" id="libraryFontBtn" title="主页字号" aria-label="主页字号" popovertarget="libraryTypePanel">Aa</button>
@@ -125,7 +127,8 @@
 <script src="/web/js/common/font-picker.js"></script>
 <script src="/web/js/common/usage.js"></script>
 <script src="/web/js/common/theme.js"></script>
-<script src="/web/js/common/lang-toggle.js"></script>
+<script src="/web/js/common/yanmo-lang.js"></script><!-- 研墨：语言按钮可选简体、繁体、英文 -->
+<script src="/web/js/common/yanmo-statuses.js"></script><!-- 研墨：阅读状态（科研看板的列） -->
 <script src="/web/js/library/app.js"></script>
 <script src="/web/js/library/category-review.js"></script>
 <script src="/web/js/library/category-picker.js"></script>
@@ -145,6 +148,7 @@
 <script src="/web/js/library/pdf-export.js"></script>
 <script src="/web/js/library/pick-pages.js"></script>
 <script src="/web/js/library/import.js"></script>
+<script src="/web/js/library/yanmo-import-link.js"></script><!-- 研墨：科研看板的“导入”带着论文编号跳过来 -->
 <script src="/web/js/common/pick-folder.js"></script>
 <script src="/web/js/library/bulk-import.js"></script>
 <script src="/web/js/library/project-folders.js"></script>

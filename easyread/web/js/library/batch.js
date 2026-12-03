@@ -105,8 +105,9 @@
   /* 切换状态：在读 / 未读 / 已读三选一，全都是这个状态的打 ✓ */
   function statusMenu(at) {
     const its = pickedItems(), total = its.length;
-    const status = (s, label, icon) => ({ label, icon, kbd: its.every((i) => (i.status || "unread") === s) ? "✓" : "", fn: setFields({ status: s }, PR.t("{n} 篇已标为{status}", { n: total, status: label })) });
-    PR.menu(at, [status("reading", PR.t("在读"), "book"), status("unread", PR.t("未读"), "book"), status("done", PR.t("已读"), "check")]);
+    const status = (s, label, icon) => ({ label, icon, kbd: its.every((i) => (i.status || "unread") === s) ? "✓" : "", fn: setFields({ status: s }, PR.t("{n} 篇已标为{status}", { n: total, status: PR.esc(label) })) });
+    PR.menu(at, PR.yanmoStatus ? PR.yanmoStatus.list().map((s) => status(s.id, s.label, s.id === "done" ? "check" : "book"))  // 研墨：认科研看板的列
+      : [status("reading", PR.t("在读"), "book"), status("unread", PR.t("未读"), "book"), status("done", PR.t("已读"), "check")]);
   }
   async function translateAll(at) {
     if (L.engine === "none") return PR.toast(PR.t("当前没有开启翻译引擎，去设置里选一个。"));

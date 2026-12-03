@@ -115,9 +115,13 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 文献库根目录的 `.similar-papers/<任务ID>.json` 保存相似论文查找的主论文、备注、批次进度和候选 ID。确认归类时先保存目标文件夹和所选论文，再逐篇追加到 `tags`，以便中断后继续。
 
 ```json
-{ "added": "…", "tags": ["统计"], "status": "unread | reading | done", "starred": false,
+{ "added": "…", "tags": ["统计"], "status": "unread | reading | organizing | done | paused | s-…", "starred": false,
   "last_opened": "…", "meta_override": { "title_zh": "…" } }
 ```
+
+研墨：`status` 是科研看板的列。内置五个：`unread` 未读、`reading` 在读、`organizing` 待整理、`done` 已读、`paused` 暂停（沿用 PaperRead 的五个状态）；自己加的列 id 是 `s-` 加十六进制。列的名字、颜色和顺序存在文献库根目录的 `.yanmo/research.json`：`{"statuses": [{"id": "unread"}, {"id": "s-1a2b3c4d", "label": "复现中", "color": "#5b8def"}, …]}`，内置列只在改过名字或颜色时才写 `label`、`color`（没改的跟着界面语言显示）。内置列删不掉；删自己加的列时，里面的论文改成指定的状态（默认未读）。`/api/library` 带回整张列表（`statuses`），文件读不出来时按默认五列。
+
+研墨：科研看板的候选清单存在文献库根目录的 `.yanmo/candidates.json`：`{"items": [{"key": "doi:10.…" 或 "arxiv:2411.00640", "title", "authors", "year", "venue", "doi", "arxiv", "url", "pdf_url", "is_oa", "cited", "abstract", "note", "added"}, …]}`，新加的在前，最多 2000 篇。`key` 有 DOI 用 DOI（小写），其次 arXiv 编号，所以从 OpenAlex 和 Crossref 搜到的同一篇对得上。“已在文献库”不存，每次按 DOI、arXiv 编号或标题和文献库对一遍。文件读不出来时报错、不覆盖。查论文用的 OpenAlex Key 不在文献库里，存在应用配置旁边的 `yanmo-openalex.json`（`{"api_key": "…"}`，权限 600）。
 
 ## job.json（后台任务状态）
 

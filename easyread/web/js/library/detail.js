@@ -74,8 +74,8 @@
     if (box.contains(document.activeElement) && document.activeElement.matches("[contenteditable], input")) return; // 正在编辑，不打断
     const thumb = i.thumb ? '<div class="thumb" style="background-image:url(' + i.thumb + ')"></div>' : '<div class="thumb blank">' + PR.icon("pdf") + "</div>";
     const readLabel = i.progress > 0.02 ? PR.t("继续阅读 · {pct}%", { pct: Math.round(i.progress * 100) }) : PR.t("开始阅读");
-    const status = [["unread", PR.t("未读")], ["reading", PR.t("在读")], ["done", PR.t("已读")]].map(([k, l]) =>
-      '<button data-status="' + k + '" class="' + ((i.status || "unread") === k ? "on" : "") + '">' + l + "</button>").join("");
+    const status = (PR.yanmoStatus?.pairs() || [["unread", PR.t("未读")], ["reading", PR.t("在读")], ["done", PR.t("已读")]]).map(([k, l]) =>  // 研墨：认科研看板的列
+      '<button data-status="' + k + '" class="' + ((i.status || "unread") === k ? "on" : "") + '">' + PR.esc(l) + "</button>").join("");
     // 分类：全部分类都列出来，点一下放进 / 拿出
     const cats = L.cats().map(c => {
       const checked = (i.tags || []).includes(c);
@@ -198,7 +198,7 @@
     ];
     const more = [
       { label: (i.source_type === "web" ? PR.t("打开原网页") : PR.t("打开原 PDF")), icon: "pdf", fn: () => window.open("/p/" + id + (i.source_type === "web" ? "/source.html" : "/source.pdf")) },
-      group(PR.t("切换状态…"), "book", [
+      group(PR.t("切换状态…"), "book", PR.yanmoStatus ? PR.yanmoStatus.list().map((s) => ({ label: PR.t("标为{status}", { status: s.label }), fn: setStatus(s.id) })) : [  // 研墨：认科研看板的列
         { label: PR.t("标为未读"), fn: setStatus("unread") },
         { label: PR.t("标为在读"), fn: setStatus("reading") },
         { label: PR.t("标为已读"), fn: setStatus("done") },

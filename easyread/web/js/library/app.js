@@ -97,6 +97,7 @@
     const changed = cached || L.loadStatus !== "ready" ||
       JSON.stringify([L.items, L.projects || [], L.engine, L.engineLabel, L.firstRun, L.version, L.trashCount]) !==
       JSON.stringify([d.items, d.projects || [], d.engine, d.engine_label, d.first_run, d.version, d.trash || 0]);
+    PR.yanmoStatus?.set(d.statuses);  // 研墨：阅读状态（科研看板的列）
     L.lastData = d;  // 切换界面语言前存一份，刷新后先拿它画列表，不闪空白（lang-toggle.js）
     L.loadStatus = cached ? "loading" : "ready"; L.loadError = "";
     if (!cached) PR.token = d.token;
@@ -136,6 +137,7 @@
   L.filtered = filtered;
 
   function statusPill(i) {
+    if (PR.yanmoStatus) return PR.yanmoStatus.pill(i.status);  // 研墨：认科研看板的列（待整理、暂停、自己加的）
     const m = { unread: PR.t("未读"), reading: PR.t("在读"), done: PR.t("已读") };
     return '<span class="pill ' + (i.status || "unread") + '">' + (m[i.status] || m.unread) + "</span>";
   }
