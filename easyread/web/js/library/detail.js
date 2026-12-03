@@ -94,6 +94,7 @@
       '<div class="cats">' + cats + '<span class="cat-actions"><button class="catchip add" data-d="newcat">' + PR.icon("plus", "sm") + PR.t("新分类") + "</button>" +
       '<input id="catInput" class="catchip" placeholder="' + PR.t("分类名，回车确定") + '" maxlength="30" hidden>' +
       '<button class="catchip" data-d="smart-category"' + (L.loadStatus === "ready" && i.ai_indexed !== false && !i.load_error ? "" : " disabled") + '>' + PR.icon("sparkle", "sm") + PR.t("智能分类") + '</button></span></div>' +
+      (L.localDetailHtml ? L.localDetailHtml(i) : "") +  // 研墨：仅本地模型
       '<div class="seg">' + status + "</div>" +
       '<div class="kv"><span>' + PR.t("作者") + '</span><span contenteditable="plaintext-only" data-meta="authors">' + PR.esc(i.authors) + "</span>" +
       '<span>' + PR.t("年份") + '</span><span contenteditable="plaintext-only" data-meta="year">' + PR.esc(i.year) + "</span>" +
@@ -147,6 +148,7 @@
     if (st) return L.patch(i.id, { status: st.dataset.status });
     const ct = e.target.closest("[data-cattoggle]");
     if (ct) return L.toggleInCat(i.id, ct.dataset.cattoggle);
+    if (L.localDetailClick?.(e, i)) return;  // 研墨：仅本地模型
     const d = e.target.closest("[data-d]");
     if (!d) return;
     const act = d.dataset.d;
@@ -192,6 +194,7 @@
       ...L.catMenuItems(id), "-",
       { label: PR.t("智能分类"), icon: "sparkle", disabled: L.loadStatus !== "ready" || i.ai_indexed === false || !!i.load_error, fn: () => L.openCategoryMatch(id) },
       ...(where?.closest?.("#detail") ? [{ label: PR.t("AI 建议分类"), icon: "folder", fn: () => L.suggestForPaper(id) }] : []),
+      ...(L.localPaperMenu ? [L.localPaperMenu(id)] : []),  // 研墨：仅本地模型
     ];
     const more = [
       { label: (i.source_type === "web" ? PR.t("打开原网页") : PR.t("打开原 PDF")), icon: "pdf", fn: () => window.open("/p/" + id + (i.source_type === "web" ? "/source.html" : "/source.pdf")) },

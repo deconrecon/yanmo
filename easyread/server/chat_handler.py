@@ -27,6 +27,8 @@ def handle(self, ws, body: dict):
             raise ValueError(tr("该提示词已删除，请重新选择回答方式"))
         style = answer_styles.DEFAULT
     ecfg, m = chat_models.engine_cfg(cfg, body.get("model"))
+    from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
+    ecfg, m = local_only.for_request(ecfg, ws, m)
     from ..chat import chat_options
     options = chat_options.apply(ecfg, body.get("chat_options"))
     images = []

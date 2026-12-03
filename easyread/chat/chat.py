@@ -277,6 +277,8 @@ def image_paths(ws: Workspace, messages: list[dict]) -> list[Path]:
 
 def stream(ecfg: dict, text: str, cwd: Path, cancel: threading.Event, on_model=None, meter=None, images: list[Path] | None = None, *, library_scope=False) -> Iterator[str]:
     """on_model(实际模型名)：Claude Code 开头会报它实际用的模型。meter：传了就记下这次回答的 token 用量。"""
+    from ..yanmo import local_only  # 研墨：仅本地的论文只发本地模型
+    ecfg = local_only.guard(ecfg, cwd, images)
     e = ecfg.get("engine")
     bad = netcheck.problem(ecfg)
     if bad:

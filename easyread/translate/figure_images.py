@@ -50,6 +50,10 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
     options = cfg.get("figure_images") or {}
     if not options.get("enabled") or cfg.get("translate_figure_text") is False or cancel.is_set():
         return result
+    from ..yanmo import local_only  # 研墨：译图只能用云端的生图模型，仅本地的论文不做
+    if local_only.paper_local(ws):
+        journal(ws, tr("这篇论文仅用本地模型，不生成译图，保留原图和文字译文"))
+        return result
     provider = options.get("provider", "codex")
     if provider not in ("codex", "api"):
         journal(ws, tr("不支持此译图方式，保留原图和文字译文"))

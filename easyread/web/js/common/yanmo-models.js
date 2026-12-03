@@ -100,6 +100,25 @@
       PR.opt([["", PR.t("不用")], ...models.map((m) => [m.id, cardName(s, m)])], id) + "</select></label>").join("");
   }
 
+  /* ---------- 仅本地模型 ---------- */
+  /* API 卡片编辑页上的勾选：用户自己确认这个接口跑在本机或自己的主机上 */
+  PR.localCardFieldHtml = (s, f) => '<label class="field local-card"><span>' + PR.t("本地模型") + "</span>" +
+    '<span class="local-card-check"><input type="checkbox" id="cmLocal"' + (f.local ? " checked" : "") + ">" +
+    PR.t("这个接口的模型跑在这台电脑或我自己的主机上（如 Ollama、llama.cpp、LM Studio）") + "</span></label>" +
+    '<p class="hint">' + PR.t("标为“仅用本地模型”的论文和分类，内容只发给勾了这一项的模型。本机地址也可能是把请求转到云端的网关，确认模型真在本地再勾。") + "</p>";
+
+  function localHtml(s) {
+    const cards = (s.chat.models || []).filter((m) => m.engine === "openai" && m.local);
+    const head = '<h4 class="set-h">' + PR.t("仅用本地模型的论文") + "</h4>";
+    if (!cards.length) {
+      return head + '<p class="hint">' + PR.t("还没有本地模型。添加 Ollama、LM Studio 或自建接口时勾选“本地模型”；在此之前，标为仅用本地模型的论文用 AI 功能会报错，不会发到云端。") + "</p>";
+    }
+    return head + '<p class="hint">' + PR.t("在文献库里给分类或论文选“仅用本地模型”。这些论文的翻译、问 AI、智能分类都改用下面这个模型；全库问 AI 等多篇一起的任务用云端模型时跳过它们。") + "</p>" +
+      '<label class="field"><span>' + PR.t("用哪个本地模型") + '</span><select class="input" data-local-model>' +
+      PR.opt([["", PR.t("第一个本地模型（{name}）", { name: cardName(s, cards[0]) })], ...cards.map((m) => [m.id, cardName(s, m)])], s.chat.local_model || "") +
+      "</select></label>";
+  }
+
   PR.taskModelsHtml = function (s) {
     if (!s.chat) return "";
     const tasks = s.chat.task_list || [];
@@ -117,7 +136,7 @@
       rows + '<h4 class="set-h">' + PR.t("额度用完时依次改用") + "</h4>" +
       '<p class="hint">' + PR.t("当前模型报额度用完，或 Antigravity 额度池剩不到 5% 时，按顺序改用下面的模型。问 AI 用 Claude Code 或 API 逐字回答时不切换。") + "</p>" +
       '<div class="fallback-slot model-fields">' + fallbackHtml(s) + "</div>" +
-      (hasAgy ? '<div class="agy-usage-slot">' + usageHtml(s) + "</div>" : "") + "</div>";
+      (hasAgy ? '<div class="agy-usage-slot">' + usageHtml(s) + "</div>" : "") + localHtml(s) + "</div>";
   };
 
   PR.loadAgyUsage = async function (s, fresh) {
@@ -140,6 +159,11 @@
     if (box && s.chat) {
       s.chat.fallbacks = [...new Set(PR.$$("[data-fallback]", box).map((x) => x.value).filter(Boolean))];
       box.innerHTML = fallbackHtml(s);  // 选了一张就多出一个空位
+      PR.saveModelSettings();
+      return true;
+    }
+    if (e.target.closest && e.target.closest("[data-local-model]") && s.chat) {
+      s.chat.local_model = e.target.value;
       PR.saveModelSettings();
       return true;
     }

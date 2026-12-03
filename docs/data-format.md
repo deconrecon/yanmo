@@ -103,7 +103,7 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 ## item.json（只读）
 
-`ai_indexed` 默认 true，控制该篇是否参与文献库自动检索。`category_review` 保存建议的请求标识、处理状态及待确认的分类名称与理由。确认后选定的分类追加到原有 `tags`，跳过只结束该建议。
+`ai_indexed` 默认 true，控制该篇是否参与文献库自动检索。`local_only` 为 true 时（研墨），这篇的内容只发给标成本地模型的卡片；不标时不写这个字段。分类上的同一标记存在文献库根目录的 `.yanmo/local_only.json`（`{"categories": [分类路径…]}`），子分类和其中的论文一并生效。`category_review` 保存建议的请求标识、处理状态及待确认的分类名称与理由。确认后选定的分类追加到原有 `tags`，跳过只结束该建议。
 
 文献库根目录的 `.similar-papers/<任务ID>.json` 保存相似论文查找的主论文、备注、批次进度和候选 ID。确认归类时先保存目标文件夹和所选论文，再逐篇追加到 `tags`，以便中断后继续。
 
@@ -147,7 +147,7 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`） |
+| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；API 卡片上的 `local: true` 表示用户确认它是本地模型 |
 | `prefs.json` | 界面偏好：阅读页字号、版心、主题、划线笔（`reader`），功能开关和快捷键总开关（`ui`），改过的键位（`keys`） |
 | `easyread.log` | 服务日志，设置底部“查看运行日志”能看到 |
 

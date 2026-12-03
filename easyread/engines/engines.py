@@ -50,7 +50,8 @@ def engine_name(engine: str | None) -> str:
 def run(cfg: dict, prompt: str, cwd: Path, images: list[Path] | None = None, cancel: threading.Event | None = None,
         meter: usage.Meter | None = None) -> str:
     """meter：传了就把这次调用的 token 用量记进去（整篇翻译时用）。"""
-    from ..yanmo import fallback  # 研墨：额度用完按备用顺序换模型
+    from ..yanmo import fallback, local_only  # 研墨：仅本地的论文只发本地模型；额度用完按备用顺序换模型
+    cfg = local_only.guard(cfg, cwd, images)
     return fallback.call(cfg, images, lambda c: _run_checked(c, prompt, cwd, images, cancel, meter))
 
 

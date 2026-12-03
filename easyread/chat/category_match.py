@@ -88,6 +88,8 @@ def analyze(ws, body):
             {"number": i, "text": row["text"]} for i, row in enumerate(sources, 1)
         ]}, ensure_ascii=False))
     cfg, _ = task_models.engine_cfg(config.load(), "organize")
+    from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
+    cfg, _ = local_only.for_paper(cfg, ws)
     with tempfile.TemporaryDirectory(prefix="easyread-category-match-") as tmp:
         result, _ = model_json.extract(engines.run(engines.for_translation(cfg), prompt, Path(tmp)))
     if isinstance(result, dict) and result.get("match") is False:

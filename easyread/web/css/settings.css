@@ -189,3 +189,7 @@ label.check input { accent-color: var(--accent); width: 15px; height: 15px; marg
 .agy-usage { margin: 2px 0 12px; }
 .agy-pool { white-space: nowrap; }
 .agy-pool.bad { color: var(--danger); }
+/* 研墨：仅本地模型 */
+.local-card-check { display: flex; align-items: flex-start; gap: 6px; }
+.local-card-check input { margin-top: 3px; }
+.field.local-card { margin-top: 12px; }

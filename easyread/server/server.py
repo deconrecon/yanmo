@@ -207,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, prefs.load())
         if path == "/api/chat/models":
             return self._json(200, chat_models.listing(config.load()))
+        if path == "/api/yanmo/local-only":  # 研墨：仅本地模型的标记
+            from ..yanmo import local_only
+            return self._json(200, local_only.status(lib, config.load()))
         if path == "/api/agy/usage":  # 研墨：Antigravity 额度
             from ..yanmo import agy_models
             return self._json(200, agy_models.usage(config.load(), fresh=parse_qs(url.query).get("fresh") == ["1"]))
@@ -336,6 +339,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, jobs_api.post(app, path, json.loads(self._body() or b"{}")))
         if path in bulk_api.POST:  # 从 Zotero 迁移、导入文件夹
             return self._json(200, bulk_api.post(app, path, json.loads(self._body() or b"{}")))
+        if path == "/api/yanmo/local-only":  # 研墨：给论文或分类打“仅本地模型”
+            from ..yanmo import local_only
+            return self._json(200, local_only.change(lib, config.load(), json.loads(self._body() or b"{}")))
         if path == "/api/update":  # 开关“自动检查新版本”
             config.save({"check_updates": bool(json.loads(self._body() or b"{}").get("enabled"))})
             return self._json(200, updates.check())

@@ -315,3 +315,11 @@ body.resizing { cursor: col-resize; user-select: none; }
   .topbar .brand span { display: none; }
   .topbar .search { margin-left: 0; }
 }
+
+/* 研墨：仅本地模型（js/library/yanmo-local.js） */
+.srow .local-mark { display: inline-flex; flex: none; margin-left: 4px; color: var(--ink-3); }
+.srow .local-mark svg { width: 12px; height: 12px; }
+.detail .local-only-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; }
+.detail .local-only-row .catchip { cursor: pointer; background: none; border: 0; }
+.detail .local-only-row .catchip:disabled { cursor: default; }
+.detail .local-only-row .hint { color: var(--ink-3); font-size: 0.75rem; }

@@ -46,6 +46,8 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 智能分类使用内部接口 `POST /api/library/similar`。传主论文 ID `focus` 和选填备注 `note`，立即返回后台任务 `id`。默认问答模型分批比较 AI 目录中其他论文的标题和摘要。有备注时按备注筛选。通过 `GET /api/library/similar` 取回任务状态与推荐的论文 ID。失败时可向启动接口追加 `retry`（原任务 ID）从进度断点继续。搜索结果可带 `suggested_folder`。旧结果可用 `POST /api/library/similar/recommend` 传任务 `id` 和已有分类 `folders` 请求推荐名称。确认时向 `POST /api/library/similar/file` 传任务 `id`、文件夹名称 `folder` 及勾选的推荐论文 ID 列表 `papers`，主论文自动计入，同一请求可以安全重试。向 `POST /api/library/similar/delete` 传 `id` 可删除该查找记录，并取消尚未完成的查找。
 
+研墨的“仅本地模型”用 `GET /api/yanmo/local-only` 读取标记：`categories`（标了的分类）、`papers`（单篇标了的论文 ID）、`model` 和 `model_id`（仅本地论文改用的本地模型，没有时为空）。改标记用 `POST /api/yanmo/local-only`，传 `{"paper": ID, "on": true|false}`、`{"category": 分类名, "on": true|false}` 或分类改名后的 `{"rename": [旧名, 新名]}`，返回同样的内容。标了的论文发给模型时只走本地模型；`/api/library/ask` 用云端模型时跳过这些论文，返回里的 `local_skipped` 是跳过的篇数。
+
 单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
 
 ## 桌面版打开链接

@@ -216,6 +216,8 @@ class Jobs:
             from . import figure_jobs
             return figure_jobs.run(self, ws, job, config.load(), cancel)
         cfg = engine_for(config.load(), job.get("model"))
+        from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
+        cfg, _ = local_only.for_paper(cfg, ws)
         timeline = Timeline()
         cfg = {**cfg, "translation_extra": job.get("translation_extra", "")}
         if job.get("target"):
@@ -329,7 +331,8 @@ class Jobs:
                 continue
             job["state"], job["message"] = "running", tr("模型思考中")
             try:
-                cfg = config.load()
+                from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
+                cfg, _ = local_only.for_paper(config.load(), ws)
                 if job["kind"] == "answer":
                     translate.answer(ws, cfg, job["note"], None)
                 elif job["kind"] == "retranslate":

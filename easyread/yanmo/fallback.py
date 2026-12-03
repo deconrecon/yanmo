@@ -16,7 +16,7 @@ import time
 
 from ..app.log import log
 from ..engines import engines
-from . import agy_models
+from . import agy_models, local_only
 
 QUOTA = re.compile(
     r"session limit|usage limit|rate limit|quota|resource[_ ]exhausted|insufficient[_ ]quota|insufficient balance|"
@@ -87,6 +87,8 @@ def chain(cfg: dict, images=None) -> list[dict]:
         except engines.EngineError:
             continue
         if key(alt) in seen or (images and engines.image_mode(alt) != engines.image_mode(cfg)):
+            continue
+        if cfg.get(local_only.MARK) and not local_only.is_local(alt):  # 仅本地的论文只换到别的本地模型
             continue
         seen.add(key(alt))
         out.append(alt)

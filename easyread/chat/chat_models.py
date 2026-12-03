@@ -101,7 +101,8 @@ def engine_cfg(cfg: dict, mid: str | None) -> tuple[dict, dict]:
                          "base_url": m.get("base_url") or (p["base_url"] if p else out["openai"].get("base_url", "")),
                          "model": m.get("model") or (p["model"] if p else ""), "api_key": _key(cfg, m.get("preset") or "", m.get("base_url") or ""),
                          "api": m.get("api") or (p or {}).get("api") or "chat",
-                         "reasoning_effort": m.get("reasoning_effort") or "", "service_tier": m.get("service_tier") or ""}
+                         "reasoning_effort": m.get("reasoning_effort") or "", "service_tier": m.get("service_tier") or "",
+                         "local": m.get("local") is True}  # 研墨：用户标的本地模型（仅本地的论文只发给它）
     else:
         raise engines.EngineError(tr("不认识的模型来源：{engine}", engine=m.get("engine")))
     return out, m
@@ -167,10 +168,11 @@ def listing(cfg: dict) -> dict:
                     "detail": (actual_of(m.get("model", "")) or m.get("model") or _claude_default()) if e == "claude"
                     else m.get("model") or (tr("{model}（跟随 Codex 默认）", model=codex_default_model()) if e == "codex" and codex_default_model() else "")})
     default = (cfg.get("chat") or {}).get("default") or (out[0]["id"] if out else "")
-    from ..yanmo import fallback, task_models  # 研墨：按任务选模型、额度用完的备用顺序
+    from ..yanmo import fallback, local_only, task_models  # 研墨：按任务选模型、额度用完的备用顺序、仅本地模型
     return {"models": out, "default": default, "answer_prompts": cfg.get("answer_prompts", {}),
             "tasks": task_models.chosen(cfg), "task_list": task_models.task_list(),
             "fallbacks": fallback.sanitize((cfg.get("chat") or {}).get("fallbacks"), out),
+            "local_model": local_only.sanitize_model((cfg.get("chat") or {}).get("local_model"), out),
             "translate": translation_id(cfg), "presets": [{"id": p["id"], "name": p["name"], "models": p.get("models", []), "api": p.get("api", "chat")} for p in PRESETS]}
 
 
@@ -189,7 +191,8 @@ def sanitize(items: list[dict]) -> list[dict]:
                     "model": str(m.get("model") or "")[:120], "preset": str(m.get("preset") or ""), "base_url": str(m.get("base_url") or "")[:300],
                     "api": m.get("api") if m.get("api") in ("chat", "responses") else "",
                     "reasoning_effort": m.get("reasoning_effort") if m.get("reasoning_effort") in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra") else "",
-                    "service_tier": m.get("service_tier") if m.get("service_tier") in ("fast", "default") else ""})
+                    "service_tier": m.get("service_tier") if m.get("service_tier") in ("fast", "default") else "",
+                    **({"local": True} if e == "openai" and m.get("local") is True else {})})  # 研墨：本地模型
     return out or copy.deepcopy(DEFAULT_MODELS)
 
 

@@ -63,6 +63,7 @@
     L.side.expanded = L.side.expanded.map(mv);
     if (L.tag && T.under(L.tag, from)) L.tag = mv(L.tag);
     L.saveSide();
+    L.localRenamed?.(from, to);  // 研墨：仅本地模型的标记跟着走
     patchMany(L.items.filter((i) => L.inCat(i, from)).map((i) => [i.id, { tags: Array.from(new Set(i.tags.map(mv))) }]));
   };
   L.moveCatTo = (c, parent) => L.renameCat(c, (parent ? parent + T.SEP : "") + T.leaf(c));

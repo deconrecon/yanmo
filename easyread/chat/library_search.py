@@ -53,6 +53,9 @@ def retrieve(library, index, scope, query, cfg, cwd, meter, cancel=None):
                    (not category or any(t == category or t.startswith(category + "/") for t in i.get("tags", [])))]
     else:
         catalog = [i for i in catalog if i["id"] in selected]
+    from ..yanmo import local_only  # 研墨：模型不是本地的，跳过仅本地的论文
+    kept = local_only.keep(catalog, cfg, library.root)
+    local_skipped, catalog = len(catalog) - len(kept), kept
     allowed = {i["id"] for i in catalog}
     rows, empty = index.snapshot(library, allowed)
     sources = local_sources(rows, catalog, query, picked is not None)
@@ -65,7 +68,7 @@ def retrieve(library, index, scope, query, cfg, cwd, meter, cancel=None):
     titles = {i["id"]: i.get("display_title") or i.get("title_zh") or i.get("title_en") or i["id"] for i in catalog}
     sources = [{**hit, "title": titles[hit["paper"]]} for hit in sources]
     missing = [title for pid, title in titles.items() if pid not in represented] if picked is not None else []
-    return dict(sources=sources, unindexed=empty, missing=missing)
+    return dict(sources=sources, unindexed=empty, missing=missing, local_skipped=local_skipped)
 
 
 def evidence_prompt(result):

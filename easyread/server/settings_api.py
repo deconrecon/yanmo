@@ -89,13 +89,15 @@ def save_chat_models(body: dict) -> dict:
         patch["models"] = chat_models.sanitize(body["models"])
     if body.get("default"):
         patch["default"] = str(body["default"])
-    if "tasks" in body or "fallbacks" in body:  # 研墨：按任务选模型、额度用完的备用顺序
-        from ..yanmo import fallback, task_models
+    if "tasks" in body or "fallbacks" in body or "local_model" in body:  # 研墨：按任务选模型、额度用完的备用顺序、仅本地模型
+        from ..yanmo import fallback, local_only, task_models
         known = patch.get("models") or chat_models.models(config.load())
         if "tasks" in body:
             patch["tasks"] = task_models.sanitize(body["tasks"], known)
         if "fallbacks" in body:
             patch["fallbacks"] = fallback.sanitize(body["fallbacks"], known)
+        if "local_model" in body:
+            patch["local_model"] = local_only.sanitize_model(body["local_model"], known)
     full = {"chat": patch}
     if isinstance(body.get("keys"), dict):  # 设置里给某家 API 填的 Key，和翻译那边共用
         keys = saved_keys(config.load()["openai"])

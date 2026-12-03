@@ -111,12 +111,15 @@ class SimilarTasks:
                 scan = [ws.id for ws in self.lib.all() if ws.id != task["focus"]]
             checkpoint(state="running", scan=scan, total=len(scan))
             cfg, _ = task_models.engine_cfg(config.load(), "organize")
+            from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
+            cfg, _ = local_only.for_paper(cfg, self.lib.ws(task["focus"]))
             for offset in range(task["done"], max(1, len(scan)), 24):
                 seed = similar_papers.catalog_card(self.lib, task["focus"])
                 if not seed:
                     raise ValueError(tr("这篇论文已不在 AI 目录中"))
                 batch = scan[offset:offset + 24]
-                cards = {pid: card for pid in batch if (card := similar_papers.catalog_card(self.lib, pid))}
+                sendable = local_only.keep_ids(batch, cfg, self.lib.root)  # 研墨：模型不是本地的，候选里去掉仅本地的论文
+                cards = {pid: card for pid in sendable if (card := similar_papers.catalog_card(self.lib, pid))}
                 if cancel.is_set():
                     return
                 suggested = task.get("suggested_folder", "")
@@ -151,8 +154,11 @@ class SimilarTasks:
         seed = similar_papers.catalog_card(self.lib, task["focus"])
         if not seed:
             raise ValueError(tr("这篇论文已不在 AI 目录中"))
-        cards = {pid: card for pid in task["matches"][:12] if (card := similar_papers.catalog_card(self.lib, pid))}
         cfg, _ = task_models.engine_cfg(config.load(), "organize")
+        from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型；候选里去掉仅本地的论文
+        cfg, _ = local_only.for_request(cfg, self.lib.ws(task["focus"]))
+        picked = local_only.keep_ids(task["matches"][:12], cfg, self.lib.root)
+        cards = {pid: card for pid in picked if (card := similar_papers.catalog_card(self.lib, pid))}
         _, name = similar_papers.find_matches(cfg, seed, task["note"], cards, folders=_folder_choices(body), suggest=True)
         if not name:
             raise ValueError(tr("模型没有返回可用的分类建议"))
