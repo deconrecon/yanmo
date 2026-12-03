@@ -1,4 +1,5 @@
 """Reject structural content loss in model repair responses."""
+from ..yanmo import table_rows
 
 
 def _retains(original, repaired):
@@ -7,6 +8,8 @@ def _retains(original, repaired):
             key in repaired and _retains(value, repaired[key])
             for key, value in original.items() if value)
     if isinstance(original, list):
+        if table_rows.padded(original, repaired):  # 研墨：表格行补上合并单元格的占位
+            return True
         return isinstance(repaired, list) and len(repaired) == len(original) and all(
             _retains(a, b) for a, b in zip(original, repaired))
     if isinstance(original, str):

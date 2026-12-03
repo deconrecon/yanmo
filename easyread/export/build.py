@@ -14,6 +14,7 @@ from pathlib import Path
 from ..app import i18n
 from ..app.config import WEB
 from ..library.store import Workspace
+from ..yanmo import annotations
 
 _LINK = re.compile(r'<link rel="stylesheet" href="/web/([^"]+)"\s*/?>')
 _SCRIPT = re.compile(r'<script src="/web/([^"]+)"></script>')
@@ -64,6 +65,7 @@ def build(ws: Workspace, out: Path | None = None, assets: Path | None = None, ex
         else:
             images[rel] = _data_uri(src, mimetypes.guess_type(src.name)[0] or "image/webp")
     data = {n: ws.load(n) for n in ("discussion", "reader", "layout", "item")}
+    data.update(annotations.offline_assets(data["reader"] or {}, WEB))  # 研墨：用到的贴纸图跟着离线版走
     if mobile:  # 笔记、讨论、改过的译文都带上（手机上只读）；原页定位用不上
         data["layout"] = {}
     if paper.get("meta", {}).get("source_type") == "web":

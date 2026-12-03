@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .fs_retry import retry_write
 from .glossary import valid_entries
+from ..yanmo import annotations
 
 SCHEMA = 2
 
@@ -178,6 +179,10 @@ def apply_ops(reader: dict, ops: list[dict]) -> list[str]:
                     if op.get(key) is not None:
                         progress[key] = op[key]
             applied.append("progress")
+        elif kind in annotations.KINDS:  # 研墨：手写笔迹、贴纸
+            done = annotations.apply(reader, op, kind, at)
+            if done:
+                applied.append(done)
     if applied:
         reader["rev"] = int(reader.get("rev", 0)) + 1
     return applied

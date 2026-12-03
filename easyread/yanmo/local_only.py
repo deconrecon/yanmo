@@ -258,3 +258,14 @@ def change(lib, cfg: dict, body: dict) -> dict:
 
 def sanitize_model(mid, models: list[dict]) -> str:
     return mid if isinstance(mid, str) and any(m.get("id") == mid and is_local_card(m) for m in models) else ""
+
+
+def chat_listing(ws: Workspace, listing: dict, cfg: dict) -> dict:
+    """阅读页问 AI 的模型名单：仅本地的论文只列本地模型、默认选设置里给仅本地论文选的那张，
+    免得选择器显示的是云端模型、实际却改用本地模型。没有本地模型时名单是空的，发问会报“还没有本地模型”。"""
+    if not paper_local(ws):
+        return listing
+    note = tr("这篇论文仅用本地模型")
+    card = local_card(cfg)
+    return {**listing, "models": [{**m, "source": note + " · " + str(m.get("source") or "")} for m in listing.get("models") or [] if is_local_card(m)],
+            "default": card["id"] if card else ""}

@@ -117,6 +117,17 @@ class LocalOnlyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             local_only.for_request(cfg_with(), self.secret)
 
+    def test_reader_chat_lists_only_local_models_for_local_papers(self):
+        cfg = cfg_with(LOCAL, LAN, CLOUD_API, local_model="lanbox")
+        listing = chat_models.listing(cfg)
+        self.assertIs(local_only.chat_listing(self.public, listing, cfg), listing)
+        out = local_only.chat_listing(self.secret, listing, cfg)
+        self.assertEqual([m["id"] for m in out["models"]], ["ollama", "lanbox"])
+        self.assertEqual(out["default"], "lanbox")
+        self.assertTrue(out["models"][0]["source"].startswith("这篇论文仅用本地模型"))
+        none = local_only.chat_listing(self.marked, chat_models.listing(cfg_with(CLOUD_API)), cfg_with(CLOUD_API))
+        self.assertEqual((none["models"], none["default"]), ([], ""), "no cloud model is offered when there is no local one")
+
     # ---------- 最后一道关 ----------
     def test_engines_run_swaps_to_local_by_working_dir(self):
         seen = []

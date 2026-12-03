@@ -10,6 +10,7 @@
       pages: () => PR.togglePages(), notes: () => PR.toggleNotesPanel(),
       chat: () => { const b = (PR.currentBlock && PR.currentBlock()) || PR.readingBlock(); PR.blockById[b] ? PR.chatAsk({ anchor: b }) : PR.toggleChat(); },
       pagePrev: () => PR.pageStep(-1), pageNext: () => PR.pageStep(1),
+      inkToggle: () => PR.toggleInk?.(), inkEraser: () => PR.toggleInkEraser?.(), stickerToggle: () => PR.toggleStickerPanel?.(),  // 研墨
     }[id];
     if (g) { g(); return true; }
     return PR.blockAction(id);

@@ -51,7 +51,7 @@
           delete reader.progress.off;
           for (const key of ["ratio", "off"]) if (op[key] != null) reader.progress[key] = op[key];
         }
-      }
+      } else PR.annotationOps?.apply(reader, op, at);  // 研墨：手写笔迹、贴纸
     }
     return reader;
   }
@@ -74,6 +74,9 @@
     op.at = op.at || PR.nowIso();
     const noteId = op.op === "note" ? op.note.id : op.op === "note_del" ? op.id : null;
     const previous = noteId && S.reader.notes?.[noteId];
+    const queued = PR.annotationOps ? PR.annotationOps.queue(op, outbox, S.reader) : outbox;  // 研墨：手写笔迹、贴纸
+    if (!queued) return;
+    outbox = queued;
     // 同一目标还没发出去的旧操作合并掉，避免队列无限长
     if (op.op === "note") outbox = outbox.filter((o) => !(o.op === "note" && o.note.id === op.note.id));
     if (op.op === "edit") outbox = outbox.filter((o) => !(o.op === "edit" && o.block === op.block));
@@ -256,6 +259,7 @@
     const ops = [];
     for (const [block, e] of Object.entries(S.reader.edits || {})) if (e.zh != null) ops.push({ op: "edit", block, zh: e.zh, base: e.base, at: e.at });
     for (const n of Object.values(S.reader.notes || {})) ops.push({ op: "note", note: n, at: n.updated });
+    ops.push(...(PR.annotationOps?.export(S.reader) || []));  // 研墨：手写笔迹、贴纸
     if ((S.reader.paper_note || {}).body) ops.push({ op: "paper_note", body: S.reader.paper_note.body, at: S.reader.paper_note.at });
     return { paper: PR.paperKey, exported: PR.nowIso(), ops };
   };

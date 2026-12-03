@@ -94,12 +94,19 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
                     "kind": "note | question | highlight", "color": "yellow | green | blue | pink",
                     "body": "…", "created": "…", "updated": "…", "deleted": false } },
   "paper_note": { "body": "整篇的论文笔记", "at": "…" },
-  "progress": { "block": "s3-1-p2", "off": 0.4, "ratio": 0.35, "at": "…" } }
+  "progress": { "block": "s3-1-p2", "off": 0.4, "ratio": 0.35, "at": "…" },
+  "ink": { "ink…": { "id": "ink…", "group": "一笔所在的那组", "anchor": "p2-5", "ref": [735, 862], "textHash": "a02e584f",
+                     "points": [[268.5, 147.3], …], "color": "#1d1d1d", "width": 2, "created": "…", "updated": "…", "deleted": false } },
+  "stickers": { "s…": { "id": "s…", "assetId": "lightbulb", "anchor": "p2-5", "ref": [735, 862], "textHash": "a02e584f",
+                        "x": 459.7, "y": 28.2, "width": 48, "height": 48, "rotation": 0, "opacity": 1, "z": 1, "locked": false,
+                        "updated": "…", "deleted": false } } }
 ```
 
 读到哪儿：`block` 是视口上部 30% 那条线穿过的块，`off` 是那条线在这个块里占的比例（块有几屏高时靠它落回原处），`ratio` 是全文比例，文献库列表上的百分比用它。1.4.2 及以前只有 `block` 和 `ratio`。
 
-编辑的键：普通块是块 id，表/图题注是 `id#caption`，列表项是 `id#序号`。页面只通过 `/api/p/ID/ops` 发操作（`edit`、`note`、`note_del`、`paper_note`、`progress`），每个操作幂等、带时间戳，同一对象以较新的为准；服务端加锁、原子写、记日志。离线版导出的修改用 `easyread merge ID --from 导出.json` 并回。
+研墨：手写笔迹（`ink`）和贴纸（`stickers`，移植自 PaperRead）挂在一个块上：`anchor` 是块 id，`ref` 是画的时候这个块的宽高，`textHash` 是那时块里文字的指纹，坐标都相对这个块。块的文字或宽高比变了就不显示，免得画到别处；所以在译文视图画的，换到双语视图看不到。笔迹的 `group` 是一次落笔连着画的几笔，笔迹和贴纸的 `groupId` 是选中后点“组合”合成的一组（笔迹、贴纸可以组在一起）。贴纸另有可选字段：`strokeColor`、`strokeWidth`（线条）、`href`（只收 http/https）、文字框的 `text`、`textColor`、`textSize`、`textBold`，以及自己上传的贴纸图 `customData`（PNG、WebP 或只含简单图形的 SVG 的 data URI，不超过约 400 KB）。素材在 `web/stickers/`；导出离线版时，用到的素材图转成 data URI 和授权说明一起放进页面。
+
+编辑的键：普通块是块 id，表/图题注是 `id#caption`，列表项是 `id#序号`。页面只通过 `/api/p/ID/ops` 发操作（`edit`、`note`、`note_del`、`paper_note`、`progress`，研墨加了 `ink`、`ink_del`、`sticker`、`sticker_del`），每个操作幂等、带时间戳，同一对象以较新的为准；服务端加锁、原子写、记日志。离线版导出的修改用 `easyread merge ID --from 导出.json` 并回。
 
 ## item.json（只读）
 

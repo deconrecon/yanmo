@@ -24,6 +24,7 @@ from ..library.store import Workspace
 from .page_scope import references_page, scope_pages
 from .translator_checks import journal, save_checks as _save_checks
 from . import batch_repair, instructions, figure_images, footnotes, page_boundary
+from ..yanmo import table_rows
 
 _merge_lock = threading.Lock()  # 并发翻译时，并入 paper.json 和重算原页定位一次只做一个
 # 用量到顶、余额不足这类错误，后面的批次也一定失败：直接停，剩下的页记为没译，等额度恢复后一键重试
@@ -106,7 +107,8 @@ def _taken(ws: Workspace, batch: list[int]) -> set[str]:
 
 def _problems(data: dict) -> list[str]:
     problems, tex = block_problems(data["blocks"])
-    return problems + tex_problems(tex)
+    table_rows.pad(data["blocks"])  # 研墨：表格行少一格的先在行首补占位，补不了的才报给模型
+    return problems + tex_problems(tex) + table_rows.problems(data["blocks"])
 
 
 def _fill_problems(zh: dict, source=None) -> list[str]:

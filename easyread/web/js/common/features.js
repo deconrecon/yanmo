@@ -24,6 +24,9 @@
     ["en", PR.t("展开这段英文"), "y", PR.t("当前段"), "en"], ["edit", PR.t("改译文"), "e", PR.t("当前段"), "edit"],
     ["redo", PR.t("让模型重译这段"), "", PR.t("当前段"), "retranslate"],
     ["page", PR.t("看这段的原页"), "p", PR.t("当前段"), "pages"], ["copy", PR.t("复制这段译文"), "c", PR.t("当前段")],
+    // 研墨：手写、贴纸（放在最后：用户以前把这几个键改给了别的操作时，原来的操作优先）
+    ["inkToggle", PR.t("打开或关闭手写"), "w", PR.t("手写")], ["inkEraser", PR.t("切换橡皮擦"), "x", PR.t("手写")],
+    ["stickerToggle", PR.t("贴纸素材库"), "s", PR.t("手写")],
   ];
   const DEF_KEYS = Object.fromEntries(PR.KEY_ACTIONS.map(([id, , k]) => [id, k]));
   const DEF_FEATURES = Object.fromEntries(PR.FEATURES.map(([id, , on]) => [id, on]));
