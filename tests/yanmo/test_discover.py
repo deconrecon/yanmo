@@ -132,6 +132,7 @@ class DiscoverTest(unittest.TestCase):
         self.assertEqual(out["source"], "crossref")
         self.assertIn("Crossref", out["notice"])
         self.assertIn("openalex.org", out["notice"], "tells the user a key helps")
+        self.assertEqual(out["why"], "budget", "the page shows an “add key” button for this reason")
         q = self.query()
         self.assertEqual(q["query.bibliographic"], ["vision transformer survey"])
         self.assertEqual((q["sort"], q["order"]), (["is-referenced-by-count"], ["desc"]))
@@ -150,7 +151,7 @@ class DiscoverTest(unittest.TestCase):
         meta = {"arxiv": "arXiv:1706.03762", "url": "https://arxiv.org/abs/1706.03762", "title_en": "Attention Is All You Need", "year": "2017"}
         with mock.patch("easyread.pdf.sources.arxiv_meta", return_value=meta):
             out = discover.search("1706.03762")
-        self.assertEqual(out["source"], "arxiv")
+        self.assertEqual((out["source"], out["why"]), ("arxiv", "budget"))
         self.assertEqual((out["results"][0]["key"], out["results"][0]["year"]), ("arxiv:1706.03762", 2017))
 
     def test_key_is_stored_privately_and_sent_as_a_header(self):

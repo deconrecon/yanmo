@@ -29,7 +29,7 @@ def save_config(patch: dict) -> dict:
                                          or not 1 <= patch["paper_concurrency"] <= 4):
         raise ValueError(tr("同时翻译的论文数必须是 1 到 4 的整数"))
     if "target" in patch:
-        patch["target"] = langs.valid(patch["target"])
+        patch["target"] = langs.setting(patch["target"])  # 研墨：“跟随界面语言”存 auto
     if isinstance(patch.get("openai"), dict):
         patch["openai"] = config.with_key(patch["openai"])
     if "figure_images" in patch:

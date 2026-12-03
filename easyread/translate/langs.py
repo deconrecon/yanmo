@@ -1,4 +1,8 @@
-"""译文语言：论文翻成哪种语言。默认中文；设置里可以改，每篇论文第一次翻译时记下当时的语言。
+"""译文语言：论文翻成哪种语言。设置里可以改，每篇论文第一次翻译时记下当时的语言。
+
+研墨：设置里多一项“跟随界面语言”（auto，新装默认）：简体界面译成简体，繁体界面译成繁体，英文界面译成英文
+（英文界面导入时默认“读英文原文”、不翻译，见 import.js）。每篇只译一种语言；换界面语言不会重译已经译过的论文。
+PaperRead 记的是 zh-TW，按繁体中文读，免得接着译的页变成简体。
 
 数据格式不变：译文仍然存在 zh / caption_zh / title_zh 这些字段里，字段名只是历史叫法。
 """
@@ -17,17 +21,41 @@ TARGETS = {
     "it": ("Italiano", "意大利语（Italiano）", "Italian"),  # i18n-ok
 }
 DEFAULT = "zh"
+AUTO = "auto"  # 研墨：跟随界面语言
+ALIASES = {"zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-MO": "zh-Hant", "zh-Hans": "zh", "zh-CN": "zh"}  # 研墨：PaperRead 等写法
+
+
+def follow_ui() -> str:
+    """跟随界面语言时译成什么：界面是简体、繁体、英文之一，都在 TARGETS 里。"""
+    from ..app import i18n
+    ui = i18n.lang()
+    return ui if ui in TARGETS else DEFAULT
 
 
 def valid(code: str | None) -> str:
+    code = ALIASES.get(code, code)
+    if code == AUTO:
+        return follow_ui()
     return code if code in TARGETS else DEFAULT
+
+
+def setting(code: str | None) -> str:
+    """设置里存的值：跟随界面语言原样存 auto，其余同 valid。"""
+    return AUTO if code == AUTO else valid(code)
+
+
+def recorded(meta: dict | None) -> str:
+    """论文上记的译文语言（认 PaperRead 的 zh-TW）；没记或不认识返回空。"""
+    code = (meta or {}).get("target")
+    code = ALIASES.get(code, code)
+    return code if code in TARGETS else ""
 
 
 def of_paper(meta: dict | None, cfg: dict | None = None) -> str:
     """这篇论文的译文语言：翻过的用当时记下的，没翻过的用设置里的。"""
     meta = meta or {}
-    if meta.get("target") in TARGETS:
-        return meta["target"]
+    if recorded(meta):
+        return recorded(meta)
     if meta.get("title_zh"):  # 1.3 以前译的论文没记语言，都是中文
         return DEFAULT
     if cfg is None:
@@ -38,6 +66,7 @@ def of_paper(meta: dict | None, cfg: dict | None = None) -> str:
 
 def remember(ws, code: str | None) -> None:
     """导入时选了译文语言：记到这篇论文上。已经有译文的论文不改，免得一篇里混两种语言。"""
+    code = ALIASES.get(code, code)
     if code not in TARGETS:
         return
 
@@ -64,8 +93,8 @@ def listing() -> list[dict]:
 def reply_lang(meta: dict | None) -> str:
     """问 AI、整理笔记用什么语言回答：论文翻过就用译文语言，没翻过跟界面语言。提示词里的称呼。"""
     meta = meta or {}
-    if meta.get("target") in TARGETS:
-        return prompt_name(meta["target"])
+    if recorded(meta):
+        return prompt_name(recorded(meta))
     if meta.get("title_zh"):  # 1.3 以前译的论文没记语言，都是中文
         return "中文"  # i18n-ok 提示词
     from ..app import i18n

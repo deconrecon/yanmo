@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 
 function load() {
-  const el = () => ({ hidden: false, textContent: "", innerHTML: "", tabIndex: 0, setAttribute() {}, remove() {}, focus() {} });
+  const el = () => ({ hidden: false, textContent: "", innerHTML: "", tabIndex: 0, classList: { toggle() {} }, setAttribute() {}, remove() {}, focus() {} });
   const els = {};
   const document = {
     querySelector: (s) => (s === "#ydForm" || s === "#ycQ" ? null : (els[s] = els[s] || el())),
@@ -72,4 +72,20 @@ test("the page loads the candidate count and key status, and starts on the board
   assert.ok(calls.includes("/api/yanmo/discover/key"));
   assert.ok(!calls.some((c) => c.startsWith("/api/yanmo/discover?")), "no search until the user asks");
   assert.equal(PR.yanmoDiscover.state.tab, "board");
+});
+
+test("the OpenAlex key box stands out until a key is saved, and fallback notices offer to add one", () => {
+  const { PR } = load();
+  const d = PR.yanmoDiscover;
+  assert.match(d.keyBoxHtml(), /OpenAlex Key 未填/);
+  assert.match(d.keyBoxHtml(), /class="btn sm accent"[^>]*data-yd="key"/);
+  d.state.key = { has_key: true, hint: "••••1234" };
+  assert.match(d.keyBoxHtml(), /OpenAlex Key 已填（••••1234）/);
+  assert.doesNotMatch(d.keyBoxHtml(), /accent/);
+  Object.assign(d.state, { searched: true, results: [WORK], total: 1, page: 1, source: "crossref", notice: "额度用完了", why: "budget", key: { has_key: false, hint: "" } });
+  assert.match(d.resultsHtml(), /yd-notice[\s\S]*data-yd="key"[^>]*>填 OpenAlex Key/);
+  d.state.why = "down";
+  assert.doesNotMatch(d.resultsHtml(), /data-yd="key"/, "a key doesn't help when OpenAlex is down");
+  Object.assign(d.state, { why: "key", key: { has_key: true, hint: "••••1234" } });
+  assert.match(d.resultsHtml(), /换一个 Key/);
 });

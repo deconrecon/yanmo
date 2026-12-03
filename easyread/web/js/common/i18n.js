@@ -9,6 +9,7 @@ window.PR = window.PR || {};
   PR.lang = ["en", "zh-Hant"].includes(document.documentElement.lang) ? document.documentElement.lang : "zh";
   PR.langChoice = document.documentElement.dataset.langChoice || "auto";  // 设置里选的：auto 跟随系统
   PR.target = document.documentElement.dataset.target || "zh";  // 译文语言（论文翻成什么），名字表在 util.js
+  PR.targetChoice = document.documentElement.dataset.targetChoice || PR.target;  // 研墨：设置里选的，auto 跟随界面语言
 
   const fill = (s, vars) => vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
   PR.t = (zh, vars) => fill(PR.lang !== "zh" ? dict[zh] || zh : zh, vars);

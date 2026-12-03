@@ -10,7 +10,7 @@ from easyread.app import config
 from easyread.chat import chat_models
 from easyread.engines import openai_api
 
-CARD = {"id": "localgw", "name": "本机网关", "engine": "openai", "base_url": "http://127.0.0.1:8080/v1", "model": "reasoner", "no_think": True}
+CARD = {"id": "mlx", "name": "MLX server", "engine": "openai", "base_url": "http://127.0.0.1:8080/v1", "model": "reasoner", "no_think": True}
 
 
 class NoThinkTest(unittest.TestCase):
@@ -21,7 +21,7 @@ class NoThinkTest(unittest.TestCase):
         self.assertNotIn("no_think", kept[2])
         cfg = copy.deepcopy(config.DEFAULTS)
         cfg["chat"]["models"] = [CARD, {**CARD, "id": "think", "no_think": False}]
-        self.assertTrue(chat_models.engine_cfg(cfg, "localgw")[0]["openai"]["no_think"])
+        self.assertTrue(chat_models.engine_cfg(cfg, "mlx")[0]["openai"]["no_think"])
         self.assertFalse(chat_models.engine_cfg(cfg, "think")[0]["openai"]["no_think"])
 
     def test_request_asks_the_template_to_skip_thinking(self):

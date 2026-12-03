@@ -6,12 +6,12 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const esc = PR.esc;
-  const TABS = { board: "#ybPaneBoard", find: "#ybPaneFind", candidates: "#ybPaneCands" };
+  const TABS = { board: "#ybPaneBoard", find: "#ybPaneFind", candidates: "#ybPaneCands", path: "#ybPanePath" };  // path：阅读路径（yanmo-path.js）
   const SAVED = "yanmo-discover";
   const D = {
     tab: "board", q: "", from: "", to: "", oa: false, sort: "relevance",
     results: [], total: 0, page: 0, source: "", notice: "", searched: false, loading: false, error: "", more: false,
-    key: { has_key: false, hint: "" }, cands: [], candsLoaded: false, candQ: "", hideImported: false, restorePages: 0,
+    key: { has_key: false, hint: "" }, why: "", cands: [], candsLoaded: false, candQ: "", hideImported: false, restorePages: 0,
   };
 
   /* ---------- 标签页 ---------- */
@@ -28,6 +28,7 @@
     history.replaceState(history.state, "", name === "board" ? location.pathname + location.search : "#" + name);
     if (name === "find") { renderFind(); if (D.restorePages) restore(); }
     if (name === "candidates") { renderCands(); loadCands(); }
+    if (name === "path" && PR.yanmoPath) PR.yanmoPath.show();
   }
 
   /* ---------- 一篇论文的卡片（搜索结果和候选清单共用） ---------- */
@@ -77,20 +78,37 @@
       '<select class="input" id="ydSort" aria-label="' + PR.t("排序") + '">' + opt("relevance", PR.t("最相关")) + opt("date", PR.t("最新发表")) + opt("cited", PR.t("引用最多")) + "</select>" +
       '<label class="yb-check"><input type="checkbox" id="ydOa"' + (D.oa ? " checked" : "") + "> " + PR.t("只要能免费下载的") + "</label>" +
       '<button class="btn accent" type="submit">' + PR.icon("search", "sm") + PR.t("搜索") + "</button></form>" +
-      '<p class="yd-privacy">' + PR.t("搜索词会发给 OpenAlex（公开的论文数据库；用不了时改用 Crossref），文献库里的内容不会发出去。") +
-      ' <button class="linkish" type="button" data-yd="key" id="ydKey"></button></p>' +
+      '<div class="yd-source"><p class="yd-privacy">' + PR.t("搜索词会发给 OpenAlex（公开的论文数据库；用不了时改用 Crossref），文献库里的内容不会发出去。") + "</p>" +
+      '<div class="yd-keybox" id="ydKeyBox"></div></div>' +
       '<div id="ydResults" aria-live="polite"></div>';
   }
 
-  function keyLabel() {
-    return D.key.has_key ? PR.t("OpenAlex Key：{hint}", { hint: D.key.hint }) : PR.t("填 OpenAlex Key（可选）");
+  /* OpenAlex Key 的状态框：没填时用强调色提醒（不填会和同一网络的人抢每天的免费额度），填了显示末四位 */
+  function keyBoxHtml() {
+    if (D.key.has_key) {
+      return '<span class="yd-key-state ok">' + PR.icon("check", "sm") + PR.t("OpenAlex Key 已填（{hint}）", { hint: esc(D.key.hint) }) + "</span>" +
+        '<button class="btn sm line" type="button" data-yd="key" id="ydKey">' + PR.t("更换或删除") + "</button>";
+    }
+    return '<span class="yd-key-state">' + PR.icon("lock", "sm") + '<span><b>' + PR.t("OpenAlex Key 未填") + "</b><small>" +
+      PR.t("不填也能搜，但和同一网络的人共用每天的免费额度，用完会改用 Crossref。") + "</small></span></span>" +
+      '<button class="btn sm accent" type="button" data-yd="key" id="ydKey">' + PR.t("填 Key") + "</button>";
+  }
+
+  function renderKey() {
+    const box = $("#ydKeyBox");
+    if (!box) return;
+    box.classList.toggle("set", !!D.key.has_key);
+    box.innerHTML = keyBoxHtml();
   }
 
   function resultsHtml() {
     if (D.loading && !D.results.length) return '<div class="yb-empty" role="status"><span class="spin"></span> ' + PR.t("正在搜索…") + "</div>";
     if (D.error && !D.results.length) return '<div class="yd-error">' + esc(D.error) + "</div>";
     if (!D.searched) return '<div class="yb-empty">' + PR.t("输入主题或论文标题开始找。觉得值得读的先“加入候选”，以后再导入。") + "</div>";
-    const notice = D.notice ? '<div class="yd-notice">' + esc(D.notice) + "</div>" : "";
+    // 因为额度用完或 Key 不对才改用 Crossref 的，提示里直接给“填 Key”按钮
+    const fix = D.why === "budget" && !D.key.has_key ? PR.t("填 OpenAlex Key") : D.why === "key" ? PR.t("换一个 Key") : "";
+    const notice = D.notice ? '<div class="yd-notice"><span>' + esc(D.notice) + "</span>" +
+      (fix ? ' <button class="btn sm accent" type="button" data-yd="key">' + fix + "</button>" : "") + "</div>" : "";
     if (!D.results.length) {
       const direct = /^(arxiv:\s*)?\d{4}\.\d{4,5}(v\d+)?$|^(doi:\s*)?10\.\d{4,9}\//i.test(D.q.trim())
         ? ' <button class="btn sm accent" data-yd="import-q">' + PR.t("直接导入“{ref}”", { ref: esc(D.q.trim()) }) + "</button>" : "";
@@ -107,7 +125,7 @@
   function renderFind() {
     const pane = $("#ybPaneFind");
     if (!$("#ydForm")) pane.innerHTML = formHtml();  // 表单只画一次，输入时不丢光标
-    $("#ydKey").textContent = keyLabel();
+    renderKey();
     $("#ydResults").innerHTML = resultsHtml();
   }
 
@@ -125,7 +143,7 @@
       const d = await PR.api("/api/yanmo/discover?" + qs);
       const seen = new Set(D.results.map((w) => w.key));
       D.results = page === 1 ? d.results : D.results.concat(d.results.filter((w) => !seen.has(w.key)));
-      Object.assign(D, { total: d.total, page: d.page, source: d.source, notice: d.notice || "", key: d.key || D.key });
+      Object.assign(D, { total: d.total, page: d.page, source: d.source, notice: d.notice || "", why: d.why || "", key: d.key || D.key });
       D.more = !d.exact && d.results.length >= 20 && d.page < 50;
       remember();
     } catch (e) {
@@ -144,7 +162,7 @@
     for (let p = 2; p <= Math.min(pages, 10) && D.more && !D.error; p++) await search(p);
   }
 
-  async function setKey() {
+  async function setKey(anchor) {
     const choose = async () => {
       const key = await PR.promptText({ title: PR.t("填 OpenAlex Key"), placeholder: PR.t("粘贴 Key"), max: 200, ok: PR.t("保存"),
         body: PR.t("Key 只存在这台电脑上，只用来向 OpenAlex 查论文。没有的话可以去 openalex.org 免费申请（要用邮箱注册）。不填也能搜，只是和同一网络的人共用每天的免费额度，用完了会改用 Crossref。") });
@@ -157,10 +175,10 @@
       } catch (e) {
         PR.toast(PR.t("保存失败：{msg}", { msg: esc(e.message) }));
       }
-      if ($("#ydKey")) $("#ydKey").textContent = keyLabel();
+      if (D.tab === "find") renderFind();
     };
     if (!D.key.has_key) return choose();
-    PR.menu($("#ydKey"), [
+    PR.menu(anchor || $("#ydKey"), [
       { label: PR.t("换一个 Key…"), fn: choose },
       { label: PR.t("删掉 Key"), fn: async () => {
         if (await PR.confirm({ title: PR.t("删掉 OpenAlex Key？"), body: PR.t("删掉以后搜索还能用，只是改用共用的免费额度。"), ok: PR.t("删除"), danger: true })) save("");
@@ -254,7 +272,7 @@
     else if (act === "cand" && w) candChange({ action: "add", work: w }, PR.t("已加入候选清单"));
     else if (act === "uncand" && w) candChange({ action: "remove", key: w.key }, PR.t("已移出候选清单"));
     else if (act === "more") search(D.page + 1);
-    else if (act === "key") setKey();
+    else if (act === "key") setKey(a);
   });
   document.addEventListener("keydown", (e) => {
     const tab = e.target.closest?.(".yb-tab");
@@ -282,8 +300,8 @@
   window.addEventListener("pageshow", (e) => { if (e.persisted) refreshMarks(); });
   window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 
-  PR.yanmoDiscover = { state: D, showTab, workHtml, ref };  // 给测试用
-  PR.api("/api/yanmo/discover/key").then((k) => { D.key = k; if ($("#ydKey")) $("#ydKey").textContent = keyLabel(); }).catch(() => {});
+  PR.yanmoDiscover = { state: D, showTab, workHtml, ref, keyBoxHtml, resultsHtml };  // 给测试用
+  PR.api("/api/yanmo/discover/key").then((k) => { D.key = k; renderKey(); }).catch(() => {});
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SAVED) || "null"); } catch (e) { saved = null; }
   if (saved && typeof saved.q === "string" && saved.q.trim()) {

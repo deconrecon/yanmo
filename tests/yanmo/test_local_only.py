@@ -14,7 +14,7 @@ from easyread.library.store import write_json_atomic
 from easyread.yanmo import fallback, local_only
 
 LOCAL = {"id": "ollama", "name": "Qwen 本地", "engine": "openai", "preset": "ollama", "model": "qwen3.5:9b", "local": True}
-LAN = {"id": "lanbox", "name": "lanbox llama.cpp", "engine": "openai", "base_url": "http://lanbox.lan:8080/v1", "model": "qwen", "local": True}
+LAN = {"id": "lanbox", "name": "LAN llama.cpp", "engine": "openai", "base_url": "http://lanbox.local:8080/v1", "model": "qwen", "local": True}
 CLOUD_API = {"id": "deepseek", "name": "DeepSeek", "engine": "openai", "preset": "deepseek", "model": "deepseek-chat"}
 
 
@@ -103,7 +103,7 @@ class LocalOnlyTest(unittest.TestCase):
 
     def test_route_picks_the_chosen_local_card(self):
         out, card = local_only.route(cfg_with(LOCAL, LAN, local_model="lanbox"))
-        self.assertEqual((out["engine"], out["openai"]["base_url"], card["id"]), ("openai", "http://lanbox.lan:8080/v1", "lanbox"))
+        self.assertEqual((out["engine"], out["openai"]["base_url"], card["id"]), ("openai", "http://lanbox.local:8080/v1", "lanbox"))
         self.assertTrue(out[local_only.MARK])
         _, card = local_only.route(cfg_with(LOCAL, LAN, local_model="deepseek"))
         self.assertEqual(card["id"], "ollama", "a cloud card chosen by mistake falls back to the first local card")
@@ -151,7 +151,7 @@ class LocalOnlyTest(unittest.TestCase):
 
     def test_quota_fallback_stays_local(self):
         cfg, _ = local_only.route(cfg_with(LOCAL, LAN, CLOUD_API, local_model="ollama", fallbacks=["deepseek", "neon", "lanbox"]))
-        self.assertEqual([c["openai"]["base_url"] for c in fallback.chain(cfg)][1:], ["http://lanbox.lan:8080/v1"])
+        self.assertEqual([c["openai"]["base_url"] for c in fallback.chain(cfg)][1:], ["http://lanbox.local:8080/v1"])
         self.assertEqual(len(fallback.chain(chat_models.engine_cfg(cfg_with(LOCAL, CLOUD_API, fallbacks=["deepseek"]), "ollama")[0])), 2,
                          "a local model picked for an ordinary paper may still fall back to the cloud")
 

@@ -115,7 +115,7 @@
       PR.ls.set("easyread-prefs", Object.assign(PR.ls.get("easyread-prefs", {}), st.type));
       if (PR.resetAllType) PR.resetAllType(st.type); else PR.savePrefs("reader", st.type);
     }
-    if (st.target && st.target !== PR.target) {  // 译文语言存在 config.json，按钮文字跟着变，所以也刷新一下
+    if (st.target && st.target !== PR.targetChoice) {  // 译文语言存在 config.json，按钮文字跟着变，所以也刷新一下（研墨：和设置里选的比，auto 也算）
       await PR.api("/api/config", { method: "POST", body: { target: st.target } });
       if (!st.lang || st.lang === PR.langChoice) return location.reload();
     }

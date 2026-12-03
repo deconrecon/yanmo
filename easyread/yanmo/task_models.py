@@ -11,6 +11,7 @@ from ..chat import chat_models
 # (ID, 名称, 说明)；名称和说明写中文原文，显示时过 tr
 TASKS = [
     ("organize", "整理文献库", "智能分类、分类建议、相似论文"),
+    ("reading_path", "阅读路径", "科研看板里按主题把文献库和候选排成阅读顺序"),
 ]
 
 

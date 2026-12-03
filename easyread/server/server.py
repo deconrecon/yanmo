@@ -233,6 +233,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/candidates":  # 研墨：候选清单
             from ..yanmo import candidates
             return self._json(200, {"items": candidates.listing(lib)})
+        if path == "/api/yanmo/paths":  # 研墨：阅读路径（列表，或 ?id= 取一份）
+            from ..yanmo import paths
+            pid = parse_qs(url.query).get("id", [""])[0]
+            try:
+                return self._json(200, paths.get(lib, pid) if pid else {"paths": paths.listing(lib)})
+            except ValueError as e:
+                return self._json(404, {"error": str(e)})
         if path == "/api/agy/usage":  # 研墨：Antigravity 额度
             from ..yanmo import agy_models
             return self._json(200, agy_models.usage(config.load(), fresh=parse_qs(url.query).get("fresh") == ["1"]))
@@ -381,6 +388,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/candidates":  # 研墨：候选清单的加入、移出、备注
             from ..yanmo import candidates
             return self._json(200, {"items": candidates.change(lib, json.loads(self._body() or b"{}"))})
+        if path in ("/api/yanmo/paths", "/api/yanmo/paths/edit", "/api/yanmo/paths/cancel"):  # 研墨：生成、手动调、取消阅读路径
+            from ..yanmo import paths
+            body = json.loads(self._body() or b"{}")
+            if path.endswith("/cancel"):
+                return self._json(200, paths.cancel(lib, str(body.get("id") or "")))
+            return self._json(200, paths.edit(lib, body) if path.endswith("/edit") else paths.start(lib, body))
         if path == "/api/update":  # 开关“自动检查新版本”
             config.save({"check_updates": bool(json.loads(self._body() or b"{}").get("enabled"))})
             return self._json(200, updates.check())

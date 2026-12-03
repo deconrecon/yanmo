@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>科研看板 · 研墨</title>
 <!-- 研墨：科研看板。阅读看板（3a）：列是阅读状态，卡片是文献库的论文，拖动改状态，上方汇总阅读进度；
-     查找论文、候选清单（3b）：在 OpenAlex/Crossref 找论文，想读的先放进候选，再一键导入。 -->
+     查找论文、候选清单（3b）：在 OpenAlex/Crossref 找论文，想读的先放进候选，再一键导入；
+     阅读路径（3c）：按主题让模型把文献库和候选排成先后顺序，地图、列表两种看法，可以手动调。 -->
 <script src="/web/js/common/desktop-bridge.js"></script>
 <link rel="icon" href="/web/favicon.svg">
 <link rel="stylesheet" href="/web/css/base.css">
@@ -25,6 +26,7 @@
     <button class="yb-tab" role="tab" id="ybTabBoard" data-tab="board" aria-controls="ybPaneBoard" aria-selected="true">阅读看板</button>
     <button class="yb-tab" role="tab" id="ybTabFind" data-tab="find" aria-controls="ybPaneFind" aria-selected="false" tabindex="-1">查找论文</button>
     <button class="yb-tab" role="tab" id="ybTabCands" data-tab="candidates" aria-controls="ybPaneCands" aria-selected="false" tabindex="-1">候选清单 <span class="yb-tab-n" id="ybCandN"></span></button>
+    <button class="yb-tab" role="tab" id="ybTabPath" data-tab="path" aria-controls="ybPanePath" aria-selected="false" tabindex="-1">阅读路径</button>
   </nav>
   <div class="yb-pane" id="ybPaneBoard" role="tabpanel" aria-labelledby="ybTabBoard">
     <section class="yb-summary" id="ybSummary" aria-label="阅读进度汇总"></section>
@@ -33,6 +35,7 @@
   </div>
   <div class="yb-pane" id="ybPaneFind" role="tabpanel" aria-labelledby="ybTabFind" hidden></div>
   <div class="yb-pane" id="ybPaneCands" role="tabpanel" aria-labelledby="ybTabCands" hidden></div>
+  <div class="yb-pane" id="ybPanePath" role="tabpanel" aria-labelledby="ybTabPath" hidden></div>
 </main>
 <input type="color" id="ybColor" class="yb-color-input" tabindex="-1" aria-hidden="true">
 <div id="toast" role="status"></div>
@@ -44,5 +47,6 @@
 <script src="/web/js/common/yanmo-statuses.js"></script>
 <script src="/web/js/research/yanmo-board.js"></script>
 <script src="/web/js/research/yanmo-discover.js"></script>
+<script src="/web/js/research/yanmo-path.js"></script>
 </body>
 </html>

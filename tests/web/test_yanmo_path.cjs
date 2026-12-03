@@ -1,0 +1,94 @@
+// 研墨：科研看板的“阅读路径”。node --test tests/web/test_yanmo_path.cjs
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { test } = require("node:test");
+
+function load() {
+  const calls = [];
+  const PR = {
+    t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
+    esc: (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
+    icon: () => "",
+    api: (p) => { calls.push(p); return Promise.resolve({}); },
+    yanmoStatus: { of: (id) => ({ id, label: { done: "已读", reading: "在读" }[id] || "未读", color: "#719879" }) },
+  };
+  const sandbox = {
+    window: { PR, addEventListener() {} }, PR,
+    document: { querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null },
+    requestAnimationFrame() {}, setTimeout, clearTimeout, Map, Set, CSS: { escape: (s) => s },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/research/yanmo-path.js"), "utf8"), sandbox);
+  return { PR, calls };
+}
+
+const STEPS = [
+  { ref: "lib:p1", title: "Attention <b>Is</b> All", year: 2017, authors: "A, B", venue: "NeurIPS", stage: 0, role: "打基础", reason: "先懂注意力", after: [], in_library: "p1" },
+  { ref: "cand:doi:10.1/x", title: "ViT", stage: 1, role: "核心", reason: "<script>", after: ["lib:p1"], in_library: "", doi: "10.1/x" },
+  { ref: "lib:gone", title: "Deleted", stage: 2, role: "", reason: "", after: [], in_library: "" },
+];
+
+function withPath(PR, extra) {
+  const P = PR.yanmoPath.state;
+  P.items = new Map([["p1", { id: "p1", status: "reading", progress: 0.42 }]]);
+  P.cur = Object.assign({ id: "x", topic: "视觉 <Transformer>", goal: "", state: "done", model: "M", available: 5, considered: 5, skipped_local: 2, edited: false, created: "2026-12-03T00:00:00Z", steps: STEPS }, extra);
+  P.curId = "x";
+  return P;
+}
+
+test("does nothing until the tab is opened", () => {
+  const { calls } = load();
+  assert.deepEqual(calls, [], "no requests on page load when another tab is showing");
+});
+
+test("statuses: library progress, candidates not imported yet, papers deleted since", () => {
+  const { PR } = load();
+  withPath(PR);
+  const info = PR.yanmoPath.info;
+  assert.equal(info(STEPS[0]).label, "在读 · 42%");
+  assert.equal(info(STEPS[0]).pid, "p1");
+  assert.ok(info(STEPS[1]).cand);
+  assert.ok(info(STEPS[2]).gone);
+});
+
+test("map view groups by stage, numbers by reading order and escapes model text", () => {
+  const { PR } = load();
+  const P = withPath(PR);
+  P.view = "map";
+  const html = PR.yanmoPath.bodyHtml();
+  assert.match(html, /视觉 &lt;Transformer&gt;/);
+  assert.match(html, /Attention &lt;b&gt;Is&lt;\/b&gt; All/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /从 5 篇里挑了 3 篇/);
+  assert.match(html, /跳过 2 篇仅本地的论文/);
+  const cols = html.split('class="yp-col"').slice(1);
+  assert.equal(cols.length, 3);
+  assert.match(cols[0], /yp-num">1</);
+  assert.match(cols[1], /yp-num">2</);
+  assert.match(cols[2], /yp-num">3</);
+  assert.match(html, /已读 0 \/ 3/);
+});
+
+test("list view offers open for library papers and import for the rest, with move buttons", () => {
+  const { PR } = load();
+  const P = withPath(PR);
+  P.view = "list";
+  const html = PR.yanmoPath.bodyHtml();
+  assert.match(html, /href="\/read\/p1"/);
+  assert.equal((html.match(/data-yp="import"/g) || []).length, 2);
+  assert.match(html, /data-yp="up" data-ref="lib:p1"[^>]* disabled/, "the first one can't move earlier");
+  assert.match(html, /data-yp="down" data-ref="lib:gone"[^>]* disabled/, "the last one can't move later");
+  assert.match(html, /接着读：.*#1 Attention/);
+  assert.match(html, /&lt;script&gt;/);
+});
+
+test("running and failed paths say what is happening", () => {
+  const { PR } = load();
+  withPath(PR, { state: "running", steps: [], considered: 12 });
+  assert.match(PR.yanmoPath.bodyHtml(), /从 12 篇里挑论文[\s\S]*data-yp="cancel"/);
+  withPath(PR, { state: "error", error: "额度<用完>", steps: [] });
+  const html = PR.yanmoPath.bodyHtml();
+  assert.match(html, /额度&lt;用完&gt;/);
+  assert.match(html, /data-yp="again"/);
+});

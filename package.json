@@ -2,7 +2,7 @@
   "name": "yanmo-desktop",
   "version": "0.1.0",
   "description": "研墨：论文阅读、翻译、批注与研究工作区（基于 EasyRead）",
-  "author": "lanbox",
+  "author": "YanMo contributors",
   "main": "electron/main.cjs",
   "private": true,
   "scripts": {

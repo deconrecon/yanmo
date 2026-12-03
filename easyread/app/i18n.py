@@ -114,9 +114,12 @@ def inject(page: str, language: str | None = None) -> str:
     language = language or lang()
     from . import config  # 用到时再导入，见文件开头
     from ..translate import langs
-    target = langs.valid(config.load().get("target"))  # 设置里的译文语言：按钮文字、没译过的论文用它
+    saved = config.load().get("target")
+    target = langs.valid(saved)  # 设置里的译文语言：按钮文字、没译过的论文用它
+    if saved == langs.AUTO and language in langs.TARGETS:  # 研墨：跟随界面语言时按这一页的语言（页面可能指定了语言）
+        target = language
     tag = {"zh": "zh-CN", "zh-Hant": "zh-Hant", "en": "en"}.get(language, "zh-CN")
-    page = page.replace('<html lang="zh-CN">', f'<html lang="{tag}" data-lang-choice="{picked}" data-target="{target}">', 1)
+    page = page.replace('<html lang="zh-CN">', f'<html lang="{tag}" data-lang-choice="{picked}" data-target="{target}" data-target-choice="{langs.setting(saved)}">', 1)
     if language in ("en", "zh-Hant"):
         payload = json.dumps(ui_dict(language), ensure_ascii=False).replace("<", "\\u003c")
         page = page.replace("</title>", f'</title>\n<script id="pr-i18n" type="application/json">{payload}</script>', 1)

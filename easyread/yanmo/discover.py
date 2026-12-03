@@ -310,17 +310,17 @@ def _exact(q: str) -> dict | None:
         doi = m.group(1).rstrip(".,;") if m else ""
     if not doi:
         return None
-    one = lambda w, source, notice="": {"results": [w] if w else [], "total": 1 if w else 0, "page": 1, "exact": True,  # noqa: E731
-                                        "source": source, "notice": notice}
+    one = lambda w, source, notice="", why="": {"results": [w] if w else [], "total": 1 if w else 0, "page": 1,  # noqa: E731
+                                                "exact": True, "source": source, "notice": notice, "why": why}
     try:
         raw = _openalex("/works/doi:" + urllib.parse.quote(doi, safe="/"), {"select": _FIELDS})
         return one(work(raw) if raw else None, "openalex")
     except _Unavailable as e:
         notice = _notice(e.why).replace("Crossref", "arXiv") if aid else _notice(e.why)
         if aid:
-            return one(_arxiv_work(aid), "arxiv", notice)
+            return one(_arxiv_work(aid), "arxiv", notice, e.why)
         raw = (_crossref("/works/" + urllib.parse.quote(doi, safe="/")) or {}).get("message")
-        return one(crossref_work(raw) if isinstance(raw, dict) else None, "crossref", notice)
+        return one(crossref_work(raw) if isinstance(raw, dict) else None, "crossref", notice, e.why)
 
 
 def search(q: str, year_from="", year_to="", oa=False, sort="relevance", page=1) -> dict:
@@ -356,7 +356,7 @@ def search(q: str, year_from="", year_to="", oa=False, sort="relevance", page=1)
         data = _openalex("/works", params)
         results = [work(r) for r in data.get("results") or [] if isinstance(r, dict)]
         return {"results": results, "total": (data.get("meta") or {}).get("count") or len(results), "page": page,
-                "source": "openalex", "notice": ""}
+                "source": "openalex", "notice": "", "why": ""}
     except _Unavailable as e:
         why = e.why
     # Crossref：只要论文类的条目（不要图表、章节里的小节这些）
@@ -372,4 +372,4 @@ def search(q: str, year_from="", year_to="", oa=False, sort="relevance", page=1)
     msg = (_crossref("/works", params) or {}).get("message") or {}
     results = [crossref_work(r) for r in msg.get("items") or [] if isinstance(r, dict) and r.get("title")]
     return {"results": results, "total": msg.get("total-results") or len(results), "page": page, "source": "crossref",
-            "notice": _notice(why, oa)}
+            "notice": _notice(why, oa), "why": why}

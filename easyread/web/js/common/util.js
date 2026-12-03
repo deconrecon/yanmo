@@ -22,7 +22,9 @@ window.PR = window.PR || {};
   /* 译文语言的名字跟着界面语言写：中文界面“日语”，英文界面“Japanese” */
   PR.TARGETS = [["zh", PR.t("简体中文")], ["zh-Hant", PR.t("繁体中文")], ["en", PR.t("英语")], ["ja", PR.t("日语")], ["ko", PR.t("韩语")], ["es", PR.t("西班牙语")], ["fr", PR.t("法语")], ["de", PR.t("德语")], ["it", PR.t("意大利语")]];
   // 按钮上（“翻译成中文”）简体照旧叫中文，只在选语言的下拉里分简繁
-  PR.targetName = (code) => code === "zh" || !code ? PR.t("中文") : (PR.TARGETS.find(([k]) => k === code) || PR.TARGETS[0])[1];
+  // 研墨：PaperRead 记的 zh-TW 等写法认成繁体；auto（跟随界面语言）换成当前实际的译文语言
+  PR.canonTarget = (code) => ({ "zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-MO": "zh-Hant", "zh-Hans": "zh", "zh-CN": "zh", auto: PR.target })[code] || code;
+  PR.targetName = (code) => { code = PR.canonTarget(code); return code === "zh" || !code ? PR.t("中文") : (PR.TARGETS.find(([k]) => k === code) || PR.TARGETS[0])[1]; };
 
   /* 论文标题哪个当主标题：译文语言和界面语言一样时用译文标题（中文界面看中文译文），
      繁体也算中文；否则用英文原标题，译文标题放第二行。short 是侧栏用的短标题。
