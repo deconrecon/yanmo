@@ -49,8 +49,9 @@
     const title = esc(w.title || PR.t("（没有标题）"));
     const meta = [authorsText(w.authors), w.year, w.venue].filter(Boolean).map((x) => esc(x)).join(" · ");
     const badges = [w.is_oa === true ? '<span class="yd-badge oa">' + PR.t("可免费下载") + "</span>" : "",
-      typeof w.cited === "number" ? '<span class="yd-badge">' + PR.t("被引 {n}", { n: w.cited.toLocaleString() }) + "</span>" : "",
-      w.arxiv ? '<span class="yd-badge">arXiv ' + esc(w.arxiv) + "</span>" : (w.doi ? '<span class="yd-badge">DOI ' + esc(w.doi) + "</span>" : "")].join("");
+      typeof w.cited === "number" && w.kind !== "web" ? '<span class="yd-badge">' + PR.t("被引 {n}", { n: w.cited.toLocaleString() }) + "</span>" : "",
+      w.arxiv ? '<span class="yd-badge">arXiv ' + esc(w.arxiv) + "</span>" : (w.doi ? '<span class="yd-badge">DOI ' + esc(w.doi) + "</span>" : ""),
+      w.kind === "web" ? '<span class="yd-badge web">' + PR.t("网页文章") + "</span>" : ""].join("");
     const k = ' data-key="' + esc(w.key) + '"';
     const acts = [];
     if (w.in_library) acts.push('<a class="btn sm accent" href="/read/' + encodeURIComponent(w.in_library) + '">' + PR.icon("book", "sm") + PR.t("已在文献库，打开") + "</a>");
@@ -66,7 +67,7 @@
       '<div class="yd-title">' + (link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + title + "</a>" : title) + "</div>" +
       (meta ? '<div class="yd-meta">' + meta + "</div>" : "") +
       (badges ? '<div class="yd-badges">' + badges + "</div>" : "") +
-      (w.abstract ? '<details class="yd-abs"><summary>' + PR.t("摘要") + "</summary><p>" + esc(w.abstract) + "</p></details>" : "") +
+      (w.abstract ? '<details class="yd-abs"><summary>' + (w.kind === "web" ? PR.t("简介") : PR.t("摘要")) + "</summary><p>" + esc(w.abstract) + "</p></details>" : "") +
       (mode === "cand" ? '<textarea class="input yd-note" rows="2" maxlength="2000" data-key="' + esc(w.key) + '" placeholder="' + PR.t("备注：为什么想读、先看哪部分…") + '" aria-label="' + PR.t("备注") + '">' + esc(w.note || "") + "</textarea>" : "") +
       '<div class="yd-acts">' + acts.join("") + "</div></article>";
   }
@@ -221,7 +222,11 @@
     if (!$("#ycQ")) {
       pane.innerHTML = '<div class="yb-tools"><input class="input yb-q" type="search" id="ycQ" placeholder="' + PR.t("筛选标题、作者、备注") + '" aria-label="' + PR.t("筛选标题、作者、备注") + '">' +
         '<label class="yb-check"><input type="checkbox" id="ycHide"> ' + PR.t("隐藏已导入的") + "</label>" +
-        '<span class="grow"></span><span class="yd-count" id="ycCount"></span></div><div id="ycList"></div>';
+        '<span class="grow"></span><span class="yd-count" id="ycCount"></span></div>' +
+        // 研墨：按链接加一篇网页文章（博客、公众号、X……），读的时候再导入
+        '<form class="yb-tools yc-url" id="ycUrlForm"><input class="input" id="ycUrl" type="url" maxlength="2000" placeholder="' + PR.t("贴一个网页文章的链接，先放进候选") + '" aria-label="' + PR.t("网页文章链接") + '">' +
+        '<button class="btn sm line" type="submit">' + PR.icon("plus", "sm") + PR.t("加入候选") + "</button></form>" +
+        '<div id="ycList"></div>';
     }
     const imported = D.cands.filter((w) => w.in_library).length;
     $("#ycCount").textContent = D.cands.length ? PR.t("{n} 篇候选，{m} 篇已导入", { n: D.cands.length, m: imported }) : "";
@@ -229,7 +234,7 @@
     if (focused) return;  // 正在写备注时不重画，免得打断输入
     const list = candsVisible();
     $("#ycList").innerHTML = !D.candsLoaded ? '<div class="yb-empty" role="status"><span class="spin"></span> ' + PR.t("正在加载…") + "</div>"
-      : !D.cands.length ? '<div class="yb-empty">' + PR.t("还没有候选。在“查找论文”里点“加入候选”，想读的论文先放在这里。") + "</div>"
+      : !D.cands.length ? '<div class="yb-empty">' + PR.t("还没有候选。在“查找论文”里点“加入候选”，或在上面贴一个网页文章的链接，想读的先放在这里。") + "</div>"
       : !list.length ? '<div class="yb-empty">' + PR.t("没有符合筛选条件的候选。") + "</div>"
       : '<div class="yd-list">' + list.map((w) => workHtml(w, "cand")).join("") + "</div>";
   }
@@ -284,7 +289,17 @@
     const names = Object.keys(TABS), at = names.indexOf(tab.dataset.tab);
     showTab(names[(at + (e.key === "ArrowLeft" ? names.length - 1 : 1)) % names.length], true);
   });
-  document.addEventListener("submit", (e) => {
+  document.addEventListener("submit", async (e) => {
+    if (e.target.id === "ycUrlForm") {  // 研墨：按链接加一篇网页文章
+      e.preventDefault();
+      const input = $("#ycUrl"), url = input.value.trim();
+      if (!/^https?:\/\/\S+$/i.test(url)) { PR.toast(PR.t("要一个以 http:// 或 https:// 开头的网页链接。")); return; }
+      const btn = e.target.querySelector("button");
+      btn.disabled = true; input.disabled = true;
+      await candChange({ action: "add-url", url }, PR.t("已加入候选清单"));
+      btn.disabled = false; input.disabled = false; input.value = ""; input.focus();
+      return;
+    }
     if (e.target.id !== "ydForm") return;
     e.preventDefault();
     Object.assign(D, { q: $("#ydQ").value, from: $("#ydFrom").value, to: $("#ydTo").value, oa: $("#ydOa").checked, sort: $("#ydSort").value });

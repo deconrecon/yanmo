@@ -12,6 +12,7 @@ const { registerExports } = require("./desktop-exports.cjs");
 const deepLink = require("./deep-link.cjs");
 const desktopTabs = require("./desktop-tabs.cjs");
 const dataDir = require("./data-dir.cjs");
+const { registerWebLogin } = require("./yanmo-web-login.cjs");  // 研墨：登录后导入（阶段 5d）
 
 // 窗口缓存等放 %APPDATA%\研墨（默认会用 package.json 的 name，叫 easyread-desktop）。
 // 论文和设置不放这里：Windows 安装版放 <安装目录>\data（见 data-dir.cjs），其余平台用 ~/研墨。
@@ -373,6 +374,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     registerExports({ app, ipcMain, dialog, getWindow: () => mainWindow, trustedWindow });
+    registerWebLogin({ electron: require("electron"), ipcMain, trustedWindow, getBackendUrl: () => backendUrl,
+      openPaper: id => openLink("/read/" + encodeURIComponent(id)) });  // 研墨
     deepLink.register(app, process);
     registerUpdates({
       app, ipcMain, updater: require("electron-updater").autoUpdater, trustedWindow,

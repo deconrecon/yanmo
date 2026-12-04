@@ -52,6 +52,8 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 研墨的“导出到 Obsidian”：`GET /api/yanmo/obsidian` 取设置和 Vault 状态 `{vault, folders: {notes, deep, map, compare}, filename, properties, ready, problem, obsidian_dir: Vault 里有没有 .obsidian 文件夹, defaults: 各文件夹的默认值, placeholders: 文件名规则能用的占位}`；`POST /api/yanmo/obsidian` 保存 `{vault, folders, filename, properties}`（Vault 要是完整路径、已存在、不在文献库里；文件夹是 Vault 里的相对位置，不能有 `..` 或以点开头的名字；属性一行一个“名称: 值”，不能用 `yanmo_id`、`yanmo_type`），返回同 GET；`POST /api/yanmo/obsidian/check` 传 `{vault}` 只查这个位置能不能用，返回 `{ready, problem, obsidian_dir}`。导出用 `POST /api/yanmo/obsidian/export`，传 `{papers: [论文 ID，最多 200 篇], kinds?: ["deep", "map"]（默认都要；论文笔记总会导出）, comparisons: [比较 ID], dry?: true 只看会怎样、不写}`，返回 `{vault, items: [{id: "paper/<ID>/notes|deep|map" 或 "compare/<ID>", kind, title, path: Vault 里的相对路径, action: create|update|same|conflict}], skipped: [{title, reason}]}`；没做过的深度剖析、AI 导图不导出，没做完的比较放进 `skipped`。`conflict` 是笔记里研墨的标记被删了，不改。`POST /api/yanmo/obsidian/open` 传 `{path: 导出结果里的 path}`，后端用 `obsidian://open?path=…` 让系统交给 Obsidian 打开（桌面版窗口只放行 http 链接）。
 
+研墨的网页文章：`GET /api/yanmo/web/settings` 取 `{fxtwitter: false, x_replies: false}`，`POST /api/yanmo/web/settings` 存（可以只传其中一项；只有 `true` 算打开，默认都关；存在应用配置旁边的 `yanmo-web.json`）。打开后 `POST /api/import-url` 导入 `x.com`、`twitter.com` 的帖子链接（`/<用户>/status/<编号>`）时向 `https://api.fxtwitter.com/2/thread/<编号>` 要帖子和作者接着发的整串，拼成一篇（帖子有社区注释的一起收）；`x_replies` 也开着时，再向 `https://api.fxtwitter.com/2/conversation/<编号>?ranking_mode=likes` 要一次评论（只取第一页，不翻页），作者在评论区的回复连同被回复的那条、别人直接评论帖子的按点赞取前 20 条，拼在正文后面；评论没取到不影响帖子本身导入，文章里写一句原因。`fxtwitter` 关着时报错，提示另外两条路。粘贴导入用 `POST /api/yanmo/web/paste`，传 `{html?: 剪贴板里的网页格式, text: 纯文字（没有 html 时按 Markdown 读）, url?: 原文链接, title?}`，桌面版登录后导入用 `POST /api/yanmo/web/page`，传 `{url, html: 渲染好的整页}`；两个都还可以带导入后做什么 `{translate, read, model, target, translation_extra}`，返回和 `/api/import-url` 一样 `{id, new, queued}`。填了原文链接的和从这个链接导入算同一篇；没填的按内容算。内容最多 8 MB。科研看板的候选清单 `POST /api/yanmo/candidates` 多了 `{action: "add-url", url}`：后端只读这一页的标题、站点、作者、日期和简介（X 链接不读），加成 `kind: "web"` 的一条，返回新清单。
+
 研墨的顶栏“任务”按钮用 `GET /api/yanmo/tasks` 取后台任务：`{"tasks": [{kind, id, title, paper, state, stage, error, started, finished, model, done, total, url, cancel}…], "running": 在跑的个数}`，`kind` 是 `translate`、`read`、`figures`（整篇翻译、整理原文、译图）、`path`（阅读路径）、`compare`（跨论文比较，另带 `done`、`total` 调用次数和论文篇数 `count`）、`analysis`（深度剖析）、`mindmap`（AI 导图）或 `marks`（智能划线，另带 `done`、`total` 段数和提出的条数 `count`），在跑的在前，后面是 24 小时内结束的。停一个任务用 `POST /api/yanmo/tasks/cancel`，传 `{"kind", "id"}`。
 
 阅读页“AI 剖析”面板用 `GET /api/p/{id}/yanmo-analysis` 取上一份深度剖析（`deep`）和 AI 导图（`map`）、各自最近一次运行（`deep_run`、`map_run`）、能选的模型（`models`，仅本地的论文只列本地模型）和各自默认选哪张（`defaults: {deep, map}`，`default` 同 `defaults.deep`）。`POST /api/p/{id}/yanmo-analysis/start` 传 `{"kind": "deep"|"map", "focus": 关注点（只有深度剖析用）, "model": 卡片 id}`（都可不填，`kind` 默认 `deep`，模型不填用设置里给“深度剖析”或“AI 导图”选的），马上返回，后台去做；`/cancel`、`/delete` 传 `{"kind"}`，分别取消、删掉那一种（在跑时不能删）。
@@ -74,6 +76,8 @@ easyread://open?id=<论文 id>
 ```
 
 点击后打开（或唤起）EasyRead 窗口并定位到该段落，参数含义同 `/open`。参数只接受字母、数字、`-`、`_`，其余内容会被忽略。没装桌面版时，用浏览器打开 `<url>/open?...` 效果相同。
+
+研墨的桌面版用 `yanmo://` 协议，`open` 同上；另有 `yanmo://import?url=<网页链接>`（“发到研墨”书签用）：打开文献库的导入框并填好这个链接，用户点“导入”才导入。`url` 只认 http、https，最长 2000 字，其余忽略。
 
 ## 数据格式
 

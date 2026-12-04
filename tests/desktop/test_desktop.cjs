@@ -70,6 +70,7 @@ async function desktop(platform = "darwin", lock = true, ready = true, argv = []
     : name === "./desktop-exports.cjs" ? require("../../electron/desktop-exports.cjs")
     : name === "./desktop-tabs.cjs" ? require("../../electron/desktop-tabs.cjs")
     : name === "./deep-link.cjs" ? require("../../electron/deep-link.cjs")
+    : name === "./yanmo-web-login.cjs" ? require("../../electron/yanmo-web-login.cjs")
     : name === "./data-dir.cjs" ? { prepare: async () => null }
     : name === "electron-updater" ? { autoUpdater: {} }
     : name === "./window-state.cjs" ? { options: () => ({ opts: { width: 1440, height: 960 }, maximized: false }), track() {} }

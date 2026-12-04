@@ -16,7 +16,7 @@ from ..library.store import DataReadError, read_json, write_json_atomic
 
 MAX = 2000
 _FIELDS = {"key": 200, "openalex": 40, "title": 1000, "authors": 1000, "venue": 300, "doi": 300, "arxiv": 40, "url": 2000,
-           "pdf_url": 2000, "abstract": 3000}
+           "pdf_url": 2000, "abstract": 3000, "kind": 10}  # kind：web 是网页文章（阶段 5e，按链接加的）
 _lock = threading.Lock()
 
 
@@ -51,7 +51,8 @@ def _clean(work) -> dict:
         row["year"] = int(year)
     row["is_oa"] = work.get("is_oa") is True
     cited = work.get("cited")
-    row["cited"] = cited if isinstance(cited, int) and cited >= 0 else 0
+    if row.get("kind") != "web":  # 网页文章没有引用数
+        row["cited"] = cited if isinstance(cited, int) and cited >= 0 else 0
     for k in ("url", "pdf_url"):
         if row.get(k) and not re.match(r"https?://", row[k], re.I):
             del row[k]
@@ -73,13 +74,20 @@ def _title(v) -> str:
     return t if len(t) >= 12 else ""  # 太短的标题对不准，不按标题认
 
 
+def _url(v) -> str:
+    """网页链接对比用：不分 http/https、www、末尾斜杠和 #后面的部分。"""
+    m = re.match(r"^https?://(?:www\.)?([^/?#]+)([^#]*)", str(v or "").strip(), re.I)
+    return (m.group(1).lower() + m.group(2).rstrip("/")) if m else ""
+
+
 def library_index(items) -> dict:
-    """文献库列表 -> 三张对照表（DOI、arXiv 编号、标题 -> 论文 id）。"""
-    index = {"doi": {}, "arxiv": {}, "title": {}}
+    """文献库列表 -> 四张对照表（DOI、arXiv 编号、标题、网页链接 -> 论文 id）。"""
+    index = {"doi": {}, "arxiv": {}, "title": {}, "url": {}}
     for i in items or []:
         pid = i.get("id")
         for kind, value in (("doi", _doi(i.get("doi"))), ("arxiv", _arxiv(i.get("arxiv"))),
-                            ("title", _title(i.get("title_en"))), ("title", _title(i.get("display_title")))):
+                            ("title", _title(i.get("title_en"))), ("title", _title(i.get("display_title"))),
+                            ("url", _url(i.get("url")) if i.get("source_type") == "web" else "")):
             if value and pid:
                 index[kind].setdefault(value, pid)
     return index
@@ -87,8 +95,9 @@ def library_index(items) -> dict:
 
 def in_library(work: dict, index: dict) -> str:
     """这篇在文献库里的 id，没有就是空字符串。"""
-    for kind, value in (("doi", _doi(work.get("doi"))), ("arxiv", _arxiv(work.get("arxiv"))), ("title", _title(work.get("title")))):
-        if value and value in index[kind]:
+    for kind, value in (("doi", _doi(work.get("doi"))), ("arxiv", _arxiv(work.get("arxiv"))), ("title", _title(work.get("title"))),
+                        ("url", _url(work.get("url")) if work.get("kind") == "web" else "")):
+        if value and value in index.get(kind, {}):
             return index[kind][value]
     return ""
 
@@ -109,10 +118,13 @@ def listing(lib, lib_items=None) -> list[dict]:
 
 
 def change(lib, body) -> list[dict]:
-    """{action: add, work} / {action: remove, key} / {action: note, key, note}。返回新的清单。"""
+    """{action: add, work} / {action: add-url, url} / {action: remove, key} / {action: note, key, note}。返回新的清单。"""
     if not isinstance(body, dict):
         raise ValueError(tr("参数不对"))
     action = body.get("action")
+    if action == "add-url":  # 研墨：按链接加一篇网页文章（先读页面的标题等，不占着锁）
+        body = {"action": "add", "work": web_work(body.get("url"))}
+        action = "add"
     with _lock:
         rows = _load(lib.root)
         if action == "add":
@@ -140,3 +152,16 @@ def change(lib, body) -> list[dict]:
             raise ValueError(tr("参数不对"))
         _save(lib.root, rows)
     return listing(lib)
+
+
+def web_work(raw) -> dict:
+    """一个网页链接 -> 候选清单的一条（kind=web）。只读这一页的标题、站点、作者、简介。"""
+    import hashlib
+    from urllib.parse import urldefrag
+    from .web_sources import page_info
+    url = urldefrag(str(raw or "").strip().strip("<>"))[0]
+    if not re.match(r"^https?://[^/\s]+", url, re.I) or len(url) > 2000:
+        raise ValueError(tr("要一个以 http:// 或 https:// 开头的网页链接。"))
+    info = page_info(url)
+    return {"key": "url:" + hashlib.sha256(_url(url).encode()).hexdigest()[:20], "kind": "web", "url": url,
+            **{k: v for k, v in info.items() if k in ("title", "authors", "venue", "abstract", "year") and v}}

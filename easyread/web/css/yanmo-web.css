@@ -1,0 +1,12 @@
+/* 研墨：网页文章（yanmo-web.js）：设置页里的“网页文章”，粘贴网页正文的对话框。 */
+.yw-bm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 4px; }
+.yw-bm a.btn { cursor: grab; }
+.yw-bm .linkish { margin: 0; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; }
+
+.yanmo-web { z-index: 1000; place-items: start center; }
+.yanmo-web .dialog { width: min(640px, 94vw); max-height: 88vh; overflow: auto; margin-top: 6vh; }
+.yanmo-web h2 { margin: 0 0 6px; }
+.yanmo-web .yw-text { width: 100%; min-height: 180px; resize: vertical; font-size: 13px; line-height: 1.55; }
+.yanmo-web .yw-state { min-height: 1.4em; margin: 4px 0 10px; }
+.yanmo-web .actions { display: flex; gap: 8px; justify-content: flex-end; }
+.switch-row.yw-off { opacity: .55; cursor: default; }  /* 连同评论：FxTwitter 关着时不起作用 */

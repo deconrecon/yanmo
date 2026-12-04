@@ -21,3 +21,14 @@ To run from source with Python 3.10+, double-click `start.cmd` on Windows or run
 3. Open the PDF and your notes side by side. To find something you read earlier, choose **Ask the library** and follow a citation back to its passage.
 
 [User guide](docs/guide.en.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Contributors](docs/guide.en.md#contributors) · [License and demo paper credit](docs/guide.en.md#license)
+
+## Open-source projects used by YanMo
+
+YanMo builds on [EasyRead](https://github.com/Edwardxlai/easyread) (MIT) and brings in features from [PaperRead](https://github.com/YuriyLin/PaperRead) (MIT). It also uses these open-source projects:
+
+| Project | License | Used for |
+| --- | --- | --- |
+| [opencc-python-reimplemented](https://github.com/yichen0831/opencc-python), a Python implementation of [OpenCC](https://github.com/BYVoid/OpenCC) | Apache-2.0 | Converting translations directly between Simplified and Traditional Chinese |
+| [trafilatura](https://github.com/adbar/trafilatura) | Apache-2.0 | Finding the article text when importing a web page (navigation, sidebars and comments are left out), and reading its author, date and site name. It includes code adapted from [jusText](https://github.com/miso-belica/jusText) (BSD-2-Clause) and [readability-lxml](https://github.com/buriy/python-readability) (Apache-2.0) |
+| trafilatura's dependencies: [htmldate](https://github.com/adbar/htmldate), [courlan](https://github.com/adbar/courlan) (Apache-2.0); [lxml](https://lxml.de), [dateparser](https://github.com/scrapinghub/dateparser), [python-dateutil](https://github.com/dateutil/dateutil) (BSD-3-Clause); [charset-normalizer](https://github.com/jawah/charset_normalizer), [urllib3](https://github.com/urllib3/urllib3), [pytz](https://pythonhosted.org/pytz/), [tzlocal](https://github.com/regebro/tzlocal) (MIT); [regex](https://github.com/mrabarnett/mrab-regex) (Apache-2.0 and CNRI-Python) | See each project | Parsing pages and dates |
+| [FxEmbed](https://github.com/FxEmbed/FxEmbed) (FxTwitter) | MIT | Optional and off by default. When turned on in Settings → Web articles, YanMo imports X posts and X Articles through its public API at api.fxtwitter.com; a second switch, Include replies (also off by default), uses it to fetch the first page of a post's replies (the link of the post you import is sent to this third-party service). Reading the X Article format follows its implementation |

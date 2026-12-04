@@ -80,7 +80,12 @@ def _static_space_page(soup, url):
 def fetch(url: str):
     if urlparse(url).scheme not in ('http', 'https'):
         raise ValueError('博客导入只支持 HTTP / HTTPS 链接。')
+    from ..yanmo import web_sources, web_x  # 研墨：站点规则、正文识别、X 链接（阶段 5）
+    special = web_x.special(url)
+    if special:
+        return web_sources.freeze(*special)
     soup, source = _read_page(url)
+    web_sources.check_blocked(soup, source)  # 研墨：验证页不必再交给无头浏览器
     frame = _static_space_page(soup, source)
     final = source
     if frame:
@@ -88,7 +93,7 @@ def fetch(url: str):
     body = soup.body or soup
     if len(body.get_text(' ', strip=True)) < 160 and soup.find('script'):
         soup = BeautifulSoup(render(final), 'html.parser')
-    html, meta, blocks = freeze(soup, final)
+    html, meta, blocks = web_sources.freeze(soup, final)  # 研墨：先整理网页、找正文容器
     if frame:
         meta.update(url=source, source=source)
     return html, meta, blocks
@@ -222,8 +227,14 @@ def freeze(soup, url, *, assets=None):
         if el.name == 'a' and not el.get('href', '').startswith('#'):
             el['target'], el['rel'] = '_blank', 'noopener noreferrer'
     blocks, groups = [], {}
-    scope = soup.find('article') or soup.find('main') or soup.body
-    for node in list(scope.descendants):
+    # 研墨：web_sources 认出的正文容器优先（data-yanmo-main）
+    scope = soup.find(attrs={'data-yanmo-main': True}) or soup.find('article') or soup.find('main') or soup.body
+    scope.attrs.pop('data-yanmo-main', None)
+    title = soup.find(attrs={'data-yanmo-title': True})  # 研墨：正文容器外面的文章标题，放在第一段
+    if title is not None:
+        title.attrs.pop('data-yanmo-title', None)
+    lead = list(title.descendants) if title is not None and title is not scope and not any(p is scope for p in title.parents) else []
+    for node in lead + list(scope.descendants):
         ancestors = list(node.parents)
         if any(p.has_attr('hidden') or p.get('aria-hidden') == 'true'
                or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', p.get('style', ''), re.I)
@@ -233,9 +244,11 @@ def freeze(soup, url, *, assets=None):
             if node.name == 'img' and node.get('src') and not (str(node.get('width', '')).isdigit() and int(node['width']) <= 150):
                 blocks.append({'id': f'web-{len(blocks) + 1:04d}', 'type': 'figure', 'src': node['src'],
                                'caption_en': node.get('alt', ''), 'page': 1})
+                node['data-easyread-block'] = blocks[-1]['id']  # 研墨：阅读器按它找图，不再按第几张图对
             elif node.name == 'pre':
                 blocks.append({'id': f'web-{len(blocks) + 1:04d}', 'type': 'para',
                                'en': '```\n' + node.get_text() + '\n```', 'page': 1})
+                node['data-easyread-block'] = blocks[-1]['id']  # 研墨：同上
             continue
         if isinstance(node, Comment) or not str(node).strip():
             continue

@@ -9,7 +9,8 @@
   const SHOWN = 30;      // 每列先显示多少张，多的点“显示全部”
   const POLL = 15000;
   const PALETTE = ["#5b8def", "#c2185b", "#00897b", "#f4a261", "#7e57c2", "#8d6e63", "#43a047", "#e53935"];
-  const S = { items: [], loaded: false, error: "", q: "", cat: "", starred: false, sort: "recent", expanded: new Set(), dragging: "", stamp: "" };
+  const S = { items: [], loaded: false, error: "", q: "", cat: "", kind: "", starred: false, sort: "recent", expanded: new Set(), dragging: "", stamp: "" };
+  const isWeb = (i) => i.source_type === "web";  // 网页文章（阶段 5e）
 
   const statuses = () => PR.yanmoStatus.list();
   const colOf = (i) => PR.yanmoStatus.of(i.status || "unread").id;
@@ -56,8 +57,8 @@
   function visible() {
     const q = S.q.trim().toLowerCase();
     let list = S.items.filter((i) => (!S.cat || (i.tags || []).some((t) => t === S.cat || String(t).startsWith(S.cat + "/"))) &&
-      (!S.starred || i.starred) &&
-      (!q || [i.title_zh, i.title_en, i.display_title, i.authors, ...(i.tags || [])].some((v) => String(v || "").toLowerCase().includes(q))));
+      (!S.starred || i.starred) && (!S.kind || (S.kind === "web") === isWeb(i)) &&
+      (!q || [i.title_zh, i.title_en, i.display_title, i.authors, i.venue, ...(i.tags || [])].some((v) => String(v || "").toLowerCase().includes(q))));
     const by = {
       recent: (a, b) => String(b.last_opened || b.added || "").localeCompare(String(a.last_opened || a.added || "")),
       added: (a, b) => String(b.added || "").localeCompare(String(a.added || "")),
@@ -71,6 +72,7 @@
     const opt = (v, label, cur) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + esc(label) + "</option>";
     return '<input class="input yb-q" type="search" id="ybQ" placeholder="' + PR.t("筛选标题、作者、分类") + '" aria-label="' + PR.t("筛选标题、作者、分类") + '" value="' + esc(S.q) + '">' +
       '<select class="input" id="ybCat" aria-label="' + PR.t("分类") + '">' + opt("", PR.t("全部分类"), S.cat) + cats.map((c) => opt(c, c, S.cat)).join("") + "</select>" +
+      (S.items.some(isWeb) || S.kind ? '<select class="input" id="ybKind" aria-label="' + PR.t("类型") + '">' + opt("", PR.t("论文和网页文章"), S.kind) + opt("paper", PR.t("只看论文"), S.kind) + opt("web", PR.t("只看网页文章"), S.kind) + "</select>" : "") +
       '<label class="yb-check"><input type="checkbox" id="ybStar"' + (S.starred ? " checked" : "") + "> " + PR.t("只看星标") + "</label>" +
       '<select class="input" id="ybSort" aria-label="' + PR.t("排序") + '">' + opt("recent", PR.t("最近打开"), S.sort) + opt("added", PR.t("最近加入"), S.sort) + opt("progress", PR.t("读得最多"), S.sort) + "</select>" +
       '<span class="grow"></span><button class="btn line sm" data-act="add-col">' + PR.icon("plus", "sm") + PR.t("添加列") + "</button>";
@@ -81,13 +83,15 @@
     const t = PR.titles(i), p = pct(i);
     const first = String(i.authors || "").split(/[,，;]/)[0].trim();
     const authors = first && /[,，;]/.test(i.authors) ? PR.t("{name} 等", { name: first }) : first;
-    const meta = [authors, i.year].filter(Boolean).join(" · ");
+    const web = isWeb(i);  // 网页文章：写上来源（站点、公众号、X），“页数”是内部分批，不显示
+    const meta = [authors, web && i.venue !== authors ? i.venue : "", i.year].filter(Boolean).join(" · ");  // 公众号作者和号名常是同一个
     const read = p > 1 ? PR.t("读到 {n}%", { n: p }) : PR.t("还没开始读");
-    const bits = [i.pages ? PR.t("{n} 页", { n: i.pages }) : "", i.notes ? PR.t("{n} 条笔记", { n: i.notes }) : "",
+    const bits = [i.pages && !web ? PR.t("{n} 页", { n: i.pages }) : "", i.notes ? PR.t("{n} 条笔记", { n: i.notes }) : "",
       i.last_opened ? PR.t("{when}打开过", { when: PR.relTime(i.last_opened) }) : ""].filter(Boolean);
     const label = PR.t("{title}，{status}。拖到别的列改状态，或按 Alt 加左右方向键；按 Enter 打开", { title: t.main, status: s.label });
     return '<article class="yb-card" draggable="true" tabindex="0" data-id="' + esc(i.id) + '" aria-label="' + esc(label) + '">' +
-      '<a class="yb-title" href="/read/' + encodeURIComponent(i.id) + '" draggable="false" tabindex="-1">' + (i.starred ? '<span class="yb-star" title="' + PR.t("星标") + '">★</span>' : "") + esc(t.main) + "</a>" +
+      '<a class="yb-title" href="/read/' + encodeURIComponent(i.id) + '" draggable="false" tabindex="-1">' + (i.starred ? '<span class="yb-star" title="' + PR.t("星标") + '">★</span>' : "") +
+        (web ? '<span class="yb-web" title="' + PR.t("网页文章") + '">' + PR.t("网页") + "</span>" : "") + esc(t.main) + "</a>" +
       (meta ? '<div class="yb-meta">' + esc(meta) + "</div>" : "") +
       '<div class="yb-progress" title="' + esc(read) + '"><i style="width:' + p + '%"></i></div>' +
       '<div class="yb-foot"><span>' + esc(read) + "</span>" + bits.map((b) => "<span>" + esc(b) + "</span>").join("") + "</div></article>";
@@ -203,6 +207,7 @@
   document.addEventListener("input", (e) => { if (e.target.id === "ybQ") { S.q = e.target.value; render(); } });
   document.addEventListener("change", (e) => {
     if (e.target.id === "ybCat") S.cat = e.target.value;
+    else if (e.target.id === "ybKind") S.kind = e.target.value;
     else if (e.target.id === "ybStar") S.starred = e.target.checked;
     else if (e.target.id === "ybSort") S.sort = e.target.value;
     else return;

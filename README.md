@@ -21,3 +21,14 @@
 3. 在侧栏并排看 PDF、写笔记。想找以前读过的内容，在文献库点「全库问 AI」，从回答中的引文回到原段落。
 
 [完整使用指南](docs/guide.md) · [贡献指南](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [贡献者](docs/guide.md#贡献者) · [MIT 许可及演示论文署名](docs/guide.md#许可)
+
+## 研墨用到的开源项目
+
+研墨在 [EasyRead](https://github.com/Edwardxlai/easyread)（MIT）的基础上，融合了 [PaperRead](https://github.com/YuriyLin/PaperRead)（MIT）的功能。另外用到这些开源项目：
+
+| 项目 | 许可 | 用在哪 |
+| --- | --- | --- |
+| [OpenCC](https://github.com/BYVoid/OpenCC) 的 Python 实现 [opencc-python-reimplemented](https://github.com/yichen0831/opencc-python) | Apache-2.0 | 译文在简体、繁体之间直接转换 |
+| [trafilatura](https://github.com/adbar/trafilatura) | Apache-2.0 | 导入网页时认出正文（导航、侧栏、评论不算），取作者、日期和站点名。它里面有改编自 [jusText](https://github.com/miso-belica/jusText)（BSD-2-Clause）和 [readability-lxml](https://github.com/buriy/python-readability)（Apache-2.0）的代码 |
+| trafilatura 依赖的 [htmldate](https://github.com/adbar/htmldate)、[courlan](https://github.com/adbar/courlan)（Apache-2.0），[lxml](https://lxml.de)、[dateparser](https://github.com/scrapinghub/dateparser)、[python-dateutil](https://github.com/dateutil/dateutil)（BSD-3-Clause），[charset-normalizer](https://github.com/jawah/charset_normalizer)、[urllib3](https://github.com/urllib3/urllib3)、[pytz](https://pythonhosted.org/pytz/)、[tzlocal](https://github.com/regebro/tzlocal)（MIT），[regex](https://github.com/mrabarnett/mrab-regex)（Apache-2.0 及 CNRI-Python） | 见各项目 | 解析网页、认日期 |
+| [FxEmbed](https://github.com/FxEmbed/FxEmbed)（FxTwitter） | MIT | 可选，默认关。在“设置 → 网页文章”打开后，用它提供的公开接口 api.fxtwitter.com 导入 X 帖子和 X 长文，另一个开关“连同评论一起导入”（也默认关）用它取帖子的第一页评论（要导入的帖子链接会发给这个第三方服务）；X 长文的格式参照了它的实现 |

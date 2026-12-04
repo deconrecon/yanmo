@@ -130,14 +130,15 @@ def _lib_paper(item: dict) -> dict:
     return {"ref": "lib:" + item["id"], "title": str(title)[:400], "title_alt": str(alt or "")[:400],
             "year": item.get("year") or "", "authors": str(item.get("authors") or "")[:300], "venue": str(item.get("venue") or "")[:200],
             "doi": item.get("doi") or "", "arxiv": item.get("arxiv") or "", "url": "", "pdf_url": "",
-            "abstract": str(item.get("abstract") or "")[:_ABSTRACT], "tags": [t for t in item.get("tags") or [] if isinstance(t, str)]}
+            "abstract": str(item.get("abstract") or "")[:_ABSTRACT], "tags": [t for t in item.get("tags") or [] if isinstance(t, str)],
+            "web": item.get("source_type") == "web"}
 
 
 def _cand_paper(row: dict) -> dict:
     return {"ref": "cand:" + row["key"], "title": row.get("title", ""), "title_alt": "", "year": row.get("year") or "",
             "authors": row.get("authors", "")[:300], "venue": row.get("venue", ""), "doi": row.get("doi", ""), "arxiv": row.get("arxiv", ""),
             "url": row.get("url", ""), "pdf_url": row.get("pdf_url", ""), "abstract": (row.get("abstract") or "")[:_ABSTRACT],
-            "tags": [], "note": (row.get("note") or "")[:300]}
+            "tags": [], "note": (row.get("note") or "")[:300], "web": row.get("kind") == "web"}
 
 
 def gather(lib, cfg: dict, use_lib: bool, use_cands: bool, topic: str, goal: str) -> dict:
@@ -171,7 +172,8 @@ def gather(lib, cfg: dict, use_lib: bool, use_cands: bool, topic: str, goal: str
 def prompt(topic: str, goal: str, papers: list[dict], lang: str) -> str:
     listing = [{"id": "p" + str(n + 1), "title": p["title"], **({"title_translated": p["title_alt"]} if p.get("title_alt") else {}),
                 "year": p.get("year") or None, "venue": p.get("venue") or None, "abstract": p.get("abstract") or None,
-                "in_library": p["ref"].startswith("lib:"), **({"user_note": p["note"]} if p.get("note") else {})}
+                "in_library": p["ref"].startswith("lib:"), **({"user_note": p["note"]} if p.get("note") else {}),
+                **({"type": "web article (abstract = its opening paragraphs)"} if p.get("web") else {})}
                for n, p in enumerate(papers)]
     return ("You are a research mentor. Plan a reading path on the topic below, using ONLY papers from the list.\n"
             "Pick the papers that matter for the topic (usually 5 to 15; leave out unrelated ones). Put them in reading order so that "

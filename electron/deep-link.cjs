@@ -1,14 +1,25 @@
-// yanmo://open?sha256=…&block=… 打开指定论文和段落（给 Zotero 插件等外部工具用，约定见 docs/api.md）。
+// yanmo://open?sha256=…&block=… 打开指定论文和段落（给 Zotero 插件等外部工具用，约定见 docs/api.md）；
+// yanmo://import?url=… 打开导入框并填好链接（研墨）。
 // 桌面版只做转发：交给后端的 /open，由后端按指纹找论文。
 const { URL } = require("url");
 
 const SCHEME = "yanmo";
 
-// 只放行 open 和已知参数，别的链接一律忽略，不把任意内容带进后端地址
+// 只放行 open、import 和已知参数，别的链接一律忽略，不把任意内容带进后端地址
 function openPath(link) {
   let url;
   try { url = new URL(link); } catch { return null; }
-  if (url.protocol !== `${SCHEME}:` || (url.hostname || url.pathname.replace(/^\/+/, "")) !== "open") return null;
+  const action = url.hostname || url.pathname.replace(/^\/+/, "");
+  if (url.protocol !== `${SCHEME}:`) return null;
+  // 研墨：yanmo://import?url=<网页> 打开文献库的导入框并填好链接（“发到研墨”书签用），用户确认后才导入
+  if (action === "import") {
+    const target = url.searchParams.get("url") || "";
+    let page;
+    try { page = new URL(target); } catch { return null; }
+    if (!/^https?:$/.test(page.protocol) || target.length > 2000) return null;
+    return `/?${new URLSearchParams({ import: page.href })}`;
+  }
+  if (action !== "open") return null;
   const query = new URLSearchParams();
   for (const key of ["sha256", "id", "block"]) {
     const value = url.searchParams.get(key);

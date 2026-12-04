@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- 研墨：登录后导入窗口上面的工具栏（yanmo-web-login.cjs）。文字由文献库页按界面语言传过来。 -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>
+  :root { color-scheme: light dark; --bg: #f5f4f0; --ink: #1d1d1f; --ink3: #6e6e73; --rule: #d9d6cf; --accent: #2f6f5e; --field: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #232321; --ink: #ecebe6; --ink3: #a09f9a; --rule: #3c3b38; --accent: #7cc0a8; --field: #1a1a19; } }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 6px; height: 50px; padding: 0 10px; box-sizing: border-box; border-bottom: 1px solid var(--rule); }
+  button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 7px; padding: 5px 8px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { background: rgba(127, 127, 127, .14); }
+  button:disabled { opacity: .4; cursor: default; }
+  .nav { width: 30px; padding: 5px 0; font-size: 15px; }
+  input { flex: 1; min-width: 120px; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--rule); border-radius: 7px; padding: 6px 9px; outline: none; }
+  input:focus { border-color: var(--accent); }
+  .go { background: var(--accent); color: #fff; font-weight: 600; padding: 6px 12px; }
+  .go:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+  .msg { max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); }
+  .msg.bad { color: #c0392b; }
+  .link { color: var(--accent); padding: 5px 4px; }
+  .muted { color: var(--ink3); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="nav" id="back" type="button">‹</button>
+  <button class="nav" id="forward" type="button">›</button>
+  <button class="nav" id="reload" type="button">↻</button>
+  <input id="address" spellcheck="false" autocomplete="off">
+  <button class="go" id="import" type="button"></button>
+  <span class="msg" id="msg" role="status" aria-live="polite"></span>
+  <button class="link" id="open" type="button" hidden></button>
+  <button class="muted" id="clear" type="button"></button>
+</div>
+<script>
+  "use strict";
+  const api = window.yanmoWebBar;
+  const $ = (id) => document.getElementById(id);
+  let L = {}, editing = false, busy = false, imported = null;
+  const fill = (s, v) => String(s || "").replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : ""));
+  function render(st) {
+    L = st.labels || L;
+    $("back").title = L.back || ""; $("forward").title = L.forward || ""; $("reload").title = L.reload || "";
+    $("address").setAttribute("aria-label", L.address || ""); $("address").placeholder = L.hint || "";
+    if (!busy) $("import").textContent = L.import || "Import";
+    $("clear").textContent = L.clear || "";
+    $("open").textContent = L.open || "";
+    $("back").disabled = !st.canBack; $("forward").disabled = !st.canForward;
+    $("import").disabled = busy || !/^https?:/i.test(st.url || "");
+    if (!editing) $("address").value = /^https?:/i.test(st.url || "") ? st.url : "";
+    if (!st.url && !$("msg").textContent) $("msg").textContent = "";
+  }
+  function say(text, bad) { $("msg").textContent = text; $("msg").title = text; $("msg").classList.toggle("bad", !!bad); }
+  api.onState(render);
+  api.state().then((st) => { render(st); if (!st.url) { say(L.hint || ""); $("address").focus(); } });
+  $("address").addEventListener("focus", () => { editing = true; $("address").select(); });
+  $("address").addEventListener("blur", () => { editing = false; });
+  $("address").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { editing = false; api.go($("address").value); $("address").blur(); }
+    if (e.key === "Escape") { editing = false; $("address").blur(); api.state().then(render); }
+  });
+  $("back").onclick = () => api.nav("back");
+  $("forward").onclick = () => api.nav("forward");
+  $("reload").onclick = () => api.nav("reload");
+  $("import").onclick = async () => {
+    busy = true; $("import").disabled = true; $("import").textContent = L.importing || "…"; $("open").hidden = true; say("");
+    try {
+      const r = await api.importPage();
+      imported = r.id;
+      say(r.new ? fill(L.imported, { title: r.title }) : (L.exists || ""));
+      $("open").hidden = false;
+    } catch (err) {
+      say(fill(L.failed, { msg: String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "") }), true);
+    } finally { busy = false; api.state().then(render); }
+  };
+  $("open").onclick = () => { if (imported) api.openPaper(imported); };
+  $("clear").onclick = async () => {
+    if (!window.confirm(L.confirmClear || "")) return;
+    await api.clear();
+    say(L.cleared || "");
+  };
+</script>
+</body>
+</html>

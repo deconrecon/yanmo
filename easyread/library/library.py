@@ -58,6 +58,9 @@ class Library:
         notes = [n for n in reader.get("notes", {}).values() if not n.get("deleted")]
         replied = {e.get("reply_to") for e in disc.get("entries", []) if e.get("reply_to")}
         abstract = next((b.get("zh") or b.get("en") for b in paper.get("blocks", []) if b.get("role") == "abstract"), "") or meta.get("abstract_en", "")
+        if not abstract and meta.get("source_type") == "web":  # 研墨：网页文章没有摘要，用正文开头（阅读路径、比较要用）
+            from ..yanmo.web_sources import lead
+            abstract = lead(paper)
         thumb = "pages/page-001.webp"
         if meta.get("source_type") == "web":
             from ..weblog.cover import COVER
@@ -213,6 +216,10 @@ class Library:
         if ws:
             return ws, False
         html, meta, blocks = snapshot.fetch(canonical)
+        return self.create_web(digest, html, meta, blocks)
+
+    def create_web(self, digest: str, html: str, meta: dict, blocks: list) -> tuple[Workspace, bool]:
+        """研墨：把冻好的网页快照写成一篇文献（链接导入、粘贴导入、登录后导入共用；原来在 import_reference 里）。"""
         ws = Workspace(self.root / digest[:12])
         ws.root.mkdir(parents=True, exist_ok=True)
         with dir_lock(ws.root):

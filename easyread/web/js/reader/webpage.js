@@ -128,14 +128,17 @@
     const hidden = el => Array.from((function* () { for (let p = el; p; p = p.parentElement) yield p; })()).some(p =>
       p.hidden || p.getAttribute("aria-hidden") === "true" || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(p.getAttribute("style") || ""));
     const images = Array.from(d.querySelectorAll("img")).filter(el => !hidden(el) && !(+el.getAttribute("width") > 0 && +el.getAttribute("width") <= 150));
+    // 研墨：新快照在冻结时就给图和代码标了块号（只在正文容器里切段，按第几张图对会错位）；旧快照仍按序号
+    const marked = new Map(Array.from(d.querySelectorAll("img[data-easyread-block],pre[data-easyread-block]")).map(el => [el.dataset.easyreadBlock, el]));
     const figures = (S.paper.blocks || []).filter(b => b.type === "figure");
-    figures.forEach((b, i) => { if (images[i]) { hosts.set(b.id, images[i]); images[i].dataset.easyreadBlock = b.id; } });
+    figures.forEach((b, i) => { const el = marked.size ? marked.get(b.id) : images[i]; if (el) { hosts.set(b.id, el); el.dataset.easyreadBlock = b.id; } });
     const codeBlocks = (S.paper.blocks || []).filter(b => !b.web_runs && b.en?.startsWith("```"));
     const pres = Array.from(d.querySelectorAll("pre")).filter(el => !hidden(el));
     codeBlocks.forEach((b, i) => {
-      if (!pres[i]) return;
-      pres[i].dataset.easyreadBlock = b.id; pres[i].dataset.easyreadSide = "en";
-      hosts.set(b.id, pres[i]); codeRoots.set(b.id, pres[i]);
+      const el = marked.size ? marked.get(b.id) : pres[i];
+      if (!el) return;
+      el.dataset.easyreadBlock = b.id; el.dataset.easyreadSide = "en";
+      hosts.set(b.id, el); codeRoots.set(b.id, el);
     });
     hosts.set("head", d.querySelector("h1") || d.body);
   }

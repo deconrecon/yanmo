@@ -243,6 +243,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/obsidian":  # 研墨：导出到 Obsidian 的设置和 Vault 状态
             from ..yanmo import obsidian
             return self._json(200, obsidian.public(lib))
+        if path == "/api/yanmo/web/settings":  # 研墨：网页文章的设置（FxTwitter 开关，默认关）
+            from ..yanmo import web_x
+            return self._json(200, web_x.settings())
         if path in ("/api/yanmo/compare", "/api/yanmo/compare/papers"):  # 研墨：跨论文比较（列表、?id= 取一份、能选的论文）
             from ..yanmo import compare
             if path.endswith("/papers"):
@@ -425,6 +428,18 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/open"):
                 return self._json(200, obsidian.open_note(lib, body))
             return self._json(200, obsidian.export(lib, body) if path.endswith("/export") else obsidian.save(lib, body))
+        if path == "/api/yanmo/web/settings":  # 研墨：保存网页文章的设置
+            from ..yanmo import web_x
+            return self._json(200, web_x.save(json.loads(self._body() or b"{}")))
+        if path in ("/api/yanmo/web/paste", "/api/yanmo/web/page"):  # 研墨：粘贴网页正文导入；桌面版登录后导入这一页
+            from ..yanmo import web_import
+            body = json.loads(self._body() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError(i18n.tr("参数不对"))
+            ws, fresh = (web_import.paste if path.endswith("/paste") else web_import.page)(lib, body)
+            return self._import_result(ws, fresh, bool(body.get("translate", True)), "all", read=bool(body.get("read")),
+                                       model=str(body.get("model") or ""), target=str(body.get("target") or ""),
+                                       translation_extra=body.get("translation_extra", ""))
         if path in ("/api/yanmo/compare", "/api/yanmo/compare/edit", "/api/yanmo/compare/cancel"):  # 研墨：开始（或继续）、改名删除、取消跨论文比较
             from ..yanmo import compare
             body = json.loads(self._body() or b"{}")

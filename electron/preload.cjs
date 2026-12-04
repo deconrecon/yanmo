@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld("easyreadDesktop", {
   saveExport: (payload) => ipcRenderer.invoke("easyread:save-export", payload),
   exportDirectory: () => ipcRenderer.invoke("easyread:export-directory"),
   relaunch: () => ipcRenderer.invoke("easyread:relaunch"),
+  // 研墨：登录后导入（electron/yanmo-web-login.cjs）
+  yanmoWebLogin: (opts) => ipcRenderer.invoke("yanmo:web-login-open", opts),
+  yanmoWebLoginClear: () => ipcRenderer.invoke("yanmo:web-login-clear"),
   updateState: () => ipcRenderer.invoke("easyread:update-state"),
   downloadUpdate: () => ipcRenderer.invoke("easyread:update-download"),
   installUpdate: () => ipcRenderer.invoke("easyread:update-install"),

@@ -82,6 +82,13 @@
   async function open(raw) {
     const url = new URL(raw, location.origin);
     if (url.origin !== location.origin) return;
+    if (url.pathname === "/" && url.searchParams.get("import")) {  // 研墨：yanmo://import 发来的链接，在文献库里打开导入框
+      select("library");
+      const lib = tabs.get("library")?.frame.contentWindow;
+      const ref = url.searchParams.get("import").slice(0, 2000);
+      if (lib?.PR?.openImport) lib.PR.openImport(ref); else if (lib) lib.location.href = "/?import=" + encodeURIComponent(ref);
+      return;
+    }
     if (url.pathname === "/open") {
       try {
         const response = await fetch(url.href);

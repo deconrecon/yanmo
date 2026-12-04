@@ -12,7 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "backend"
 WORK = ROOT / "build" / "pyinstaller"
-REQUIRED = ("easyread", "pypdfium2", "pypdfium2_raw", "pdfplumber", "PIL", "pypdf", "truststore", "certifi", "bs4", "opencc")  # 研墨：opencc 简繁转换
+REQUIRED = ("easyread", "pypdfium2", "pypdfium2_raw", "pdfplumber", "PIL", "pypdf", "truststore", "certifi", "bs4", "opencc",  # 研墨：opencc 简繁转换
+            "trafilatura", "htmldate", "courlan", "dateparser", "lxml")  # 研墨：网页正文识别（trafilatura 带 settings.cfg，dateparser 带语言数据）
 
 
 def python_with_pyinstaller() -> list[str]:
