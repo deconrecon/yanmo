@@ -1,8 +1,9 @@
 """研墨：任务监控。把后台耗时的 AI 任务汇总给文献库、阅读页、科研看板顶栏的“任务”按钮。
 
-现在有三类：
+现在有这几类：
 - 阅读路径（paths.py）：在生成的，和 RECENT_HOURS 小时内结束的（排好、出错、取消）；能取消，结束后点开看结果；
-- 深度剖析（analysis.py）：在跑的，和这次运行研墨以来结束的；能取消，结束后点开阅读页的“AI 剖析”面板；
+- 深度剖析（kind analysis）和 AI 导图（kind mindmap），都在 analysis.py：在跑的，和这次运行研墨以来结束的；
+  能取消，结束后点开阅读页的“AI 剖析”面板（导图带 &view=map）；
 - 整篇翻译（server/jobs.py 的后台队列）：只列正在跑的翻译、整理原文、译图，显示到第几页；能停，
   停法和文献库的“停止翻译”一样（已译的保留）。只渲染原页的不算，它不用模型。
 阶段 4 的跨论文比较等以后接进来：写一个 _xxx_tasks，加进 overview 和 cancel。
@@ -107,10 +108,11 @@ def _analysis_tasks(lib) -> list[dict]:
         running = r.get("state") == "running"
         if not running and _age_hours(r.get("finished") or "") > RECENT_HOURS:
             continue
-        out.append({"kind": "analysis", "id": r["id"], "title": "", "paper": r.get("paper") or {}, "state": r.get("state"),
+        mind = r.get("kind") == "map"
+        out.append({"kind": "mindmap" if mind else "analysis", "id": r["id"], "title": "", "paper": r.get("paper") or {}, "state": r.get("state"),
                     "stage": "", "error": r.get("error") or "", "started": r.get("started") or "",
                     "finished": "" if running else r.get("finished") or "", "model": r.get("model") or "",
-                    "url": "/read/" + r["id"] + "?panel=analysis", "cancel": running})
+                    "url": "/read/" + r["id"] + "?panel=analysis" + ("&view=map" if mind else ""), "cancel": running})
     return out
 
 
@@ -125,8 +127,8 @@ def overview(lib, jobs=None) -> dict:
 def cancel(lib, jobs, kind: str, tid: str) -> dict:
     if kind == "path":
         return paths.cancel(lib, tid)
-    if kind == "analysis":
-        return analysis.cancel(lib, tid)
+    if kind in ("analysis", "mindmap"):
+        return analysis.cancel(lib, tid, "map" if kind == "mindmap" else "deep")
     if kind in _JOB_KIND.values():
         if jobs is None:
             raise ValueError(tr("参数不对"))

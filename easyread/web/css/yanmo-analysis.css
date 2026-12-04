@@ -1,8 +1,10 @@
-/* 研墨：阅读页侧栏的“AI 剖析”面板（js/reader/yanmo-analysis.js）。报告的排版跟问 AI 的回答一致。 */
+/* 研墨：阅读页侧栏的“AI 剖析”面板（js/reader/yanmo-analysis.js）：深度剖析和 AI 导图两个视图。报告的排版跟问 AI 的回答一致。 */
 .ya { padding: 14px 16px 24px; font: 13.5px/1.6 var(--ui); color: var(--ink); }
 .ya .hint { color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
 .ya-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
-.ya-head b { font-size: 14.5px; font-weight: 600; }
+.ya-head { flex-wrap: wrap; }
+.ya-head .seg button { display: inline-flex; align-items: center; gap: 5px; }
+.ya-head .seg .spin { width: 10px; height: 10px; }
 .ya-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); margin-bottom: 14px; }
 .ya-intro { margin: 0; color: var(--ink-2); }
 .ya-field { display: flex; flex-direction: column; gap: 4px; }
@@ -34,3 +36,9 @@
 .ya-body pre { overflow-x: auto; padding: .7em 1em; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); border-radius: 8px; }
 .ya-body pre code { white-space: pre; font-size: .86em; }
 .ya-body hr { border: 0; border-top: 1px solid var(--rule); margin: 1em 0; }
+.ya-mapbox .ya-actions { flex-wrap: wrap; margin-top: 8px; }
+.ya-map { height: min(68vh, 620px); min-height: 320px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); overflow: hidden; }
+.ya-map-svg { display: block; width: 100%; height: 100%; color: var(--ink); }
+.ya-map-svg.markmap { --markmap-code-bg: var(--surface-2); --markmap-code-color: var(--ink); --markmap-a-color: var(--accent); --markmap-circle-open-bg: var(--surface); font: 13.5px/1.6 var(--ui); }
+.ya-map-svg .markmap-foreign { color: var(--ink); }
+.ya-map-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

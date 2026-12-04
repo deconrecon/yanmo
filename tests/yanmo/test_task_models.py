@@ -33,9 +33,9 @@ class TaskModelsTest(unittest.TestCase):
 
     def test_sanitize_drops_unknown_tasks_and_cards(self):
         models = cfg_with()["chat"]["models"]
-        self.assertEqual(task_models.sanitize({"organize": "neon", "bogus": "opus"}, models), {"organize": "neon", "reading_path": "", "deep_analysis": ""})
-        self.assertEqual(task_models.sanitize({"organize": "gone"}, models), {"organize": "", "reading_path": "", "deep_analysis": ""})
-        self.assertEqual(task_models.sanitize(None, models), {"organize": "", "reading_path": "", "deep_analysis": ""})
+        self.assertEqual(task_models.sanitize({"organize": "neon", "bogus": "opus"}, models), {"organize": "neon", "reading_path": "", "deep_analysis": "", "mind_map": ""})
+        self.assertEqual(task_models.sanitize({"organize": "gone"}, models), {"organize": "", "reading_path": "", "deep_analysis": "", "mind_map": ""})
+        self.assertEqual(task_models.sanitize(None, models), {"organize": "", "reading_path": "", "deep_analysis": "", "mind_map": ""})
 
 
 if __name__ == "__main__":

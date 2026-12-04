@@ -236,6 +236,33 @@ class RetryMissingPageTest(unittest.TestCase):
                                               [complete_first, block(2, paragraph), heading]])
         self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
 
+    def test_running_header_is_not_part_of_the_page_opening(self):
+        # 研墨修：页眉“… PREPRINT ONLY 3”粘在页首续文前面，原来要求译文里也有这行，怎么重试都不过
+        header = "ONGOING PROJECT, FOR PREPRINT ONLY {n}"
+        tail = "Each of these measured conditions changes a factor of"
+        seam = "the cost model, and the factor multiplies every saving."
+        body = "Serving several streams at once shares each read of the weights."
+        filler = "The method is described in the following section of this report."
+        pages = {1: [filler], 2: [filler, tail], 3: [seam, body], 4: [filler], 5: [filler]}
+        for n, lines in pages.items():
+            (self.ws.root / f"extract/page-{n:03}.txt").write_text("\n".join([header.format(n=n), *lines]), encoding="utf-8")
+        self.ws.update("paper", lambda paper: paper.update(blocks=[block(1, filler)]))
+        good = [block(2, filler + " " + tail + " " + seam), {**block(3, body), "id": "p3-2"}]
+        translate.page_boundary.check(self.ws, [2, 3], good)
+        missing = [block(2, filler + " " + tail), {**block(3, body), "id": "p3-2"}]
+        with self.assertRaises(translate.page_boundary.BoundaryMismatch) as caught:
+            translate.page_boundary.check(self.ws, [2, 3], missing)
+        self.assertIn(seam, caught.exception.correction)
+        self.assertNotIn("PREPRINT", caught.exception.correction)
+
+    def test_a_line_on_only_two_pages_is_not_a_header(self):
+        lines = (self.ws.root / "extract")
+        (lines / "page-001.txt").write_text("Shared opening sentence of this chapter.\nMore text.", encoding="utf-8")
+        (lines / "page-002.txt").write_text("Shared opening sentence of this chapter.\nOther text.", encoding="utf-8")
+        nearby = [["Shared opening sentence of this chapter.", "More text."]]
+        self.assertEqual(translate.page_boundary._strip_running(["Shared opening sentence of this chapter.", "Other text."], nearby),
+                         ["Shared opening sentence of this chapter.", "Other text."])
+
 
 if __name__ == "__main__":
     unittest.main()

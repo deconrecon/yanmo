@@ -1,5 +1,5 @@
 /* 研墨：任务监控。文献库、阅读页、科研看板顶栏的“任务”按钮：有在跑或刚结束、还没看过的任务才出现。
-   点开列出在跑的（阅读路径、整篇翻译、深度剖析）和最近结束的，能取消、能去看结果。离线版（页面里嵌着数据）没有本机服务，不启用。
+   点开列出在跑的（阅读路径、整篇翻译、深度剖析、AI 导图）和最近结束的，能取消、能去看结果。离线版（页面里嵌着数据）没有本机服务，不启用。
    任务刚结束（10 分钟内）时提示一次；页面不在前台就发系统通知（桌面版默认允许）。
    提示过、看过的记在 localStorage，几个页面共用，同一个任务不会每个页面都提示。数据来自 /api/yanmo/tasks（easyread/yanmo/tasks.py）。 */
 (function (PR) {
@@ -10,7 +10,8 @@
   const FRESH_MS = 10 * 60 * 1000;  // 结束超过这么久才看到的，不再弹提示，只在按钮上标出来
   const M = { tasks: [], running: 0, open: false, timer: 0, busy: false, again: false };
 
-  const kindName = (t) => ({ path: PR.t("阅读路径"), analysis: PR.t("深度剖析"), translate: PR.t("翻译"), read: PR.t("整理原文"), figures: PR.t("译图") }[t.kind] || PR.t("后台任务"));
+  const kindName = (t) => ({ path: PR.t("阅读路径"), analysis: PR.t("深度剖析"), mindmap: PR.t("AI 导图"), translate: PR.t("翻译"), read: PR.t("整理原文"),
+    figures: PR.t("译图") }[t.kind] || PR.t("后台任务"));
   const key = (t) => t.kind + ":" + t.id;
   const runKey = (t) => key(t) + "@" + (t.finished || "");  // 同一篇再剖析、同一条路径重排：按结束时间算新的一次，照样提示
   const finished = (t) => t.state !== "running";
@@ -98,7 +99,8 @@
           esc(t.total ? PR.t("第 {done} / {total} 页", { done: t.done, total: t.total }) : t.stage || PR.t("正在开始")) + "</span>" +
           (t.total ? '<span class="yt-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' : "");
       }
-      const bits = [t.stage || (t.kind === "analysis" ? PR.t("正在剖析…") : PR.t("正在生成…")), elapsed(t.started), t.model].filter(Boolean);
+      const stage = { analysis: PR.t("正在剖析…"), mindmap: PR.t("正在生成导图…") }[t.kind] || PR.t("正在生成…");
+      const bits = [t.stage || stage, elapsed(t.started), t.model].filter(Boolean);
       return '<span class="yt-meta"><span class="spin" aria-hidden="true"></span> ' + esc(bits.join(" · ")) + "</span>";
     }
     if (t.state === "done") return '<span class="yt-meta ok">' + esc((t.kind === "path" ? PR.t("排好了，{n} 篇", { n: t.count || 0 }) : PR.t("做完了")) + " · " + when) + "</span>";
@@ -160,8 +162,8 @@
   function go(t) {
     addTo(VIEWED, [runKey(t)]);
     close();
-    if (t.kind === "analysis" && location.pathname === "/read/" + t.id && PR.yanmoAnalysis) {  // 就在这篇的阅读页：直接展开面板
-      PR.yanmoAnalysis.open();
+    if ((t.kind === "analysis" || t.kind === "mindmap") && location.pathname === "/read/" + t.id && PR.yanmoAnalysis) {  // 就在这篇的阅读页：直接展开面板
+      PR.yanmoAnalysis.open(t.kind === "mindmap" ? "map" : "deep");
       renderButton();
       return;
     }

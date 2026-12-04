@@ -15,15 +15,25 @@ function storage(init = {}) {
 }
 
 async function load(reply, opts = {}) {
-  const toasts = [], posts = [], seen = [], handlers = {}, doc = {};
-  const node = { innerHTML: "", hidden: false, isConnected: true, contains: () => true, querySelector: () => null };
+  const toasts = [], posts = [], seen = [], handlers = {}, doc = {}, commits = [], maps = [];
+  const svg = { clientHeight: 400 };
+  const node = { innerHTML: "", hidden: false, isConnected: true, contains: () => true,
+    querySelector: (sel) => (sel === ".ya-map-svg" && /ya-map-svg/.test(node.innerHTML) ? svg : null) };
   const PR = {
     pid: "attn0001",
     t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
     esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     icon: (n) => "<svg data-icon=\"" + n + "\"></svg>",
     mdBlocks: (t) => "<md>" + t + "</md>",
-    toast: (html) => toasts.push(html),
+    toast: (html, action) => toasts.push(action ? html + " [" + action.label + "]" : html) && (PR.lastAction = action),
+    state: { paper: { meta: { short_zh: "注意力", title_en: "Attention" } }, reader: { paper_note: { body: opts.note || "" } } },
+    commit: (op) => commits.push(op),
+    noteLibraries: {
+      createEditor: ({ content }) => ({ getJSON: () => ({ md: content }), destroy() {} }),
+      toMindMap: (doc, title) => ({ title, md: doc.md }),
+      Markmap: { create: () => { const m = { data: null, fits: 0, destroyed: false, setData(d) { m.data = d; return Promise.resolve(); }, fit() { m.fits++; }, destroy() { m.destroyed = true; } }; maps.push(m); return m; } },
+      exportXmind: (tree, name) => { posts.push(["xmind", name, tree.title]); return Promise.resolve(); },
+    },
     $: (sel) => (opts.fields || {})[sel] || null,
     on: (name, fn) => { handlers[name] = fn; },
     openSide: (k) => posts.push(["open", k]),
@@ -36,7 +46,7 @@ async function load(reply, opts = {}) {
   const replaced = [];
   const sandbox = {
     window: { PR }, PR,
-    document: { addEventListener: (name, fn) => { doc[name] = fn; }, visibilityState: "visible" },
+    document: { addEventListener: (name, fn) => { doc[name] = fn; }, visibilityState: "visible", createElement: () => ({}) },
     location: { search: opts.search || "", pathname: "/read/attn0001", hash: "" },
     history: { state: null, replaceState: (s, t, url) => replaced.push(url) },
     localStorage: opts.storage || storage(),
@@ -48,7 +58,7 @@ async function load(reply, opts = {}) {
     PR.yanmoAnalysis.render(node);
     await new Promise((r) => setImmediate(r));
   }
-  return { PR, A: PR.yanmoAnalysis.state, node, toasts, posts, seen, handlers, replaced, doc };
+  return { PR, A: PR.yanmoAnalysis.state, node, toasts, posts, seen, handlers, replaced, doc, commits, maps };
 }
 
 const DATA = { deep: null, deep_run: null, models: MODELS, default: "neon", local_only: false };
@@ -81,7 +91,7 @@ test("start sends the focus and model, then shows the run", async () => {
   const fields = { "#yaModel": { value: "opus" }, "#yaFocus": { value: "  小数据集 " } };
   const running = { deep_run: { state: "running", model: "Opus", started: new Date().toISOString() } };
   const { node, posts, doc } = await load(DATA, { storage: kept, fields, post: () => running });
-  doc.submit({ target: { id: "yaForm" }, preventDefault() {} });
+  doc.submit({ target: { id: "yaForm", dataset: { kind: "deep" } }, preventDefault() {} });
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(JSON.parse(JSON.stringify(posts.find((p) => p[0].endsWith("/start")))), ["/api/p/attn0001/yanmo-analysis/start", { focus: "小数据集", model: "opus" }]);
   assert.equal(kept.getItem("yanmo-analysis-model"), "opus");
@@ -98,6 +108,7 @@ test("a finished report: markdown, meta, tools, and the task button is told it w
   for (const a of ["copy", "again", "delete"]) assert.match(node.innerHTML, new RegExp('data-ya="' + a + '"'));
   assert.doesNotMatch(node.innerHTML, /id="yaForm"/);
   assert.deepEqual([...seen], ["analysis:attn0001@2026-12-04T08:00:00+08:00"]);
+  assert.match(node.innerHTML, /data-ya-view="deep" aria-selected="true" class="on">深度剖析/);
 });
 
 test("a failed rerun shows the error above the old report and lets you try again", async () => {
@@ -134,4 +145,69 @@ test("?panel=analysis opens the panel once the page is drawn and drops the param
   assert.deepEqual([...replaced], ["/read/attn0001?x=1"]);
   timers.forEach((fn) => fn());
   assert.deepEqual(JSON.parse(JSON.stringify(posts)), [["open", "analysis"]], "opened once");
+});
+
+const OUTLINE = "## 问题\n- RNN 难并行\n## 方法\n- 注意力";
+const MAP = { markdown: OUTLINE, model: "Neon", scope: { pages: 9, excerpt: 0 }, created: "2026-12-04T09:00:00+08:00" };
+const click = (doc, attrs) => doc.click({ target: { closest: (sel) => {
+  const m = sel.match(/^\[(data-[\w-]+)\]$/);
+  return m && attrs[m[1]] !== undefined ? { dataset: { [m[1] === "data-ya-view" ? "yaView" : "ya"]: attrs[m[1]] }, disabled: false } : null;
+} } });
+
+test("the map view has its own form, model default and start", async () => {
+  const fields = { "#yaModel": { value: "neon" } };
+  const data = { ...DATA, defaults: { deep: "opus", map: "neon" } };
+  const { node, doc, posts, seen } = await load(data, { fields, post: () => ({ map_run: { state: "running", model: "Neon", started: new Date().toISOString() } }) });
+  assert.match(node.innerHTML, /value="opus" selected/, "the report defaults to its own task model");
+  click(doc, { "data-ya-view": "map" });
+  assert.match(node.innerHTML, /aria-selected="true" class="on">AI 导图/);
+  assert.match(node.innerHTML, /data-kind="map"/);
+  assert.match(node.innerHTML, /value="neon" selected/);
+  assert.doesNotMatch(node.innerHTML, /yaFocus/, "no focus question for a map");
+  assert.match(node.innerHTML, /约 3 万字/);
+  doc.submit({ target: { id: "yaForm", dataset: { kind: "map" } }, preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(JSON.parse(JSON.stringify(posts.find((p) => p[0].endsWith("/start")))), ["/api/p/attn0001/yanmo-analysis/start", { kind: "map", model: "neon" }]);
+  assert.match(node.innerHTML, /正在生成导图…用 Neon/);
+  assert.match(node.innerHTML, /AI 导图 <span class="spin"/, "the tab shows it is busy");
+  assert.equal(seen.length, 0);
+});
+
+test("a finished map is drawn with Markmap, can go into the note (with undo) and out as XMind", async () => {
+  const { node, doc, maps, commits, toasts, posts, PR, seen } = await load({ ...DATA, map: MAP, map_run: { state: "done", finished: "t1" } }, { note: "# 我的笔记\n要点\n\n" });
+  PR.yanmoAnalysis.open("map");
+  assert.equal(maps.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(maps[0].data)), { title: "注意力", md: OUTLINE }, "the paper title is the root");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(maps[0].fits, 1);
+  assert.deepEqual([...seen], ["mindmap:attn0001@t1"]);
+  assert.match(node.innerHTML, /data-ya="note"/);
+  assert.match(node.innerHTML, /data-ya="again">重新生成/);
+  click(doc, { "data-ya": "note" });
+  assert.equal(commits[0].op, "paper_note");
+  assert.equal(commits[0].body, "# 我的笔记\n要点\n\n# AI 导图\n\n" + OUTLINE);
+  assert.match(toasts.at(-1), /已放进论文笔记 \[撤销\]/);
+  PR.lastAction.fn();
+  assert.equal(commits[1].body, "# 我的笔记\n要点\n\n", "undo puts the old note back");
+  click(doc, { "data-ya": "xmind" });
+  assert.deepEqual(JSON.parse(JSON.stringify(posts.find((p) => p[0] === "xmind"))), ["xmind", "注意力 AI 导图", "注意力"]);
+  click(doc, { "data-ya-view": "deep" });
+  assert.equal(maps[0].destroyed, true, "leaving the map view frees Markmap");
+});
+
+test("an empty note simply becomes the outline", async () => {
+  const { doc, commits, PR } = await load({ ...DATA, map: MAP, map_run: { state: "done" } });
+  PR.yanmoAnalysis.open("map");
+  click(doc, { "data-ya": "note" });
+  assert.equal(commits[0].body, OUTLINE);
+});
+
+test("?panel=analysis&view=map opens the map view", async () => {
+  const timers = [];
+  const { handlers, posts, replaced, PR } = await load({ ...DATA, map: MAP }, { search: "?panel=analysis&view=map", noRender: true, timers });
+  handlers.rendered();
+  assert.deepEqual([...replaced], ["/read/attn0001"]);
+  timers.forEach((fn) => fn());
+  assert.equal(PR.yanmoAnalysis.state.view, "map");
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [["open", "analysis"]]);
 });

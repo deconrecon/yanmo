@@ -125,9 +125,9 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 研墨：阅读路径存在文献库根目录的 `.yanmo/paths.json`：`{"paths": [{"id", "topic", "goal", "model", "state": "running|done|error|cancelled", "error", "created", "updated", "finished", "considered", "available", "skipped_local", "sources": {"library", "candidates"}, "steps": […], "edited"}, …]}`，新的在前，最多 30 份。`steps` 按阅读顺序排，每一步 `{"ref": "lib:论文 id" 或 "cand:候选的 key", "title", "year", "authors", "venue", "doi", "arxiv", "url", "pdf_url", "stage": 0 打基础 | 1 核心方法 | 2 延伸与前沿, "role", "reason", "after": [接着读的 ref…]}`；存一份标题等信息，论文删了、候选移出了也看得懂、能导入。`after` 只能指向排在前面的步骤，手动调顺序时自动去掉排到后面去的。`considered` 是给模型看了几篇（多于 60 篇时按和主题沾边的程度挑），`skipped_local` 是因为模型不是本地的而跳过的仅本地论文数。研墨关掉时还在生成的，下次显示为中断。`finished` 是生成结束（排好、出错、取消）的时间，顶栏的“任务”按钮靠它判断哪些是刚结束的；没有这个字段的（以前版本生成的）不进任务列表。文件读不出来时报错、不覆盖。
 
-研墨：顶栏的“任务”按钮（任务监控）不另存数据：在跑的阅读路径来自 `paths.json`，在跑的整篇翻译来自各篇的 `job.json`，深度剖析来自研墨这次运行时的内存（退出就中断，不用记）。哪些任务已经提示过、看过，记在页面的 localStorage（`yanmo-tasks-notified`、`yanmo-tasks-viewed`，每次运行按“类型:id@结束时间”记，同一篇再剖析、同一条路径重排算新的一次），只在这台机器上，几个页面共用。
+研墨：顶栏的“任务”按钮（任务监控）不另存数据：在跑的阅读路径来自 `paths.json`，在跑的整篇翻译来自各篇的 `job.json`，深度剖析和 AI 导图来自研墨这次运行时的内存（退出就中断，不用记）。哪些任务已经提示过、看过，记在页面的 localStorage（`yanmo-tasks-notified`、`yanmo-tasks-viewed`，每次运行按“类型:id@结束时间”记，同一篇再剖析、同一条路径重排算新的一次），只在这台机器上，几个页面共用。
 
-研墨：深度剖析（阅读页“AI 剖析”）存在论文目录的 `yanmo-analysis.json`：`{"deep": {"markdown", "model", "focus", "scope": {"pages", "excerpt"}, "created"}, "deep_run": {"state": "running|done|error|cancelled", "model", "focus", "scope", "started", "finished", "error"}}`。`deep` 是上一份做成的报告（Markdown，公式用 `$…$`、`$$…$$`），`scope.excerpt` 是正文太长时按章节节选的字数（全发时为 0）；`deep_run` 是最近一次运行，重新剖析出错或取消时 `deep` 不变。研墨关掉时还标着在跑的，下次显示为中断。上次选的模型记在页面的 localStorage（`yanmo-analysis-model`；仅本地的论文不用它）。
+研墨：深度剖析和 AI 导图（阅读页“AI 剖析”）存在论文目录的 `yanmo-analysis.json`：`{"deep": {"markdown", "model", "focus", "scope": {"pages", "excerpt"}, "created"}, "deep_run": {"state": "running|done|error|cancelled", "model", "focus", "scope", "started", "finished", "error"}, "map": {"markdown", "model", "scope", "created"}, "map_run": {…同 deep_run}}`。`deep` 是上一份做成的报告（Markdown，公式用 `$…$`、`$$…$$`）；`map` 是导图大纲（Markdown：`##` 主干、`###` 分支、`-` 叶子，没有一级标题，导图的根是论文名），页面用论文笔记那套 Markmap 画，“放进论文笔记”时原样写进笔记（笔记已有内容时接在末尾的“AI 导图”一级标题下）。`scope.excerpt` 是正文太长时按章节节选的字数（全发时为 0）；`*_run` 是最近一次运行，重做出错或取消时原来的结果不变。研墨关掉时还标着在跑的，下次显示为中断。上次选的模型记在页面的 localStorage（`yanmo-analysis-model`、`yanmo-mindmap-model`；仅本地的论文不用它）。
 
 ## job.json（后台任务状态）
 
@@ -164,7 +164,7 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；阅读路径用的模型在 `chat.tasks.reading_path`，深度剖析用的在 `chat.tasks.deep_analysis`；译文语言 `target` 新装默认 `auto`（跟随界面语言：简体、繁体、英文界面分别译成简体、繁体、英文，每篇第一次翻译时定下，存进论文的 `meta.target`）；API 卡片上的 `local: true` 表示用户确认它是本地模型，`no_think: true` 表示请求带 `chat_template_kwargs: {"enable_thinking": false}` 关掉推理模型的思考（认不认看模型的对话模板；翻译用的那张卡片同时写进 `openai.no_think`）。API 调用另有总时限：读超时（`timeout`，默认 600 秒）内还没出正文、或整次超过 20 分钟就停下并断开连接 |
+| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；阅读路径用的模型在 `chat.tasks.reading_path`，深度剖析、AI 导图用的在 `chat.tasks.deep_analysis`、`chat.tasks.mind_map`；译文语言 `target` 新装默认 `auto`（跟随界面语言：简体、繁体、英文界面分别译成简体、繁体、英文，每篇第一次翻译时定下，存进论文的 `meta.target`）；API 卡片上的 `local: true` 表示用户确认它是本地模型，`no_think: true` 表示请求带 `chat_template_kwargs: {"enable_thinking": false}` 关掉推理模型的思考（认不认看模型的对话模板；翻译用的那张卡片同时写进 `openai.no_think`）。API 调用另有总时限：读超时（`timeout`，默认 600 秒）内还没出正文、或整次超过 20 分钟就停下并断开连接 |
 | `prefs.json` | 界面偏好：阅读页字号、版心、主题、划线笔（`reader`），功能开关和快捷键总开关（`ui`），改过的键位（`keys`） |
 | `easyread.log` | 服务日志，设置底部“查看运行日志”能看到 |
 

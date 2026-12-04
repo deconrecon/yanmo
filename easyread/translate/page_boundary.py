@@ -22,6 +22,32 @@ def _compact(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
+def _line_key(line: str) -> str:
+    # A running header differs between pages only in its page number.
+    return re.sub(r"\d+", "", _compact(line))
+
+
+def _strip_running(lines: list[str], nearby: list[list[str]]) -> list[str]:
+    """研墨修：drop running headers and footers before reading a page's opening.
+    "ONGOING PROJECT, FOR PREPRINT ONLY 8" glued to the first sentence can never
+    appear in a translation, so every retry failed. A line counts as a running
+    header or footer when it opens (or closes) at least two nearby pages; one
+    sentence that is merely printed on two pages stays."""
+    others = [[x for x in other if x.strip()] for other in nearby]
+
+    def repeated(line, ends):
+        key = _line_key(line)
+        return len(key) >= 8 and sum(key in ends(other) for other in others) >= 2
+    heads = lambda other: {_line_key(x) for x in other[:2]}
+    tails = lambda other: {_line_key(x) for x in other[-2:]}
+    lines = list(lines)
+    while lines and (not lines[0].strip() or repeated(lines[0], heads)):
+        lines.pop(0)
+    while lines and (not lines[-1].strip() or repeated(lines[-1], tails)):
+        lines.pop()
+    return lines
+
+
 def _opening(source: str):
     """Use complete prose sentences. Stop before a heading, caption, equation or list."""
     lines = []
@@ -72,15 +98,20 @@ def check(ws, batch: list[int], blocks: list[dict]) -> None:
             by_page[block["page"]].append(block)
 
     @lru_cache(maxsize=None)
-    def source(page):
+    def raw(page):
         try:
-            raw = (ws.root / "extract" / f"page-{page:03d}.txt").read_text(encoding="utf-8", errors="replace")
+            text = (ws.root / "extract" / f"page-{page:03d}.txt").read_text(encoding="utf-8", errors="replace")
         except OSError:
-            return ""
-        lines = raw.strip().splitlines()
+            return []
+        lines = text.strip().splitlines()
         if lines and lines[-1].strip() == str(page):
             lines.pop()
-        return "\n".join(lines).strip()
+        return lines
+
+    @lru_cache(maxsize=None)
+    def source(page):
+        nearby = [raw(q) for q in range(page - 4, page + 5) if q != page and q > 0]
+        return "\n".join(_strip_running(raw(page), [lines for lines in nearby if lines])).strip()
 
     for page in sorted(set(batch) | {p + 1 for p in batch}):
         if page <= 1:

@@ -263,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._file(app.babeldoc.file(ws, parts[5], parts[6]), ctype="application/pdf")
             if action == "citations":
                 return self._json(200, citations.graph_for(lib, ws.id))
-            if action == "yanmo-analysis":  # 研墨：AI 剖析面板（报告、运行情况、可选的模型）
+            if action == "yanmo-analysis":  # 研墨：AI 剖析面板（深度剖析、AI 导图、运行情况、可选的模型）
                 from ..yanmo import analysis
                 return self._json(200, analysis.panel(ws, config.load()))
             if action == "state":
@@ -453,10 +453,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._chat(ws, body)
             if parts[4] == "notehelp":
                 return notehelp.handle(self, ws, body)
-            if parts[4] == "yanmo-analysis" and len(parts) == 6:  # 研墨：深度剖析 start / cancel / delete
+            if parts[4] == "yanmo-analysis" and len(parts) == 6:  # 研墨：深度剖析、AI 导图 start / cancel / delete，body 里 kind 分 deep|map
                 from ..yanmo import analysis
-                act = {"start": lambda: analysis.start(lib, ws.id, body), "cancel": lambda: analysis.cancel(lib, ws.id),
-                       "delete": lambda: analysis.delete(lib, ws.id)}.get(parts[5])
+                kind = (body or {}).get("kind") if isinstance(body, dict) else None
+                act = {"start": lambda: analysis.start(lib, ws.id, body), "cancel": lambda: analysis.cancel(lib, ws.id, kind),
+                       "delete": lambda: analysis.delete(lib, ws.id, kind)}.get(parts[5])
                 if act:
                     return self._json(200, act())
             res = paper_api.post(app, ws, parts, body)

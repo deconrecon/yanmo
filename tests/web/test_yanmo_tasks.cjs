@@ -137,3 +137,14 @@ test("the panel lists running work with progress and a way to stop it", async ()
   assert.match(html, /href="\/research#path\/p9"/);
   assert.match(PR.yanmoTasks.buttonHtml(), /任务 2/);
 });
+
+test("an AI map is listed under its own name", async () => {
+  const run = { kind: "mindmap", id: "x1", title: "", paper: { title_zh: "注意力" }, state: "running", stage: "", started: ago(1), model: "Neon", url: "/read/x1?panel=analysis&view=map", cancel: true };
+  const { PR } = await load({ tasks: [run], running: 1 });
+  const html = PR.yanmoTasks.panelHtml();
+  assert.match(html, /yt-kind">AI 导图/);
+  assert.match(html, /正在生成导图… · 已 1 分钟 · Neon/);
+  assert.match(html, /data-yt-cancel="mindmap:x1">取消/);
+  const done = await load({ tasks: [Object.assign({}, run, { state: "done", finished: ago(1), cancel: false })], running: 0 });
+  assert.match(done.toasts[0].html, /AI 导图做完了：注意力/);
+});

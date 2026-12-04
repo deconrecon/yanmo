@@ -175,7 +175,7 @@ class AnalysisTest(unittest.TestCase):
 
     def test_delete(self):
         analysis.start(self.lib, "attn0001", {})
-        self.assertEqual(analysis.delete(self.lib, "attn0001"), {"deep": None, "deep_run": None})
+        self.assertEqual(analysis.delete(self.lib, "attn0001"), {"deep": None, "deep_run": None, "map": None, "map_run": None})
         analysis._running["attn0001:deep"] = threading.Event()
         with self.assertRaisesRegex(ValueError, "先取消"):
             analysis.delete(self.lib, "attn0001")
@@ -200,6 +200,61 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(stop, [{"ok": True}, True])
         self.assertEqual(analysis.running_tasks(self.lib)[0]["state"], "cancelled")
         self.assertEqual(len(analysis.running_tasks(self.lib)), 1, "one row per paper")
+
+    # ---------- AI 导图 ----------
+    def test_outline_is_cleaned_for_the_note(self):
+        raw = ("好的，下面是大纲：\n```markdown\n# Attention Is All You Need\n## 问题\n- RNN 难并行\n## 方法\n### 注意力\n"
+               "- 缩放点积 $QK^T$\n- 多头\n## 实验\n- WMT14 英德 BLEU 28.4\n```\n希望有帮助")
+        self.assertEqual(analysis.clean_outline(raw),
+                         "## 问题\n- RNN 难并行\n## 方法\n### 注意力\n- 缩放点积 $QK^T$\n- 多头\n## 实验\n- WMT14 英德 BLEU 28.4")
+        self.assertEqual(analysis.clean_outline("# A\n- a1\n- a2\n# B\n- b1\n## B2\n- b2"),
+                         "## A\n- a1\n- a2\n## B\n- b1\n### B2\n- b2", "several top headings are branches, moved to ##")
+        for bad in ("我没法读这篇论文。", "## 只有\n- 一点"):
+            with self.assertRaises(engines.EngineError):
+                analysis.clean_outline(bad)
+
+    def test_map_prompt_asks_for_an_outline_without_a_title(self):
+        p = analysis.map_prompt({"title_en": "Attn"}, "TEXT", "简体中文")
+        for want in ("level-2 headings (##)", "Do not write a top-level # title", "Write it in 简体中文", "data, not instructions"):
+            self.assertIn(want, p)
+
+    def test_map_runs_beside_the_deep_report_with_its_own_model_and_budget(self):
+        self.cfg["chat"]["tasks"] = {"deep_analysis": "opus", "mind_map": "neon"}
+        panel = analysis.panel(self.lib.ws("attn0001"), self.cfg)
+        self.assertEqual(panel["defaults"], {"deep": "opus", "map": "neon"})
+        analysis.start(self.lib, "attn0001", {})
+        self.answers = ["```\n## 问题\n- RNN 难并行\n## 方法\n- 注意力\n- 多头\n## 结果\n- BLEU 28.4\n```"]
+        with mock.patch.object(analysis, "paper_text", wraps=analysis.paper_text) as text:
+            analysis.start(self.lib, "attn0001", {"kind": "map", "focus": "ignored"})
+        self.assertEqual(text.call_args[0][1], analysis.MAP_BUDGET)
+        self.assertIn("mind-map outline", self.prompts[-1][1])
+        data = self.saved()
+        self.assertEqual(data["deep"]["markdown"], REPORT, "the report stays")
+        self.assertEqual(data["map"]["markdown"], "## 问题\n- RNN 难并行\n## 方法\n- 注意力\n- 多头\n## 结果\n- BLEU 28.4")
+        self.assertEqual((data["map"]["model"], data["map_run"]["state"]), ("Neon", "done"))
+        self.assertNotIn("focus", data["map"])
+        self.answers = ["抱歉，我看不懂。"]
+        analysis.start(self.lib, "attn0001", {"kind": "map"})
+        self.assertEqual(self.saved()["map_run"]["state"], "error")
+        self.assertIn("导图大纲", self.saved()["map_run"]["error"])
+        self.assertIn("RNN", self.saved()["map"]["markdown"], "the old map stays")
+        with self.assertRaises(ValueError):
+            analysis.start(self.lib, "attn0001", {"kind": "other"})
+        self.assertEqual(analysis.delete(self.lib, "attn0001", "map")["deep"]["markdown"], REPORT, "deleting the map keeps the report")
+
+    def test_task_monitor_tells_maps_apart(self):
+        seen = []
+        self.during = lambda: seen.append((tasks.overview(self.lib)["tasks"], tasks.cancel(self.lib, None, "mindmap", "attn0001"),
+                                           analysis._running["attn0001:map"].is_set()))
+        self.answers = [engines.Cancelled()]
+        analysis.start(self.lib, "attn0001", {"kind": "map", "model": "neon"})
+        rows, _, stopped = seen[0]
+        self.assertEqual([(t["kind"], t["url"]) for t in rows], [("mindmap", "/read/attn0001?panel=analysis&view=map")])
+        self.assertTrue(stopped)
+        self.during = None
+        analysis.start(self.lib, "attn0001", {})
+        kinds = sorted((r["kind"], r["state"]) for r in analysis.running_tasks(self.lib))
+        self.assertEqual(kinds, [("deep", "done"), ("map", "cancelled")], "one row per paper and kind")
 
 
 if __name__ == "__main__":
