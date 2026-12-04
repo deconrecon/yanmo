@@ -1,18 +1,20 @@
 /* 研墨：任务监控。文献库、阅读页、科研看板顶栏的“任务”按钮：有在跑或刚结束、还没看过的任务才出现。
-   点开列出在跑的（阅读路径、整篇翻译）和最近结束的，能取消、能去看结果。
+   点开列出在跑的（阅读路径、整篇翻译、深度剖析）和最近结束的，能取消、能去看结果。离线版（页面里嵌着数据）没有本机服务，不启用。
    任务刚结束（10 分钟内）时提示一次；页面不在前台就发系统通知（桌面版默认允许）。
    提示过、看过的记在 localStorage，几个页面共用，同一个任务不会每个页面都提示。数据来自 /api/yanmo/tasks（easyread/yanmo/tasks.py）。 */
 (function (PR) {
   "use strict";
+  if (document.getElementById && document.getElementById("pr-data")) return;  // 离线版
   const esc = PR.esc;
   const NOTIFIED = "yanmo-tasks-notified", VIEWED = "yanmo-tasks-viewed";
   const FRESH_MS = 10 * 60 * 1000;  // 结束超过这么久才看到的，不再弹提示，只在按钮上标出来
   const M = { tasks: [], running: 0, open: false, timer: 0, busy: false, again: false };
 
-  const kindName = (t) => ({ path: PR.t("阅读路径"), translate: PR.t("翻译"), read: PR.t("整理原文"), figures: PR.t("译图") }[t.kind] || PR.t("后台任务"));
+  const kindName = (t) => ({ path: PR.t("阅读路径"), analysis: PR.t("深度剖析"), translate: PR.t("翻译"), read: PR.t("整理原文"), figures: PR.t("译图") }[t.kind] || PR.t("后台任务"));
   const key = (t) => t.kind + ":" + t.id;
+  const runKey = (t) => key(t) + "@" + (t.finished || "");  // 同一篇再剖析、同一条路径重排：按结束时间算新的一次，照样提示
   const finished = (t) => t.state !== "running";
-  const isTranslation = (t) => t.kind !== "path";
+  const isTranslation = (t) => ["translate", "read", "figures"].includes(t.kind);
 
   function getSet(k) {
     try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return new Set(Array.isArray(v) ? v : []); } catch (e) { return new Set(); }
@@ -63,7 +65,7 @@
 
   function unviewed() {
     const seen = getSet(VIEWED);
-    return M.tasks.filter((t) => finished(t) && t.state !== "cancelled" && !seen.has(key(t)));
+    return M.tasks.filter((t) => finished(t) && t.state !== "cancelled" && !seen.has(runKey(t)));
   }
 
   function buttonHtml() {
@@ -96,7 +98,7 @@
           esc(t.total ? PR.t("第 {done} / {total} 页", { done: t.done, total: t.total }) : t.stage || PR.t("正在开始")) + "</span>" +
           (t.total ? '<span class="yt-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' : "");
       }
-      const bits = [t.stage || PR.t("正在生成…"), elapsed(t.started), t.model].filter(Boolean);
+      const bits = [t.stage || (t.kind === "analysis" ? PR.t("正在剖析…") : PR.t("正在生成…")), elapsed(t.started), t.model].filter(Boolean);
       return '<span class="yt-meta"><span class="spin" aria-hidden="true"></span> ' + esc(bits.join(" · ")) + "</span>";
     }
     if (t.state === "done") return '<span class="yt-meta ok">' + esc((t.kind === "path" ? PR.t("排好了，{n} 篇", { n: t.count || 0 }) : PR.t("做完了")) + " · " + when) + "</span>";
@@ -138,7 +140,7 @@
     M.open = true;
     panel.hidden = false;
     btn.setAttribute("aria-expanded", "true");
-    addTo(VIEWED, M.tasks.filter(finished).map(key));
+    addTo(VIEWED, M.tasks.filter(finished).map(runKey));
     renderButton();
     renderPanel();
     const first = panel.querySelector("a, button");
@@ -156,8 +158,13 @@
 
   /* ---------- 做完提示 ---------- */
   function go(t) {
-    addTo(VIEWED, [key(t)]);
+    addTo(VIEWED, [runKey(t)]);
     close();
+    if (t.kind === "analysis" && location.pathname === "/read/" + t.id && PR.yanmoAnalysis) {  // 就在这篇的阅读页：直接展开面板
+      PR.yanmoAnalysis.open();
+      renderButton();
+      return;
+    }
     if (t.kind === "path" && location.pathname === "/research") {
       if (location.hash === "#path/" + t.id) window.dispatchEvent(new HashChangeEvent("hashchange"));
       else location.hash = "path/" + t.id;
@@ -176,8 +183,8 @@
   function notify(list) {
     const done = getSet(NOTIFIED);
     const now = Date.now();
-    const todo = list.filter((t) => finished(t) && !done.has(key(t)));
-    addTo(NOTIFIED, todo.map(key));
+    const todo = list.filter((t) => finished(t) && !done.has(runKey(t)));
+    addTo(NOTIFIED, todo.map(runKey));
     const fresh = todo.filter((t) => t.state !== "cancelled" && now - new Date(t.finished) < FRESH_MS);
     if (!fresh.length) return;
     const t = fresh[0];
@@ -227,7 +234,9 @@
     }
     const stop = e.target.closest && e.target.closest("[data-yt-cancel]");
     if (stop) return cancel(stop.dataset.ytCancel, stop);
-    if (!panel.contains(e.target) && !btn.contains(e.target)) close();
+    // 用事件路径判断：点按钮会重画按钮里的图标，e.target 到这里已经不在页面上了，contains 会误判成点在外面
+    const path = e.composedPath ? e.composedPath() : [e.target];
+    if (!path.includes(panel) && !path.includes(btn)) close();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && M.open) { e.stopPropagation(); close(true); } }, true);
   window.addEventListener("resize", () => { if (M.open) place(); });
@@ -251,7 +260,17 @@
   PR.yanmoTasks = {
     state: M,
     refresh: poll,
-    seen(kind, id) { addTo(NOTIFIED, [kind + ":" + id]); addTo(VIEWED, [kind + ":" + id]); renderButton(); },
+    // 结果已经摆在页面上：任务按钮别再提示。finished 是那次运行的结束时间。回答之前是不是已经提示过（页面自己就别再弹一次）
+    seen(kind, id, fin) {
+      const keys = M.tasks.filter((t) => t.kind === kind && t.id === id && finished(t)).map(runKey);
+      if (fin) keys.push(kind + ":" + id + "@" + fin);
+      const before = getSet(NOTIFIED);
+      const told = keys.some((k) => before.has(k));
+      addTo(NOTIFIED, keys);
+      addTo(VIEWED, keys);
+      renderButton();
+      return told;
+    },
     panelHtml, buttonHtml,
   };
   mount();

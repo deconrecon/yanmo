@@ -1,0 +1,36 @@
+/* 研墨：阅读页侧栏的“AI 剖析”面板（js/reader/yanmo-analysis.js）。报告的排版跟问 AI 的回答一致。 */
+.ya { padding: 14px 16px 24px; font: 13.5px/1.6 var(--ui); color: var(--ink); }
+.ya .hint { color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+.ya-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.ya-head b { font-size: 14.5px; font-weight: 600; }
+.ya-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); margin-bottom: 14px; }
+.ya-intro { margin: 0; color: var(--ink-2); }
+.ya-field { display: flex; flex-direction: column; gap: 4px; }
+.ya-field > span { font-size: 12px; color: var(--ink-3); }
+.ya-field input, .ya-field select { height: 32px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--rule-2); background: var(--bg); color: var(--ink); font: inherit; min-width: 0; }
+.ya-privacy { margin: 0; font-size: 12px; color: var(--ink-3); }
+.ya-actions { display: flex; gap: 8px; }
+.ya-run { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 9px; background: var(--accent-soft); color: var(--ink-2); }
+.ya-run > span:not(.spin) { flex: 1; }
+.ya-run .spin { flex: none; color: var(--accent); }
+.ya-run.bad { background: color-mix(in srgb, var(--danger) 9%, transparent); color: var(--danger); }
+.ya-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--ink-3); margin-bottom: 8px; }
+.ya-focus { color: var(--accent); }
+.ya-body { font: 14.5px/1.85 var(--reader-zh); }
+.ya-body p { margin: 0 0 .7em; }
+.ya-body ol, .ya-body ul { margin: .3em 0 .7em; padding-left: 1.4em; }
+.ya-body li { margin: .2em 0; }
+.ya-body li > p { margin: .15em 0 .35em; }
+.ya-body .md-h { font-weight: 600; font-family: var(--ui); line-height: 1.45; margin: 1.1em 0 .4em; }
+.ya-body h1.md-h, .ya-body h2.md-h { font-size: 1.1em; padding-bottom: .25em; border-bottom: 1px solid var(--rule); }
+.ya-body h3.md-h, .ya-body h4.md-h { font-size: 1.02em; }
+.ya-body .md-h:first-child { margin-top: 0; }
+.ya-body .katex-display { margin: .6em 0; overflow-x: auto; overflow-y: hidden; }
+.ya-body .tbl-wrap { margin: .8em 0; overflow-x: auto; }
+.ya-body table.tbl { width: 100%; border-collapse: collapse; font: 13px/1.6 var(--ui); border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); }
+.ya-body table.tbl th { font-weight: 600; border-bottom: 1px solid var(--ink-2); background: var(--surface-2); padding: 6px 9px; text-align: left; }
+.ya-body table.tbl td { padding: 5px 9px; border-bottom: 1px solid var(--rule); vertical-align: top; word-break: break-word; }
+.ya-body blockquote { margin: .7em 0; padding: .5em 1em; border-left: 3px solid var(--accent); background: var(--accent-soft); color: var(--ink-2); border-radius: 0 6px 6px 0; }
+.ya-body pre { overflow-x: auto; padding: .7em 1em; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); border-radius: 8px; }
+.ya-body pre code { white-space: pre; font-size: .86em; }
+.ya-body hr { border: 0; border-top: 1px solid var(--rule); margin: 1em 0; }

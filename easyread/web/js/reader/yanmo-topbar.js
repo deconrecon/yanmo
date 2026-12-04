@@ -1,6 +1,6 @@
-/* 研墨：阅读页顶栏直达按钮（PaperRead 的做法）。原页、笔记、问 AI 直接打开侧栏里对应的面板，按下的样子跟着侧栏走；
+/* 研墨：阅读页顶栏直达按钮（PaperRead 的做法）。原页、笔记、问 AI、AI 剖析直接打开侧栏里对应的面板，按下的样子跟着侧栏走；
    手写、贴纸的点击由 ink.js、stickers.js 接管，这里只补图标外的提示。提示里的快捷键按当前键位显示。
-   功能关掉（设置 → 功能）、网页导入的论文没有原页、不能问 AI 时，对应按钮隐藏。 */
+   功能关掉（设置 → 功能）、网页导入的论文没有原页、不能问 AI 时，对应按钮隐藏；离线版没有本机服务，不显示 AI 剖析。 */
 (function (PR) {
   "use strict";
   const bar = PR.$("#bar");
@@ -10,6 +10,8 @@
     notes: { icon: "note", label: () => PR.t("笔记"), title: () => PR.t("笔记面板"), run: () => PR.toggleNotesPanel(), show: () => true },
     chat: { icon: "sparkle", label: () => PR.t("问 AI"), title: () => PR.t("边读边问 AI"), run: () => PR.toggleChat(),
       show: () => PR.feature("chat") && !!PR.chatView?.() },
+    analysis: { icon: "search", label: () => PR.t("剖析"), title: () => PR.t("AI 剖析：按审稿人的眼光剖析整篇论文"),
+      run: () => (PR.dockVisible?.("analysis") ? PR.closeDockTab("analysis") : PR.openSide("analysis")), show: () => PR.store?.mode === "server" },
   };
   const hint = (text, id) => { const k = PR.keyOf?.(id); return k ? PR.t("{text}（{key}）", { text, key: k }) : text; };
 

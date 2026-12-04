@@ -263,6 +263,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._file(app.babeldoc.file(ws, parts[5], parts[6]), ctype="application/pdf")
             if action == "citations":
                 return self._json(200, citations.graph_for(lib, ws.id))
+            if action == "yanmo-analysis":  # 研墨：AI 剖析面板（报告、运行情况、可选的模型）
+                from ..yanmo import analysis
+                return self._json(200, analysis.panel(ws, config.load()))
             if action == "state":
                 opened = {"last_opened": now_iso()}
                 if (ws.load("item") or {}).get("status", "unread") == "unread":  # 打开过就算在读
@@ -450,6 +453,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._chat(ws, body)
             if parts[4] == "notehelp":
                 return notehelp.handle(self, ws, body)
+            if parts[4] == "yanmo-analysis" and len(parts) == 6:  # 研墨：深度剖析 start / cancel / delete
+                from ..yanmo import analysis
+                act = {"start": lambda: analysis.start(lib, ws.id, body), "cancel": lambda: analysis.cancel(lib, ws.id),
+                       "delete": lambda: analysis.delete(lib, ws.id)}.get(parts[5])
+                if act:
+                    return self._json(200, act())
             res = paper_api.post(app, ws, parts, body)
             if res is not None:
                 return self._json(200, res)

@@ -39,6 +39,14 @@ async function load(reply, opts = {}) {
   return { PR, M: PR.yanmoTasks.state, toasts, posts, storage: sandbox.localStorage };
 }
 
+test("the offline export has no local service: no button, no polling", () => {
+  let polled = 0;
+  const PR = { esc: String, api: () => { polled++; return Promise.resolve({}); } };
+  vm.runInNewContext(SRC, { window: { PR }, PR, document: { getElementById: (id) => (id === "pr-data" ? {} : null), addEventListener() {} } });
+  assert.equal(PR.yanmoTasks, undefined);
+  assert.equal(polled, 0);
+});
+
 const PATH_DONE = { kind: "path", id: "p1", title: "视觉 <Transformer>", state: "done", finished: ago(2), count: 5, url: "/research#path/p1", cancel: false };
 
 test("a path that just finished is announced once, across pages", async () => {
@@ -65,11 +73,43 @@ test("a result already on screen is not announced", async () => {
   const shared = storage();
   let tasks = [Object.assign({}, PATH_DONE, { state: "running", finished: "", cancel: true })];
   const a = await load(() => ({ tasks, running: tasks.filter((t) => t.state === "running").length }), { storage: shared });
-  a.PR.yanmoTasks.seen("path", "p1");
+  assert.equal(a.PR.yanmoTasks.seen("path", "p1", PATH_DONE.finished), false, "the page may announce it itself");
   tasks = [PATH_DONE];
   await a.PR.yanmoTasks.refresh();
   assert.equal(a.toasts.length, 0);
   assert.doesNotMatch(a.PR.yanmoTasks.buttonHtml(), /yt-dot/);
+});
+
+test("the button announcing first tells the page not to repeat it", async () => {
+  const a = await load({ tasks: [PATH_DONE], running: 0 });
+  assert.equal(a.toasts.length, 1);
+  assert.equal(a.PR.yanmoTasks.seen("path", "p1", PATH_DONE.finished), true);
+  assert.equal(a.PR.yanmoTasks.seen("path", "p1"), true, "without a time, every finished run of it counts");
+});
+
+test("running the same paper again is announced again", async () => {
+  const shared = storage();
+  const first = { kind: "analysis", id: "x1", title: "", paper: { title_zh: "注意力" }, state: "done", finished: ago(30), url: "/read/x1?panel=analysis", cancel: false };
+  const a = await load({ tasks: [first], running: 0 }, { storage: shared });
+  assert.equal(a.toasts.length, 0, "too old to pop up");
+  assert.match(a.PR.yanmoTasks.buttonHtml(), /yt-dot/);
+  a.PR.yanmoTasks.seen("analysis", "x1");
+  assert.doesNotMatch(a.PR.yanmoTasks.buttonHtml(), /yt-dot/);
+  const again = Object.assign({}, first, { finished: ago(1) });
+  const b = await load({ tasks: [again], running: 0 }, { storage: shared });
+  assert.equal(b.toasts.length, 1);
+  assert.match(b.toasts[0].html, /深度剖析做完了：注意力/);
+  assert.match(b.PR.yanmoTasks.buttonHtml(), /yt-dot/);
+});
+
+test("a running analysis shows its own wording and a way to open it", async () => {
+  const run = { kind: "analysis", id: "x1", title: "", paper: { title_zh: "注意力" }, state: "running", stage: "", started: ago(2), model: "Neon", url: "/read/x1?panel=analysis", cancel: true };
+  const { PR } = await load({ tasks: [run], running: 1 });
+  const html = PR.yanmoTasks.panelHtml();
+  assert.match(html, /深度剖析/);
+  assert.match(html, /正在剖析… · 已 2 分钟 · Neon/);
+  assert.match(html, /href="\/read\/x1\?panel=analysis"/);
+  assert.match(html, /data-yt-cancel="analysis:x1">取消/);
 });
 
 test("errors are announced and shown in red", async () => {

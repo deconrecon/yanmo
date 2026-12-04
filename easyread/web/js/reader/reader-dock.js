@@ -2,8 +2,9 @@
 (function (PR) {
   "use strict";
   const dock = PR.$("#readerDock"), toggle = PR.$('[data-act="dock"]');
-  const names = { pages: "PDF", gallery: PR.t("图表"), notes: PR.t("笔记"), map: PR.t("思维导图"), chat: PR.t("问 AI") };
-  const isResource = key => key === "map" || key === "gallery" || key.startsWith("fig:");
+  const names = { pages: "PDF", gallery: PR.t("图表"), notes: PR.t("笔记"), map: PR.t("思维导图"), chat: PR.t("问 AI"),
+    analysis: PR.t("AI 剖析") };  // 研墨：AI 剖析面板（yanmo-analysis.js）
+  const isResource = key => key === "map" || key === "gallery" || key === "analysis" || key.startsWith("fig:");
   const views = new Map([["pages", PR.$("#pageview")], ["notes", PR.$("#notespanel")], ["chat", PR.$("#chatpanel")]]);
   const MIME = "application/x-easyread-panel", MEDIA = "application/x-easyread-media";
   let current = 0, shown = new Set(), ratio = 50;
@@ -28,7 +29,8 @@
   PR.dockVisible = key => shown.has(key);
   const owner = key => groups.findIndex(g => g.tabs.includes(key));
   const allowed = key => (key !== "pages" || (PR.feature("pages") && PR.state.paper?.meta?.source_type !== "web")) &&
-    (key !== "chat" || (PR.feature("chat") && PR.chatView?.()));
+    (key !== "chat" || (PR.feature("chat") && PR.chatView?.())) &&
+    (key !== "analysis" || PR.store?.mode === "server");  // 研墨：AI 剖析要本机服务，离线版没有
   function title(key) {
     const block = PR.blockById?.[key.slice(4)];
     return key.startsWith("fig:") ? (block ? PR.media.label(block) : PR.t("图表")) : names[key];
@@ -111,7 +113,7 @@
     PR.openSide(groups[current].active || (allowed("pages") ? "pages" : "notes"));
   };
   PR.syncDockFeatures = () => {
-    for (const key of ["pages", "chat"]) if (!allowed(key) && owner(key) >= 0) PR.closeDockTab(key);
+    for (const key of ["pages", "chat", "analysis"]) if (!allowed(key) && owner(key) >= 0) PR.closeDockTab(key);
     if (!dock.hidden) draw();
   };
   PR.pinDockFigure = id => { if (PR.media.isMedia(PR.blockById[id])) PR.openSide("fig:" + id); };

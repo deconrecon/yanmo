@@ -69,6 +69,7 @@
     existing.forEach(entry => entry.remove());
   }
   PR.renderDockResource = (key, node) => key === "map" ? drawMap(node)
+    : key === "analysis" ? PR.yanmoAnalysis?.render(node)  // 研墨：AI 剖析面板
     : key === "gallery" ? drawGallery(node) : drawFigure(PR.blockById[key.slice(4)], node);
   const refresh = PR.debounce(() => PR.refreshDockResource(), 100);
   PR.on("reader", refresh); PR.on("remote", refresh); PR.on("rendered", refresh);

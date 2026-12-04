@@ -51,7 +51,7 @@
       if (P.cur.state === "done") PR.toast(PR.t("阅读路径排好了：{topic}", { topic: esc(P.cur.topic) }));
     }
     P.wasRunning = running;
-    if (P.cur && !running && PR.yanmoTasks && !$("#ybPanePath").hidden) PR.yanmoTasks.seen("path", P.cur.id);  // 结果就在眼前，任务按钮不用再提示
+    if (P.cur && !running && PR.yanmoTasks && !$("#ybPanePath").hidden) PR.yanmoTasks.seen("path", P.cur.id, P.cur.finished);  // 结果就在眼前，任务按钮不用再提示
     render();
     if (running) P.timer = setTimeout(() => { if (P.curId === id) open(id); }, 2000);
   }
