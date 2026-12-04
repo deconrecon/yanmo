@@ -12,6 +12,21 @@
   const point = (e, rect) => [e.clientX - rect.left, e.clientY - rect.top];
   const finite = n => Number.isFinite(n) ? Math.round(n * 10) / 10 : 0;
 
+  /* 段落文字还是画的时候那样才显示（指纹 textHash）。研墨：简繁转换（zhconv）后文字变了，服务端给上面的笔迹、
+     贴纸标了 rehash：调用方先核对宽高比，这里认这一次，并把指纹换成现在的文字（去掉 rehash），之后照常按指纹判断。 */
+  const restamped = new Set();
+  PR.inkTextOk = function (item, block, kind) {
+    const hash = PR.hashText(block.innerText || "");
+    if (hash === item.textHash) return true;
+    if (!item.rehash) return false;
+    if (!restamped.has(kind + ":" + item.id)) {
+      restamped.add(kind + ":" + item.id);
+      const { rehash, updated, ...rest } = item;
+      setTimeout(() => PR.commit(kind === "ink" ? { op: "ink", stroke: { ...rest, textHash: hash } } : { op: "sticker", sticker: { ...rest, textHash: hash } }), 0);
+    }
+    return true;
+  };
+
   function pathData(points) {
     if (points.length === 1) return `M${finite(points[0][0])} ${finite(points[0][1])}l.01 0`;
     let d = `M${finite(points[0][0])} ${finite(points[0][1])}`;
@@ -39,7 +54,7 @@
       if (!block) continue;
       const r = block.getBoundingClientRect(), sx = r.width / stroke.ref[0], sy = r.height / stroke.ref[1];
       // shortcut: hide a stroke when its text or aspect ratio changes; add multi-block anchors for cross-paragraph alignment.
-      if (!r.width || !r.height || PR.hashText(block.innerText || "") !== stroke.textHash || Math.abs(sx - sy) > Math.max(sx, sy) * .05) continue;
+      if (!r.width || !r.height || Math.abs(sx - sy) > Math.max(sx, sy) * .05 || !PR.inkTextOk(stroke, block, "ink")) continue;
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.dataset.stroke = stroke.id;
       path.setAttribute("d", pathData(stroke.points));

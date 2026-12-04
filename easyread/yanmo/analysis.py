@@ -244,8 +244,9 @@ def view(ws) -> dict:
     return out
 
 
-def panel(ws, cfg: dict) -> dict:
-    """面板一次要的：报告、运行情况、能选的模型和默认选哪张（仅本地的论文只列本地模型）。"""
+def choices(ws, cfg: dict, tasks: dict) -> dict:
+    """能选的模型（仅本地的论文只列本地模型）和每种默认选哪张。tasks：种类 → 按任务选模型里的任务 ID。
+    智能划线（marks.py）也用。"""
     from ..chat import chat_models
     listing = local_only.chat_listing(ws, chat_models.listing(cfg), cfg)
     models = [{k: m.get(k) for k in ("id", "label", "source", "ready", "hint")} for m in listing.get("models") or []]
@@ -256,8 +257,13 @@ def panel(ws, cfg: dict) -> dict:
     def default(task):
         want = task_models.model_id(cfg, task) if not local else None
         return want if want in ids else fallback
-    defaults = {kind: default(task) for kind, task in KINDS.items()}
-    return {**view(ws), "models": models, "default": defaults["deep"], "defaults": defaults, "local_only": local}
+    return {"models": models, "defaults": {kind: default(task) for kind, task in tasks.items()}, "local_only": local}
+
+
+def panel(ws, cfg: dict) -> dict:
+    """面板一次要的：报告、运行情况、能选的模型和默认选哪张（仅本地的论文只列本地模型）。"""
+    c = choices(ws, cfg, KINDS)
+    return {**view(ws), "models": c["models"], "default": c["defaults"]["deep"], "defaults": c["defaults"], "local_only": c["local_only"]}
 
 
 # ---------- 运行 ----------

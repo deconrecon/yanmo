@@ -1,8 +1,9 @@
-"""整篇翻译入口：继续确认中的任务、重试失败页、给已整理的原文补译文。"""
+"""整篇翻译入口：继续确认中的任务、重试失败页、给已整理的原文补译文、（研墨）整篇改译成别的语言。"""
 from __future__ import annotations
 
+from ..app.i18n import tr
 from ..library import paperdata
-from . import translate, instructions
+from . import translate, instructions, langs
 
 
 def enqueue(jobs, ws, body: dict) -> dict:
@@ -26,6 +27,10 @@ def enqueue(jobs, ws, body: dict) -> dict:
             if selected is not None:
                 pages = [n for n in pages if n in selected]
                 cap_check = False  # 用户已选择更小的明确范围。
+    if explicit and body.get("target"):  # 研墨：整篇改译成别的语言，先改论文记的译文语言（提示词按它写）
+        if last.get("state") in ("queued", "running"):
+            raise ValueError(tr("这篇论文已有任务在排队或运行，请等它结束，或先取消再重试。"))
+        target = langs.switch(ws, str(body["target"]))
     if body.get("failed"):
         pages = sorted(int(k) for k in (last.get("failed") or {})) or None
         read, model, target = bool(last.get("read")), last.get("model") or "", last.get("target") or ""

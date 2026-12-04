@@ -1,19 +1,22 @@
-/* 研墨：阅读页侧栏的“AI 剖析”面板，两个视图：
+/* 研墨：阅读页侧栏的“AI 剖析”面板，三个视图：
    - 深度剖析（阶段 4a）：选模型、可写一句关注点，后台让模型按审稿人的眼光写报告；报告用 Markdown 显示（公式用 KaTeX），可复制、重做、删除。
    - AI 导图（阶段 4b）：模型把论文整理成大纲，用论文笔记那套 Markmap 画出来；可以放进论文笔记（之后和笔记的导图一样能改），
      或直接导出 XMind。
-   做的时候可以接着读，顶栏“任务”按钮也看得到、能取消。地址带 ?panel=analysis（导图再带 &view=map）时打开时直接展开这个面板。
+   - 智能划线（阶段 4c）：视图里面由 yanmo-marks.js 画（PR.yanmoMarks），这里只管标签、外框和面板显示隐藏。
+   做的时候可以接着读，顶栏“任务”按钮也看得到、能取消。地址带 ?panel=analysis（导图再带 &view=map，划线 &view=marks）时直接展开这个面板。
    数据来自 /api/p/<id>/yanmo-analysis（easyread/yanmo/analysis.py）。 */
 (function (PR) {
   "use strict";
   const esc = PR.esc;
-  const VIEWS = ["deep", "map"];
+  const OWN = ["deep", "map"];  // 这个文件自己取数的两种
+  const VIEWS = [...OWN, "marks"];
+  const marks = () => PR.yanmoMarks;
   const A = { data: null, loading: false, node: null, view: "deep", again: { deep: false, map: false }, timer: 0, sig: "",
     wasRunning: { deep: false, map: false }, error: "", loadedAt: 0, mm: null };
   const MODEL_KEY = { deep: "yanmo-analysis-model", map: "yanmo-mindmap-model" };
   const TASK = { deep: "analysis", map: "mindmap" };  // 任务监控里的 kind
   const api = (p, body) => PR.api("/api/p/" + encodeURIComponent(PR.pid) + "/yanmo-analysis" + (p || ""), body ? { method: "POST", body } : undefined);
-  const running = (kind) => !!(A.data && A.data[kind + "_run"] && A.data[kind + "_run"].state === "running");
+  const running = (kind) => kind === "marks" ? !!(marks() && marks().running()) : !!(A.data && A.data[kind + "_run"] && A.data[kind + "_run"].state === "running");
 
   function elapsed(iso) {
     const s = (Date.now() - new Date(iso)) / 1000;
@@ -92,16 +95,17 @@
 
   function html() {
     if (!A.data) return '<div class="ya"><p class="hint">' + (A.error ? esc(A.error) : '<span class="spin"></span> ' + esc(PR.t("正在加载…"))) + "</p></div>";
-    const kind = A.view, rep = A.data[kind], busy = running(kind);
+    const kind = A.view, rep = kind === "marks" ? null : A.data[kind], busy = running(kind);
     const tab = (k, label) => '<button type="button" role="tab" data-ya-view="' + k + '" aria-selected="' + (k === kind) + '" class="' + (k === kind ? "on" : "") + '">' +
       esc(label) + (running(k) ? ' <span class="spin" aria-hidden="true"></span>' : "") + "</button>";
-    const tools = rep && !busy ? '<span class="grow"></span>' +
+    const tools = kind === "marks" ? (marks() ? marks().tools() : "") : rep && !busy ? '<span class="grow"></span>' +
       '<button class="btn sm" type="button" data-ya="copy">' + esc(PR.t("复制")) + "</button>" +
       '<button class="btn sm" type="button" data-ya="again">' + esc(kind === "deep" ? PR.t("重新剖析") : PR.t("重新生成")) + "</button>" +
       '<button class="btn sm danger" type="button" data-ya="delete">' + esc(PR.t("删除")) + "</button>" : "";
     return '<div class="ya"><div class="ya-head"><div class="seg" role="tablist" aria-label="' + esc(PR.t("AI 剖析")) + '">' +
-      tab("deep", PR.t("深度剖析")) + tab("map", PR.t("AI 导图")) + "</div>" + tools + "</div>" +
-      runHtml(kind) + (!busy && (!rep || A.again[kind]) ? formHtml(kind) : "") + (rep ? (kind === "deep" ? reportHtml(rep) : mapHtml(rep)) : "") + "</div>";
+      tab("deep", PR.t("深度剖析")) + tab("map", PR.t("AI 导图")) + (marks() ? tab("marks", PR.t("智能划线")) : "") + "</div>" + tools + "</div>" +
+      (kind === "marks" ? (marks() ? marks().html() : "") :
+        runHtml(kind) + (!busy && (!rep || A.again[kind]) ? formHtml(kind) : "") + (rep ? (kind === "deep" ? reportHtml(rep) : mapHtml(rep)) : "")) + "</div>";
   }
 
   /* ---------- 导图 ---------- */
@@ -144,12 +148,13 @@
   /* ---------- 画、取数 ---------- */
   function render() {
     if (!A.node) return;
-    const sig = JSON.stringify([A.data, A.view, A.again, A.error, VIEWS.some(running) ? Math.floor(Date.now() / 60000) : 0]);
+    const sig = JSON.stringify([A.data, A.view, A.again, A.error, OWN.some(running) ? Math.floor(Date.now() / 60000) : 0, marks() ? marks().sig() : 0]);
     if (sig === A.sig) return;  // 没变就不重画，免得冲掉正在填的关注点
     A.sig = sig;
     A.node.innerHTML = html();
     if (A.view === "map") drawMap();
     else if (A.mm) { A.mm.destroy(); A.mm = null; }
+    if (marks()) { if (A.view === "marks" && !A.node.hidden) marks().shown(); else marks().hidden(); }
   }
 
   const visible = () => !!(A.node && !A.node.hidden && A.node.isConnected && document.visibilityState === "visible");
@@ -157,6 +162,7 @@
   // 正在看的那种做完了：结果就在眼前，任务按钮不用再提示；任务按钮已经弹过“做完了”的，这里不再弹。
   // 没在看的那种留给任务按钮提示，切过去时再算看过。
   function settle(kind) {
+    if (kind === "marks") return marks() && marks().settle();
     const run = A.data && A.data[kind + "_run"];
     if (!run || running(kind)) { A.wasRunning[kind] = running(kind); return; }
     if (kind !== A.view || !visible()) return;
@@ -177,9 +183,9 @@
       A.error = PR.t("没取到：{msg}", { msg: e.message });
     }
     A.loading = false;
-    VIEWS.forEach(settle);
+    OWN.forEach(settle);
     render();
-    if (VIEWS.some(running)) A.timer = setTimeout(() => { if (visible()) load(); }, 3000);
+    if (OWN.some(running)) A.timer = setTimeout(() => { if (visible()) load(); }, 3000);
   }
 
   async function start(form) {
@@ -245,7 +251,7 @@
     const b = e.target.closest && e.target.closest("[data-ya]");
     if (b && A.node && A.node.contains(b)) act(b.dataset.ya, b);
   });
-  document.addEventListener("visibilitychange", () => { if (visible() && VIEWS.some(running)) load(); });
+  document.addEventListener("visibilitychange", () => { if (visible() && OWN.some(running)) load(); });
 
   PR.yanmoAnalysis = {
     state: A, html,
@@ -255,11 +261,16 @@
       if (first) {
         A.sig = "";
         if (typeof ResizeObserver === "function") new ResizeObserver(() => { if (A.mm && node.clientHeight) A.mm.fit(); }).observe(node);
+        // 面板藏起来（关掉侧栏、切到别的标签）时去掉智能划线在正文里的预览，再显示时画回来
+        if (typeof MutationObserver === "function") new MutationObserver(() => {
+          if (marks()) { if (!node.hidden && A.view === "marks") marks().shown(); else marks().hidden(); }
+        }).observe(node, { attributes: true, attributeFilter: ["hidden"] });
       }
       render();
       if (first || !A.data) load();
-      else if (VIEWS.some(running) && Date.now() - A.loadedAt > 2500) load();  // 面板刚切回来
+      else if (OWN.some(running) && Date.now() - A.loadedAt > 2500) load();  // 面板刚切回来
     },
+    refresh: render,  // yanmo-marks.js 数据变了时调
     open(view) {
       if (VIEWS.includes(view) && view !== A.view) { A.view = view; if (A.node) { render(); settle(view); } }
       if (PR.openSide) PR.openSide("analysis");

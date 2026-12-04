@@ -153,5 +153,63 @@ class LangsTest(unittest.TestCase):
                 self.assertEqual(settings_api.save_config({"target": code})["config"]["target"], code)
 
 
+class SwitchTest(unittest.TestCase):
+    """研墨：整篇改译成别的语言（langs.switch 和整篇翻译入口的 target）。"""
+
+    def setUp(self):
+        self.ws = make_ws(2)
+        paper = self.ws.load("paper")
+        paper["meta"]["target"] = "zh-Hant"
+        paper["glossary"] = [{"en": "agent", "zh": "代理程式"}]
+        paper["blocks"] = [{"id": "p1-1", "type": "para", "page": 1, "en": "x", "zh": "舊譯文"}]
+        write_json_atomic(self.ws.root / "paper.json", paper)
+
+    def tearDown(self):
+        shutil.rmtree(self.ws.root, ignore_errors=True)
+
+    def test_switch_records_language_and_drops_old_glossary(self):
+        self.assertEqual(langs.switch(self.ws, "zh-CN"), "zh")
+        paper = self.ws.load("paper")
+        self.assertEqual(paper["meta"]["target"], "zh")
+        self.assertEqual(paper["glossary"], [])
+        self.assertEqual(paper["blocks"][0]["zh"], "舊譯文")  # 译文等重译时再换
+
+    def test_same_language_keeps_glossary(self):
+        langs.switch(self.ws, "zh-TW")
+        self.assertEqual(self.ws.load("paper")["glossary"], [{"en": "agent", "zh": "代理程式"}])
+
+    def test_old_chinese_paper_counts_as_chinese(self):
+        paper = self.ws.load("paper")
+        del paper["meta"]["target"]
+        write_json_atomic(self.ws.root / "paper.json", paper)
+        langs.switch(self.ws, "zh")
+        self.assertEqual(len(self.ws.load("paper")["glossary"]), 1)
+        langs.switch(self.ws, "en")
+        self.assertEqual(self.ws.load("paper")["glossary"], [])
+
+    def test_unknown_language_rejected(self):
+        with self.assertRaises(ValueError):
+            langs.switch(self.ws, "xx")
+        self.assertEqual(self.ws.load("paper")["meta"]["target"], "zh-Hant")
+
+    def test_whole_paper_translation_takes_target(self):
+        from easyread.translate import translate_api
+        calls = []
+        jobs = mock.Mock(enqueue=lambda ws, **kw: calls.append(kw))
+        translate_api.enqueue(jobs, self.ws, {"pages": "1-2", "target": "zh", "translation_extra": ""})
+        self.assertEqual(calls[0]["pages"], [1, 2])
+        self.assertEqual(calls[0]["target"], "zh")
+        self.assertEqual(self.ws.load("paper")["meta"]["target"], "zh")
+        translate_api.enqueue(jobs, self.ws, {"target": "en"})  # 没写明页：不是整篇改译，不改语言
+        self.assertEqual(self.ws.load("paper")["meta"]["target"], "zh")
+
+    def test_busy_paper_keeps_its_language(self):
+        from easyread.translate import translate_api
+        write_json_atomic(self.ws.root / "job.json", {"state": "running"})
+        with self.assertRaises(ValueError):
+            translate_api.enqueue(mock.Mock(), self.ws, {"pages": "1-2", "target": "zh"})
+        self.assertEqual(self.ws.load("paper")["meta"]["target"], "zh-Hant")
+
+
 if __name__ == "__main__":
     unittest.main()

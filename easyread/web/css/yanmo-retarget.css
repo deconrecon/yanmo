@@ -1,0 +1,13 @@
+/* 研墨：翻译成其他语言（yanmo-retarget.js），沿用 .translation-dialog 的样子 */
+.yanmo-retarget .yr-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.yanmo-retarget .yr-row select { width: auto; min-width: 160px; }
+.yanmo-retarget .yr-notes { margin: 0 0 14px; padding-left: 18px; }
+.yanmo-retarget .yr-notes li + li { margin-top: 4px; }
+.yanmo-retarget .yr-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.yanmo-retarget .yr-modes[hidden], .yanmo-retarget [data-yr-convert][hidden], .yanmo-retarget [data-yr-translate][hidden] { display: none; }
+.yanmo-retarget .yr-mode { display: flex; gap: 8px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--rule-2); border-radius: 8px; cursor: pointer; }
+.yanmo-retarget .yr-mode:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.yanmo-retarget .yr-mode input { margin-top: 3px; }
+.yanmo-retarget .yr-mode b { display: block; font-weight: 600; }
+.yanmo-retarget .yr-mode small { display: block; color: var(--ink-3, var(--ink-2)); font-size: 12px; margin-top: 2px; }
+.yanmo-retarget .yr-check { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }

@@ -1,0 +1,169 @@
+// 研墨：“AI 剖析”面板里的智能划线（阶段 4c）。node --test tests/web/test_yanmo_marks.cjs
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { test } = require("node:test");
+
+const read = (f) => fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/" + f), "utf8");
+const ANALYSIS = read("yanmo-analysis.js"), MARKS = read("yanmo-marks.js");
+const MODELS = [{ id: "neon", label: "Neon", source: "agy", ready: true }];
+const PLAN = { all: { chars: 36000, concise: 3, standard: 6, detailed: 9 }, sections: [{ id: "s3", label: "III 方法", level: 1, chars: 8800, concise: 1, standard: 2, detailed: 3 }] };
+const ITEMS = [
+  { id: "m1", key: "p1", anchor: "p1", page: 1, section: "I 引言", quote: "完全用注意力取代了循环结构", prefix: "Transformer ", suffix: "。", type: "key", why: "核心主张", model: "Neon" },
+  { id: "m2", key: "p2", anchor: "p2", page: 3, section: "III 方法", quote: "每层两个子层", prefix: "", suffix: "", type: "method", why: "结构", model: "Neon" },
+];
+
+function storage(init = {}) {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+}
+
+async function load(marks, opts = {}) {
+  const toasts = [], posts = [], commits = [], saved = [], handlers = {}, doc = {}, kept = opts.storage || storage();
+  const node = { innerHTML: "", hidden: false, isConnected: true, contains: () => true, querySelector: (sel) => (opts.nodeFields || {})[sel] || null, querySelectorAll: () => [] };
+  let uid = 0;
+  const PR = {
+    pid: "attn0001",
+    t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
+    esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
+    icon: (n) => "<svg data-icon=\"" + n + "\"></svg>",
+    toast: (html, action) => { toasts.push(action ? html + " [" + action.label + "]" : html); PR.lastAction = action; },
+    state: { paper: { meta: { short_zh: "注意力" } }, reader: {} },
+    commit: (op) => commits.push(op),
+    saveNote: (n) => saved.push(n),
+    uid: (p) => p + (++uid), nowIso: () => "2026-12-04T10:00:00+08:00",
+    finishPaperChunks() {}, jumpTo: (id) => posts.push(["jump", id]),
+    $: (sel) => (opts.fields || {})[sel] || null, $$: () => [],
+    on: (name, fn) => { (handlers[name] = handlers[name] || []).push(fn); },
+    openSide() {},
+    yanmoTasks: { seen: () => false, refresh() {} },
+    api: (p, o) => {
+      if (o && o.method === "POST") { posts.push([p.replace(/^.*yanmo-marks/, ""), o.body]); return Promise.resolve(opts.post ? opts.post(p, o.body) : {}); }
+      if (/yanmo-marks$/.test(p)) return Promise.resolve(typeof marks === "function" ? marks() : marks);
+      return Promise.resolve({ deep: null, deep_run: null, map: null, map_run: null, models: MODELS, default: "neon", defaults: { deep: "neon", map: "neon" }, local_only: false });
+    },
+  };
+  const sandbox = {
+    window: { PR }, PR,
+    document: { addEventListener: (name, fn) => { (doc[name] = doc[name] || []).push(fn); }, visibilityState: "visible", createElement: () => ({}), querySelector: () => null },
+    location: { search: opts.search || "", pathname: "/read/attn0001", hash: "" },
+    history: { state: null, replaceState() {} },
+    localStorage: kept,
+    CSS: { escape: (s) => s },
+    URLSearchParams, setTimeout: () => 1, clearTimeout() {},
+    Date, JSON, Object, Math, isNaN, String, Array, encodeURIComponent,
+  };
+  vm.runInNewContext(ANALYSIS, sandbox);
+  vm.runInNewContext(MARKS, sandbox);
+  PR.yanmoAnalysis.render(node);
+  await new Promise((r) => setImmediate(r));
+  PR.yanmoAnalysis.open("marks");
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const fire = (name, target) => (doc[name] || []).forEach((fn) => fn({ target, preventDefault() {} }));
+  const button = (attrs, item) => ({ dataset: attrs, disabled: false,
+    closest: (sel) => (sel === "[data-ym]" ? button(attrs, item) : sel === ".ym-item" && item ? { dataset: { id: item } } : null) });
+  const click = async (attrs, item) => { fire("click", button(attrs, item)); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
+  return { PR, M: PR.yanmoMarks.state, node, toasts, posts, commits, saved, click, fire, storage: kept };
+}
+
+const DATA = { run: null, items: [], counts: { pending: 0, accepted: 0, rejected: 0 }, plan: PLAN, levels: ["concise", "standard", "detailed"], web: false, models: MODELS, default: "neon", local_only: false };
+
+test("finding a quote tolerates spaces and punctuation and prefers the right occurrence", async () => {
+  const { PR } = await load(DATA);
+  const find = PR.yanmoMarks._findIn;
+  assert.deepEqual([...find("甲乙丙丁。甲乙丙丁", "甲乙丙丁", "。")], [5, 9]);
+  assert.deepEqual([...find("注意力 机制，让训练更容易并行。", "注意力机制让训练更容易并行")], [0, 15]);
+  assert.equal(find("abc", "zzzz"), null);
+});
+
+test("the third tab shows the form with an estimate of the calls", async () => {
+  const { node, posts } = await load(DATA);
+  assert.match(node.innerHTML, /data-ya-view="marks" aria-selected="true"/);
+  assert.match(node.innerHTML, /id="ymForm"/);
+  assert.match(node.innerHTML, /大约调用 6 次模型，发约 36000 字正文/, "standard density over the whole paper");
+  assert.match(node.innerHTML, /<option value="s3">III 方法<\/option>/);
+  assert.match(node.innerHTML, /value="standard" checked/);
+  assert.equal(posts.length, 0, "nothing starts by itself");
+});
+
+test("start sends the density, section and model; changing them updates the estimate", async () => {
+  const cost = { textContent: "" };
+  const r = await load(DATA, { fields: { "#ymModel": { value: "neon" } }, nodeFields: { "#ymCost": cost },
+    post: () => ({ run: { state: "running", done: 1, total: 3, found: 4, model: "Neon", started: "" }, items: [] }) });
+  r.fire("change", { id: "ymSection", value: "s3" });
+  r.fire("change", { name: "ymLevel", value: "detailed" });
+  assert.match(cost.textContent, /大约调用 3 次模型，发约 8800 字正文/);
+  r.fire("submit", { id: "ymForm", querySelector: () => null });
+  for (let i = 0; i < 3; i++) await new Promise((res) => setImmediate(res));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1))), ["/start", { level: "detailed", section: "s3", model: "neon" }]);
+  assert.match(r.node.innerHTML, /正在划线…第 1\/3 段，已提出 4 条/);
+  assert.equal(r.storage.getItem("yanmo-marks-level"), "detailed", "the density is remembered");
+});
+
+test("pending marks are listed by section with filters and bulk actions", async () => {
+  const { node } = await load({ ...DATA, items: ITEMS, counts: { pending: 2, accepted: 1, rejected: 0 }, run: { state: "done", found: 2 } });
+  assert.doesNotMatch(node.innerHTML, /id="ymForm"/, "the list replaces the form");
+  assert.match(node.innerHTML, /data-ym="again"/);
+  assert.match(node.innerHTML, /<li class="ym-sec">I 引言<\/li>/);
+  assert.match(node.innerHTML, /class="ym-item c-yellow"/);
+  assert.match(node.innerHTML, /class="ym-item c-green"/);
+  assert.match(node.innerHTML, /全部接受 2 条/);
+  assert.match(node.innerHTML, /已接受 1 条，不要 0 条/);
+});
+
+test("accepting commits a highlight like a manual one, records it, and can be undone", async () => {
+  const after = { ...DATA, items: [ITEMS[1]], counts: { pending: 1, accepted: 1, rejected: 0 } };
+  const r = await load({ ...DATA, items: ITEMS, counts: { pending: 2 } }, { post: (p) => (/mark$/.test(p) ? after : {}) });
+  await r.click({ ym: "accept" }, "m1");
+  assert.equal(r.saved.length, 1);
+  const note = r.saved[0];
+  assert.deepEqual({ ...note, ai: { ...note.ai } }, { id: "n1", anchor: "p1", key: "p1", kind: "highlight", color: "yellow", body: "", created: "2026-12-04T10:00:00+08:00",
+    ai: { model: "Neon", mark: "m1" }, start: 0, quote: "完全用注意力取代了循环结构", prefix: "Transformer ", suffix: "。" });
+  const mark = r.posts.find((p) => p[0] === "/mark");
+  assert.deepEqual(JSON.parse(JSON.stringify(mark[1])), { ids: ["m1"], status: "accepted", notes: { m1: "n1" } });
+  assert.match(r.toasts.at(-1), /已划线 \[撤销\]/);
+  assert.doesNotMatch(r.node.innerHTML, /data-id="m1"/, "the accepted one leaves the list");
+  r.PR.lastAction.fn();
+  await new Promise((res) => setImmediate(res));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.commits.at(-1))), { op: "note_del", id: "n1" });
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1)[1])), { ids: ["m1"], status: "pending" });
+});
+
+test("the reason goes into the note only when asked", async () => {
+  const r = await load({ ...DATA, items: ITEMS }, { fields: { "#ymWhy": { checked: true } }, post: () => ({ items: [] }) });
+  await r.click({ ym: "accept-all" });
+  assert.deepEqual(r.saved.map((n) => [n.color, n.body]), [["yellow", "核心主张"], ["green", "结构"]]);
+  assert.match(r.toasts.at(-1), /已接受 2 条划线/);
+});
+
+test("filtering narrows the bulk actions; discarding can be undone", async () => {
+  const r = await load({ ...DATA, items: ITEMS }, { post: (p, b) => ({ items: b.status === "rejected" ? [ITEMS[0]] : ITEMS }) });
+  await r.click({ ym: "filter", type: "method" });
+  assert.match(r.node.innerHTML, /接受这一类 1 条/);
+  assert.doesNotMatch(r.node.innerHTML, /data-id="m1"/);
+  await r.click({ ym: "reject-all" });
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1)[1])), { ids: ["m2"], status: "rejected" });
+  assert.match(r.toasts.at(-1), /已去掉这条 \[撤销\]/);
+});
+
+test("a run in progress shows the part being read; web articles are not supported", async () => {
+  const r = await load({ ...DATA, run: { state: "running", done: 2, total: 6, found: 9, model: "Neon", started: "" } });
+  assert.match(r.node.innerHTML, /正在划线…第 2\/6 段，已提出 9 条，用 Neon/);
+  assert.match(r.node.innerHTML, /data-ym="cancel"/);
+  assert.match(r.node.innerHTML, /data-ya-view="marks"[^>]*>智能划线 <span class="spin"/);
+  const w = await load({ ...DATA, web: true });
+  assert.match(w.node.innerHTML, /网页文章暂时不能智能划线/);
+  assert.doesNotMatch(w.node.innerHTML, /ymForm/);
+});
+
+test("when the filtered kind runs out the list goes back to all; empty kinds can't be picked", async () => {
+  const r = await load({ ...DATA, items: ITEMS }, { post: () => ({ items: [ITEMS[0]] }) });
+  await r.click({ ym: "filter", type: "method" });
+  await r.click({ ym: "accept-all" });
+  assert.match(r.node.innerHTML, /全部接受 1 条/, "back to all");
+  assert.match(r.node.innerHTML, /data-id="m1"/);
+  assert.match(r.node.innerHTML, /data-type="method" disabled/);
+  assert.doesNotMatch(r.node.innerHTML, /data-type="key" disabled/);
+});

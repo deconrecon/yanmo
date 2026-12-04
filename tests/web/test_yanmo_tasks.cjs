@@ -148,3 +148,16 @@ test("an AI map is listed under its own name", async () => {
   const done = await load({ tasks: [Object.assign({}, run, { state: "done", finished: ago(1), cancel: false })], running: 0 });
   assert.match(done.toasts[0].html, /AI 导图做完了：注意力/);
 });
+
+test("smart highlights show the part being read and how many were suggested", async () => {
+  const run = { kind: "marks", id: "x1", title: "", paper: { title_zh: "注意力" }, state: "running", stage: "", started: ago(1), model: "Neon",
+    done: 2, total: 5, count: 7, url: "/read/x1?panel=analysis&view=marks", cancel: true };
+  const { PR } = await load({ tasks: [run], running: 1 });
+  const html = PR.yanmoTasks.panelHtml();
+  assert.match(html, /yt-kind">智能划线/);
+  assert.match(html, /正在划线…第 2\/5 段 · 已 1 分钟 · Neon/);
+  assert.match(html, /data-yt-cancel="marks:x1">取消/);
+  const done = await load({ tasks: [Object.assign({}, run, { state: "done", finished: ago(1), cancel: false })], running: 0 });
+  assert.match(done.PR.yanmoTasks.panelHtml(), /提出 7 条，等你确认/);
+  assert.match(done.toasts[0].html, /智能划线做完了：注意力/);
+});

@@ -77,6 +77,26 @@ def remember(ws, code: str | None) -> None:
     ws.update("paper", apply)
 
 
+def switch(ws, code: str | None) -> str:
+    """研墨：整篇改译成另一种语言之前调用。把论文记的译文语言改成 code，返回规范写法。
+    换了语言就清掉术语表：它是旧语言的译法，翻译提示词要求“必须沿用”，留着会把旧语言带进新译文；
+    重译时按新语言重新生成。已有的译文、你改过的段落、划线和笔记都不动。"""
+    code = ALIASES.get(code, code)
+    if code not in TARGETS:
+        from ..app.i18n import tr  # 跟 reply_lang 一样按需导入
+        raise ValueError(tr("不认识的译文语言：{code}", code=str(code)[:20]))
+
+    def apply(paper):
+        meta = paper.setdefault("meta", {})
+        translated = any(b.get("zh") or b.get("caption_zh") for b in paper.get("blocks", []))
+        before = recorded(meta) or ("zh" if meta.get("title_zh") or translated else "")
+        meta["target"] = code
+        if before and before != code:
+            paper["glossary"] = []
+    ws.update("paper", apply)
+    return code
+
+
 def chinese(code: str | None) -> bool:
     """简体、繁体都按中文写提示词（中文标点、短标题按字数），繁体再加一条用字要求。"""
     return valid(code) in ("zh", "zh-Hant")

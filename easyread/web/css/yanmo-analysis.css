@@ -42,3 +42,39 @@
 .ya-map-svg.markmap { --markmap-code-bg: var(--surface-2); --markmap-code-color: var(--ink); --markmap-a-color: var(--accent); --markmap-circle-open-bg: var(--surface); font: 13.5px/1.6 var(--ui); }
 .ya-map-svg .markmap-foreign { color: var(--ink); }
 .ya-map-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 智能划线（js/reader/yanmo-marks.js） */
+.ym-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--ink-2); }
+.ym-chip { display: inline-flex; align-items: center; gap: 5px; }
+.ym-chip i, .ym-filter i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.ym-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ym-level { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--rule-2); background: var(--bg); cursor: pointer; }
+.ym-level input { position: absolute; opacity: 0; pointer-events: none; }
+.ym-level b { font-weight: 600; font-size: 13px; }
+.ym-level span { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.ym-level.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ym-level:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ym-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.ym-filter { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--rule-2); background: var(--bg); color: var(--ink-2); font: 12px var(--ui); cursor: pointer; }
+.ym-filter.on { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+.ym-filter:disabled { opacity: .45; cursor: default; }
+.ym-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; }
+.ym-why-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-3); }
+.ym-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ym-sec { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-top: 6px; }
+.ym-item { padding: 8px 10px; border-radius: 9px; background: var(--surface); box-shadow: inset 3px 0 0 var(--mk, var(--hl-yellow)), inset 0 0 0 1px var(--rule); }
+.ym-item.c-yellow { --mk: var(--hl-yellow); } .ym-item.c-green { --mk: var(--hl-green); } .ym-item.c-blue { --mk: var(--hl-blue); } .ym-item.c-pink { --mk: var(--hl-pink); }
+.ym-item.on { box-shadow: inset 3px 0 0 var(--mk), inset 0 0 0 1.5px var(--accent); }
+.ym-quote { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0 0 0 4px; color: var(--ink); font: 14px/1.7 var(--reader-zh); cursor: pointer; }
+.ym-quote:hover { color: var(--accent); }
+.ym-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--mk); font: 11px/18px var(--ui); color: var(--ink-2); vertical-align: 1px; }
+.ym-why { margin: 4px 0 0 4px; font-size: 12.5px; color: var(--ink-3); }
+.ym-acts { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 4px; }
+.ym-page { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
+.ym-done { margin: 10px 0 0; font-size: 12px; color: var(--ink-3); }
+/* 正文里待确认的预览：浅底色加虚线，和正式划线区分开 */
+::highlight(ym-yellow) { background-color: rgba(236, 196, 92, .16); text-decoration: underline dashed rgba(196, 150, 40, .9); }
+::highlight(ym-green) { background-color: rgba(120, 190, 120, .14); text-decoration: underline dashed rgba(70, 150, 70, .9); }
+::highlight(ym-blue) { background-color: rgba(110, 160, 230, .14); text-decoration: underline dashed rgba(60, 120, 210, .9); }
+::highlight(ym-pink) { background-color: rgba(235, 130, 160, .14); text-decoration: underline dashed rgba(210, 80, 120, .9); }
+::highlight(ym-focus) { background-color: rgba(236, 196, 92, .42); }

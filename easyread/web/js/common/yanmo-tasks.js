@@ -10,7 +10,7 @@
   const FRESH_MS = 10 * 60 * 1000;  // 结束超过这么久才看到的，不再弹提示，只在按钮上标出来
   const M = { tasks: [], running: 0, open: false, timer: 0, busy: false, again: false };
 
-  const kindName = (t) => ({ path: PR.t("阅读路径"), analysis: PR.t("深度剖析"), mindmap: PR.t("AI 导图"), translate: PR.t("翻译"), read: PR.t("整理原文"),
+  const kindName = (t) => ({ path: PR.t("阅读路径"), analysis: PR.t("深度剖析"), mindmap: PR.t("AI 导图"), marks: PR.t("智能划线"), translate: PR.t("翻译"), read: PR.t("整理原文"),
     figures: PR.t("译图") }[t.kind] || PR.t("后台任务"));
   const key = (t) => t.kind + ":" + t.id;
   const runKey = (t) => key(t) + "@" + (t.finished || "");  // 同一篇再剖析、同一条路径重排：按结束时间算新的一次，照样提示
@@ -99,11 +99,13 @@
           esc(t.total ? PR.t("第 {done} / {total} 页", { done: t.done, total: t.total }) : t.stage || PR.t("正在开始")) + "</span>" +
           (t.total ? '<span class="yt-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' : "");
       }
-      const stage = { analysis: PR.t("正在剖析…"), mindmap: PR.t("正在生成导图…") }[t.kind] || PR.t("正在生成…");
+      const stage = t.kind === "marks" && t.total ? PR.t("正在划线…第 {done}/{total} 段", { done: t.done || 0, total: t.total })  // 研墨 4c
+        : { analysis: PR.t("正在剖析…"), mindmap: PR.t("正在生成导图…"), marks: PR.t("正在划线…") }[t.kind] || PR.t("正在生成…");
       const bits = [t.stage || stage, elapsed(t.started), t.model].filter(Boolean);
       return '<span class="yt-meta"><span class="spin" aria-hidden="true"></span> ' + esc(bits.join(" · ")) + "</span>";
     }
-    if (t.state === "done") return '<span class="yt-meta ok">' + esc((t.kind === "path" ? PR.t("排好了，{n} 篇", { n: t.count || 0 }) : PR.t("做完了")) + " · " + when) + "</span>";
+    if (t.state === "done") return '<span class="yt-meta ok">' + esc((t.kind === "path" ? PR.t("排好了，{n} 篇", { n: t.count || 0 })
+      : t.kind === "marks" ? PR.t("提出 {n} 条，等你确认", { n: t.count || 0 }) : PR.t("做完了")) + " · " + when) + "</span>";
     if (t.state === "cancelled") return '<span class="yt-meta">' + esc(PR.t("已取消") + " · " + when) + "</span>";
     return '<span class="yt-meta bad">' + esc((t.error || PR.t("出错了")) + " · " + when) + "</span>";
   }
@@ -162,8 +164,8 @@
   function go(t) {
     addTo(VIEWED, [runKey(t)]);
     close();
-    if ((t.kind === "analysis" || t.kind === "mindmap") && location.pathname === "/read/" + t.id && PR.yanmoAnalysis) {  // 就在这篇的阅读页：直接展开面板
-      PR.yanmoAnalysis.open(t.kind === "mindmap" ? "map" : "deep");
+    if ((t.kind === "analysis" || t.kind === "mindmap" || t.kind === "marks") && location.pathname === "/read/" + t.id && PR.yanmoAnalysis) {  // 就在这篇的阅读页：直接展开面板
+      PR.yanmoAnalysis.open({ mindmap: "map", marks: "marks" }[t.kind] || "deep");
       renderButton();
       return;
     }

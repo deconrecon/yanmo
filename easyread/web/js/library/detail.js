@@ -210,6 +210,7 @@
       ]),
       { label: PR.t("打开所在文件夹"), icon: "folder", fn: () => PR.api("/api/p/" + id + "/reveal", { method: "POST", body: {} }).catch((e) => PR.toast(PR.esc(e.message))) },
       { label: PR.t("全部重新翻译"), icon: "redo", fn: () => retranslateAll(i) },
+      ...(i.done_pages > i.en_pages ? [{ label: PR.t("翻译成其他语言…"), icon: "redo", fn: () => PR.yanmoRetarget({ id, pages: i.pages, target: PR.yanmoPaperTarget(i) }).then((t) => { if (t) L.load(); }) }] : []),  // 研墨
       { label: PR.t("翻译记录"), icon: "log", fn: async () => { const r = await PR.api("/api/p/" + id + "/log"); PR.showText(PR.t("翻译记录"), r.text); } },
       "-",
       { label: PR.t("移到回收站"), icon: "trash", fn: async () => {

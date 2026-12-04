@@ -1,0 +1,104 @@
+/* 研墨：整篇改译成别的语言。入口在文献库“更多”菜单和阅读页目录栏的“说明”里。
+   比如繁体译好了想要简体：选一种语言，全部页重新翻译；服务端（langs.switch）先把论文记的译文语言改掉，
+   旧语言的术语表清掉，之后问 AI、单段重译也都按新语言。要消耗模型额度，和整篇翻译一次差不多。
+   你改过的段落保留你写的版本（标“译者稿有更新”），划在译文上的划线可能对不上新译文，笔记和划线本身都保留。
+   简体、繁体互换时默认“直接转换”（服务端 zhconv，OpenCC），几秒做完、不调模型；阅读页转完整页重载。
+   默认只换字形；换用语是可选的，OpenCC 的词表会改错术语（范式↔正規化），所以不默认勾。 */
+(function (PR) {
+  "use strict";
+  const NEXT = { zh: "zh-Hant", "zh-Hant": "zh" };  // 默认选中：简繁互换，其他语言换成简体
+  const ZH = ["zh", "zh-Hant"];
+  const AFTER = "yanmo-retarget-toast";  // 阅读页转完重载，提示放到重载以后
+
+  try {
+    const msg = sessionStorage.getItem(AFTER);
+    if (msg) { sessionStorage.removeItem(AFTER); setTimeout(() => PR.toast(PR.esc(msg)), 800); }
+  } catch (e) { /* 存储不可用就不提示 */ }
+  PR.yanmoToastAfterReload = (msg) => { try { sessionStorage.setItem(AFTER, msg); } catch (e) { /* 同上 */ } };
+
+  /* 论文现在的译文语言：记了的用记的，没记但有中文标题的旧论文是简体，没译过返回空 */
+  PR.yanmoPaperTarget = (meta) => {
+    meta = meta || {};
+    return meta.target ? PR.canonTarget(meta.target) : meta.title_zh ? "zh" : "";
+  };
+  const nameOf = (code) => (PR.TARGETS.find(([k]) => k === code) || [code, code])[1];
+
+  /* info：{id, pages: 总页数, target: 现在的译文语言}。开始重译返回新语言，直接转换完返回 {converted: 新语言, message}，取消返回空 */
+  PR.yanmoRetarget = function (info) {
+    const now = PR.canonTarget(info.target) || "zh";
+    const choices = PR.TARGETS.filter(([k]) => k !== now);
+    const pick = NEXT[now] || "zh";
+    return new Promise((resolve) => {
+      const canConvert = ZH.includes(now);
+      const phrases = now === "zh" ? PR.t("连用语一起换成台湾用法（软件→軟體、数据→資料）") : PR.t("连用语一起换成大陆用法（軟體→软件、資料→数据）");
+      const risk = now === "zh" ? PR.t("不勾只换字形，用词照旧，不会改错意思。勾上会顺带换用语，但词表不看上下文，可能改错术语，比如“范式”变“正規化”、“参数”变“引數”。")
+        : PR.t("不勾只换字形，用词照旧，不会改错意思。勾上会顺带换用语，但词表不看上下文，可能改错术语，比如“正規化”变“范式”、“向量”变“矢量”。");
+      const mode = (value, title, note, on) => '<label class="yr-mode"><input type="radio" name="yrMode" value="' + value + '"' + (on ? " checked" : "") + "><span><b>" +
+        PR.esc(title) + "</b><small>" + PR.esc(note) + "</small></span></label>";
+      const box = PR.el("div", { class: "dialog-backdrop open translation-dialog yanmo-retarget" },
+        '<div class="dialog" role="dialog" aria-modal="true" aria-label="' + PR.esc(PR.t("翻译成其他语言")) + '"><h2>' + PR.esc(PR.t("翻译成其他语言")) + "</h2>" +
+        '<p class="hint">' + PR.esc(PR.t("现在的译文是{lang}。", { lang: nameOf(now) })) + "</p>" +
+        '<label class="yr-row"><span>' + PR.esc(PR.t("译成")) + '</span><select class="input" data-yr-target>' +
+        choices.map(([k, v]) => '<option value="' + k + '"' + (k === pick ? " selected" : "") + ">" + PR.esc(v) + "</option>").join("") + "</select></label>" +
+        (canConvert ? '<div class="yr-modes" role="radiogroup" aria-label="' + PR.esc(PR.t("方式")) + '" data-yr-modes>' +
+          mode("convert", PR.t("直接转换"), PR.t("几秒做完，不调模型、不花额度"), true) +
+          mode("translate", PR.t("用模型重新翻译"), PR.t("要消耗模型额度，和整篇翻译一次差不多"), false) + "</div>" : "") +
+        '<div data-yr-convert><label class="yr-check"><input type="checkbox" data-yr-phrases>' + PR.esc(phrases) + "</label>" +
+        '<ul class="hint yr-notes"><li>' + PR.esc(risk) + "</li>" +
+        "<li>" + PR.esc(PR.t("一并转换你改过的段落、划线和笔记挂的原话、页边讨论、AI 剖析和智能划线；你写的笔记正文不动。")) + "</li>" +
+        "<li>" + PR.esc(PR.t("嵌着译文的图片转不了，会改回显示原图和文字译文。")) + "</li>" +
+        "<li>" + PR.esc(PR.t("转换前的文件备份在论文目录的 history 文件夹里。")) + "</li></ul></div>" +
+        '<div data-yr-translate><p class="hint">' + PR.esc(PR.t("全部 {n} 页重新翻译，消耗的模型额度和整篇翻译一次差不多。", { n: info.pages || "?" })) + "</p>" +
+        '<ul class="hint yr-notes"><li>' + PR.esc(PR.t("你改过的段落保留你写的版本，旁边会标“译者稿有更新”，点开可以换成新译文。")) + "</li>" +
+        "<li>" + PR.esc(PR.t("划在译文上的划线可能对不上新译文；笔记和划线本身都保留。")) + "</li>" +
+        "<li>" + PR.esc(PR.t("术语表按新语言重新生成。")) + "</li></ul>" +
+        PR.translationExtraHtml() + "</div>" +
+        '<div class="actions"><button class="btn" data-yr-cancel>' + PR.esc(PR.t("取消")) + '</button><button class="btn primary" data-yr-go>' + PR.esc(PR.t("开始翻译")) + "</button></div></div>");
+      document.body.appendChild(box);
+      const $ = (sel) => box.querySelector(sel);
+      const converting = () => canConvert && ZH.includes($("[data-yr-target]").value) && ($('input[name="yrMode"]:checked') || {}).value === "convert";
+      const update = () => {
+        const conv = converting();
+        if ($("[data-yr-modes]")) $("[data-yr-modes]").hidden = !ZH.includes($("[data-yr-target]").value);
+        $("[data-yr-convert]").hidden = !conv;
+        $("[data-yr-translate]").hidden = conv;
+        $("[data-yr-go]").textContent = conv ? PR.t("开始转换") : PR.t("开始翻译");
+      };
+      box.addEventListener("change", update);
+      update();
+      let busy = false, downOnBackdrop = false;
+      const close = (value) => { if (busy) return; document.removeEventListener("keydown", onKey, true); box.remove(); resolve(value); };
+      const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(""); } };
+      document.addEventListener("keydown", onKey, true);
+      box.addEventListener("pointerdown", (e) => { downOnBackdrop = e.target === box; });
+      box.addEventListener("click", async (e) => {
+        if ((e.target === box && downOnBackdrop) || e.target.closest("[data-yr-cancel]")) return close("");
+        if (!e.target.closest("[data-yr-go]") || busy) return;
+        const target = $("[data-yr-target]").value;
+        const extra = ($("[data-translation-extra]") || {}).value || "";
+        const conv = converting();
+        busy = true;
+        box.querySelectorAll("button, select, textarea, input").forEach((el) => { el.disabled = true; });
+        try {
+          if (conv) {
+            const r = await PR.api("/api/p/" + info.id + "/yanmo-convert", { method: "POST", body: { target, phrases: $("[data-yr-phrases]").checked } });
+            const message = PR.t("已转成{lang}，共 {n} 块译文", { lang: nameOf(target), n: (r.count || {}).blocks || 0 });
+            busy = false;
+            close({ converted: target, message });
+            PR.toast(PR.esc(message));
+            return;
+          }
+          await PR.api("/api/p/" + info.id + "/translate", { method: "POST", body: { pages: "1-" + info.pages, target, translation_extra: extra.trim() } });
+          busy = false;
+          close(target);
+          PR.toast(PR.t("已开始翻译成{lang}，译好的页就地替换", { lang: nameOf(target) }));
+        } catch (err) {
+          busy = false;
+          box.querySelectorAll("button, select, textarea, input").forEach((el) => { el.disabled = false; });
+          PR.toast(PR.esc(err.message));
+        }
+      });
+      box.querySelector("[data-yr-target]").focus();
+    });
+  };
+})(window.PR);

@@ -15,6 +15,7 @@
   }
   const fullText = (root) => textNodes(root).map((t) => t.data).join("");
   PR.fullText = fullText;
+  PR.anchorTextNodes = textNodes;  // 研墨：智能划线按同样的文字算位置（yanmo-marks.js）
 
   function offsetOf(root, container, offset) {
     let pos = 0;

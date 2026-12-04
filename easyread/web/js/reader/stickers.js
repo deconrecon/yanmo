@@ -364,8 +364,10 @@
   }
   function transform(s, sr, host) {
     const b=document.getElementById("b-"+s.anchor); if (!b) return null;
-    const r=b.getBoundingClientRect(), scale=r.width/s.ref[0];
-    if (!r.width || !r.height || PR.hashText(b.innerText || "")!==s.textHash || !Number.isFinite(scale) || scale<=0) return null;
+    const r=b.getBoundingClientRect(), scale=r.width/s.ref[0], sy=r.height/s.ref[1];
+    if (!r.width || !r.height || !Number.isFinite(scale) || scale<=0) return null;
+    // 研墨：简繁转换后标了 rehash 的，宽高比对得上才认（见 ink.js 的 PR.inkTextOk）
+    if (PR.hashText(b.innerText || "")!==s.textHash && !(s.rehash && Math.abs(scale-sy) <= Math.max(scale,sy)*.05 && PR.inkTextOk(s,b,"sticker"))) return null;
     return { x:r.left-sr.left+s.x*scale, y:r.top-sr.top+host.scrollTop+s.y*scale, scale };
   }
   PR.renderStickers = (svg,sr,host,phase) => {

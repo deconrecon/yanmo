@@ -266,6 +266,9 @@ class Handler(BaseHTTPRequestHandler):
             if action == "yanmo-analysis":  # 研墨：AI 剖析面板（深度剖析、AI 导图、运行情况、可选的模型）
                 from ..yanmo import analysis
                 return self._json(200, analysis.panel(ws, config.load()))
+            if action == "yanmo-marks":  # 研墨：智能划线（待确认的划线、运行情况、各强度要调用几次）
+                from ..yanmo import marks
+                return self._json(200, marks.panel(ws, config.load()))
             if action == "state":
                 opened = {"last_opened": now_iso()}
                 if (ws.load("item") or {}).get("status", "unread") == "unread":  # 打开过就算在读
@@ -460,6 +463,15 @@ class Handler(BaseHTTPRequestHandler):
                        "delete": lambda: analysis.delete(lib, ws.id, kind)}.get(parts[5])
                 if act:
                     return self._json(200, act())
+            if parts[4] == "yanmo-marks" and len(parts) == 6:  # 研墨：智能划线 start / cancel / mark
+                from ..yanmo import marks
+                act = {"start": lambda: marks.start(lib, ws.id, body), "cancel": lambda: marks.cancel(lib, ws.id),
+                       "mark": lambda: marks.mark(lib, ws.id, body)}.get(parts[5])
+                if act:
+                    return self._json(200, act())
+            if parts[4] == "yanmo-convert" and len(parts) == 5:  # 研墨：译文简体、繁体直接互转（OpenCC）
+                from ..yanmo import zhconv
+                return self._json(200, zhconv.convert(ws, body))
             res = paper_api.post(app, ws, parts, body)
             if res is not None:
                 return self._json(200, res)

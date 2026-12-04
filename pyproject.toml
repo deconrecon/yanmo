@@ -14,6 +14,7 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "truststore>=0.10",
   "certifi>=2024.8.30",
+  "opencc-python-reimplemented>=0.1.7,<0.2",  # 研墨：译文简体、繁体直接互转（纯 Python，约 0.5 MB）
 ]
 
 [project.scripts]

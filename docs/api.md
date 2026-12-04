@@ -48,9 +48,15 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 研墨的“仅本地模型”用 `GET /api/yanmo/local-only` 读取标记：`categories`（标了的分类）、`papers`（单篇标了的论文 ID）、`model` 和 `model_id`（仅本地论文改用的本地模型，没有时为空）。改标记用 `POST /api/yanmo/local-only`，传 `{"paper": ID, "on": true|false}`、`{"category": 分类名, "on": true|false}` 或分类改名后的 `{"rename": [旧名, 新名]}`，返回同样的内容。标了的论文发给模型时只走本地模型；`/api/library/ask` 用云端模型时跳过这些论文，返回里的 `local_skipped` 是跳过的篇数。
 
-研墨的顶栏“任务”按钮用 `GET /api/yanmo/tasks` 取后台任务：`{"tasks": [{kind, id, title, paper, state, stage, error, started, finished, model, done, total, url, cancel}…], "running": 在跑的个数}`，`kind` 是 `translate`、`read`、`figures`（整篇翻译、整理原文、译图）、`path`（阅读路径）、`analysis`（深度剖析）或 `mindmap`（AI 导图），在跑的在前，后面是 24 小时内结束的。停一个任务用 `POST /api/yanmo/tasks/cancel`，传 `{"kind", "id"}`。
+研墨的顶栏“任务”按钮用 `GET /api/yanmo/tasks` 取后台任务：`{"tasks": [{kind, id, title, paper, state, stage, error, started, finished, model, done, total, url, cancel}…], "running": 在跑的个数}`，`kind` 是 `translate`、`read`、`figures`（整篇翻译、整理原文、译图）、`path`（阅读路径）、`analysis`（深度剖析）、`mindmap`（AI 导图）或 `marks`（智能划线，另带 `done`、`total` 段数和提出的条数 `count`），在跑的在前，后面是 24 小时内结束的。停一个任务用 `POST /api/yanmo/tasks/cancel`，传 `{"kind", "id"}`。
 
 阅读页“AI 剖析”面板用 `GET /api/p/{id}/yanmo-analysis` 取上一份深度剖析（`deep`）和 AI 导图（`map`）、各自最近一次运行（`deep_run`、`map_run`）、能选的模型（`models`，仅本地的论文只列本地模型）和各自默认选哪张（`defaults: {deep, map}`，`default` 同 `defaults.deep`）。`POST /api/p/{id}/yanmo-analysis/start` 传 `{"kind": "deep"|"map", "focus": 关注点（只有深度剖析用）, "model": 卡片 id}`（都可不填，`kind` 默认 `deep`，模型不填用设置里给“深度剖析”或“AI 导图”选的），马上返回，后台去做；`/cancel`、`/delete` 传 `{"kind"}`，分别取消、删掉那一种（在跑时不能删）。
+
+阅读页“AI 剖析”的智能划线用 `GET /api/p/{id}/yanmo-marks` 取运行情况（`run`）、待确认的候选（`items`，按文中顺序）、各状态条数（`counts: {pending, accepted, rejected}`）、按强度估的调用次数（`plan: {all: {chars, concise, standard, detailed}, sections: [{id, label, level, chars, …}]}`）、能选的模型（`models`、`default`、`local_only`，规则同 AI 剖析）和是不是网页文章（`web`，网页文章暂不支持）。`POST /api/p/{id}/yanmo-marks/start` 传 `{"level": "concise"|"standard"|"detailed", "section": 章节 id（空是全文）, "model": 卡片 id}`，马上返回，后台分段去做；`/cancel` 停下（已提出的留着）；`/mark` 传 `{"ids": [...], "status": "accepted"|"rejected"|"pending", "notes": {条目 id: 划线 id}}`，记下接受、不要或撤销。接受时页面先像手动划线一样提交划线（`note` 操作，`kind: "highlight"`，另带 `ai: {model, mark}`），再调 `/mark`。
+
+研墨的“翻译成其他语言”在简体、繁体之间可以直接转换：`POST /api/p/{id}/yanmo-convert` 传 `{"target": "zh"|"zh-Hant", "phrases": false}`，用 OpenCC 当场转好，返回 `{"target", "from", "count": {blocks, edits, notes, ink, discussion, analysis, marks}, "backup": "history/zhconv-时间"}`。`phrases: true` 连用语一起换（软件↔軟體），默认只换字形。论文现在不是简体或繁体、已经是目标语言、或有翻译、剖析、智能划线在跑时报错，不改任何文件。转什么、不转什么见[数据格式](data-format.md)。
+
+研墨的“翻译成其他语言”用模型重译时沿用整篇翻译接口 `POST /api/p/{id}/translate`：传 `{"pages": "1-总页数", "target": "zh"|"zh-Hant"|"en"|…}`（只在写明 `pages` 时认 `target`，也认 `zh-TW`、`zh-CN` 等写法）。服务端先把论文记的译文语言改成 `target`，语言变了就清空旧语言的术语表，再排队重译这些页；这篇已有任务在排队或运行时报错，语言不改。
 
 单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
 
