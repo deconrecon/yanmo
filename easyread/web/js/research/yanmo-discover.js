@@ -9,15 +9,18 @@
   const TABS = { board: "#ybPaneBoard", find: "#ybPaneFind", candidates: "#ybPaneCands", path: "#ybPanePath" };  // path：阅读路径（yanmo-path.js）
   const SAVED = "yanmo-discover";
   const D = {
-    tab: "board", q: "", from: "", to: "", oa: false, sort: "relevance",
+    tab: "board", sub: "", q: "", from: "", to: "", oa: false, sort: "relevance",
     results: [], total: 0, page: 0, source: "", notice: "", searched: false, loading: false, error: "", more: false,
     key: { has_key: false, hint: "" }, why: "", cands: [], candsLoaded: false, candQ: "", hideImported: false, restorePages: 0,
   };
 
   /* ---------- 标签页 ---------- */
   function showTab(name, focus) {
+    let sub = "";
+    [name, sub = ""] = String(name || "").split("/");  // #path/<id>：任务按钮的“查看”直接打开那一份阅读路径
     if (!TABS[name]) name = "board";
     D.tab = name;
+    D.sub = sub;
     document.querySelectorAll(".yb-tab").forEach((t) => {
       const on = t.dataset.tab === name;
       t.setAttribute("aria-selected", on ? "true" : "false");
@@ -28,7 +31,7 @@
     history.replaceState(history.state, "", name === "board" ? location.pathname + location.search : "#" + name);
     if (name === "find") { renderFind(); if (D.restorePages) restore(); }
     if (name === "candidates") { renderCands(); loadCands(); }
-    if (name === "path" && PR.yanmoPath) PR.yanmoPath.show();
+    if (name === "path" && PR.yanmoPath) PR.yanmoPath.show(sub);
   }
 
   /* ---------- 一篇论文的卡片（搜索结果和候选清单共用） ---------- */

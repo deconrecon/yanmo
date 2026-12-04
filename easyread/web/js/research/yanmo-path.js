@@ -51,6 +51,7 @@
       if (P.cur.state === "done") PR.toast(PR.t("阅读路径排好了：{topic}", { topic: esc(P.cur.topic) }));
     }
     P.wasRunning = running;
+    if (P.cur && !running && PR.yanmoTasks && !$("#ybPanePath").hidden) PR.yanmoTasks.seen("path", P.cur.id);  // 结果就在眼前，任务按钮不用再提示
     render();
     if (running) P.timer = setTimeout(() => { if (P.curId === id) open(id); }, 2000);
   }
@@ -280,15 +281,16 @@
   }
 
   let started = false;
-  async function show() {
+  async function show(want) {  // want：地址是 #path/<id> 时（任务按钮“查看”）打开那一份
     if (!started) {
       started = true;
       render();
       await Promise.all([loadSide(), loadList()]);
       const running = P.list.find((r) => r.state === "running");
-      return open(running ? running.id : P.list[0] ? P.list[0].id : "");
+      return open(want && P.list.some((r) => r.id === want) ? want : running ? running.id : P.list[0] ? P.list[0].id : "");
     }
     await loadSide();  // 回到这一页：文献库的进度可能变了
+    if (want && want !== P.curId) { await loadList(); return open(want); }
     render();
   }
 
@@ -302,6 +304,7 @@
       P.list.unshift(Object.assign({ count: 0 }, row));
       P.wasRunning = true;
       await open(row.id);
+      if (PR.yanmoTasks) PR.yanmoTasks.refresh();
     } catch (e) {
       PR.toast(PR.t("没开始：{msg}", { msg: esc(e.message) }));
       $("#ypGo").disabled = false;
@@ -330,7 +333,7 @@
     const a = e.target.closest("[data-yp]");
     if (!a) return;
     const act = a.dataset.yp, s = a.dataset.ref ? stepOf(a.dataset.ref) : null;
-    if (act === "cancel") { await PR.api("/api/yanmo/paths/cancel", { method: "POST", body: { id: P.curId } }).catch(() => {}); open(P.curId); }
+    if (act === "cancel") { await PR.api("/api/yanmo/paths/cancel", { method: "POST", body: { id: P.curId } }).catch(() => {}); await open(P.curId); if (PR.yanmoTasks) PR.yanmoTasks.refresh(); }
     else if (act === "again") { $("#ypTopic").value = P.cur.topic; $("#ypGoal").value = P.cur.goal || ""; generate(); }
     else if (act === "import" && s) location.href = "/?import=" + encodeURIComponent(importRef(s));
     else if (act === "up" && s) move(s.ref, -1);
@@ -400,5 +403,5 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && started && P.curId && !$("#ybPanePath").hidden) show(); });
 
   PR.yanmoPath = { state: P, show, bodyHtml, info };  // yanmo-discover.js 切到这个标签页时调 show；测试也用
-  if (PR.yanmoDiscover && PR.yanmoDiscover.state.tab === "path") show();  // 打开时地址就是 #path
+  if (PR.yanmoDiscover && PR.yanmoDiscover.state.tab === "path") show(PR.yanmoDiscover.state.sub);  // 打开时地址就是 #path 或 #path/<id>
 })(window.PR);

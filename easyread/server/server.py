@@ -240,6 +240,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, paths.get(lib, pid) if pid else {"paths": paths.listing(lib)})
             except ValueError as e:
                 return self._json(404, {"error": str(e)})
+        if path == "/api/yanmo/tasks":  # 研墨：任务监控（顶栏的“任务”按钮）
+            from ..yanmo import tasks
+            return self._json(200, tasks.overview(lib, app.jobs))
         if path == "/api/agy/usage":  # 研墨：Antigravity 额度
             from ..yanmo import agy_models
             return self._json(200, agy_models.usage(config.load(), fresh=parse_qs(url.query).get("fresh") == ["1"]))
@@ -394,6 +397,10 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/cancel"):
                 return self._json(200, paths.cancel(lib, str(body.get("id") or "")))
             return self._json(200, paths.edit(lib, body) if path.endswith("/edit") else paths.start(lib, body))
+        if path == "/api/yanmo/tasks/cancel":  # 研墨：在任务监控里取消阅读路径、停翻译
+            from ..yanmo import tasks
+            body = json.loads(self._body() or b"{}")
+            return self._json(200, tasks.cancel(lib, app.jobs, str(body.get("kind") or ""), str(body.get("id") or "")))
         if path == "/api/update":  # 开关“自动检查新版本”
             config.save({"check_updates": bool(json.loads(self._body() or b"{}").get("enabled"))})
             return self._json(200, updates.check())

@@ -8,7 +8,7 @@
 选的是本地模型时才放进去，否则跳过并告诉用户跳过了几篇；关掉“AI 可读”的论文不放。
 
 存在文献库的 .yanmo/paths.json：{"paths": [路径, …]}，新的在前，最多留 MAX_PATHS 份。
-路径：{id, topic, goal, model, state: running|done|error|cancelled, stage, error, created, updated,
+路径：{id, topic, goal, model, state: running|done|error|cancelled, stage, error, created, updated, finished: 生成结束的时间,
       considered: 给模型看了几篇, available: 一共有几篇可选, skipped_local: 跳过的仅本地论文数,
       steps: [{ref, title, year, authors, venue, doi, arxiv, url, pdf_url, stage: 0|1|2, role, reason, after: [ref, …]}],
       edited: 用户手动调过}
@@ -296,6 +296,7 @@ def _work(lib_root, pid: str, cfg: dict, topic: str, goal: str, papers: list[dic
             {"state": "error", "stage": "", "error": str(e)[:500] or tr("生成失败")}
     finally:
         _running.pop(pid, None)
+    done["finished"] = now_iso()  # 任务监控按它判断“刚结束”
     try:
         _change(lib_root, pid, lambda r: r.update(done))
     except (ValueError, DataReadError):

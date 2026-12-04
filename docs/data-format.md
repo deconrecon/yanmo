@@ -123,7 +123,9 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 研墨：科研看板的候选清单存在文献库根目录的 `.yanmo/candidates.json`：`{"items": [{"key": "doi:10.…" 或 "arxiv:2411.00640", "title", "authors", "year", "venue", "doi", "arxiv", "url", "pdf_url", "is_oa", "cited", "abstract", "note", "added"}, …]}`，新加的在前，最多 2000 篇。`key` 有 DOI 用 DOI（小写），其次 arXiv 编号，所以从 OpenAlex 和 Crossref 搜到的同一篇对得上。“已在文献库”不存，每次按 DOI、arXiv 编号或标题和文献库对一遍。文件读不出来时报错、不覆盖。查论文用的 OpenAlex Key 不在文献库里，存在应用配置旁边的 `yanmo-openalex.json`（`{"api_key": "…"}`，权限 600）。
 
-研墨：阅读路径存在文献库根目录的 `.yanmo/paths.json`：`{"paths": [{"id", "topic", "goal", "model", "state": "running|done|error|cancelled", "error", "created", "updated", "considered", "available", "skipped_local", "sources": {"library", "candidates"}, "steps": […], "edited"}, …]}`，新的在前，最多 30 份。`steps` 按阅读顺序排，每一步 `{"ref": "lib:论文 id" 或 "cand:候选的 key", "title", "year", "authors", "venue", "doi", "arxiv", "url", "pdf_url", "stage": 0 打基础 | 1 核心方法 | 2 延伸与前沿, "role", "reason", "after": [接着读的 ref…]}`；存一份标题等信息，论文删了、候选移出了也看得懂、能导入。`after` 只能指向排在前面的步骤，手动调顺序时自动去掉排到后面去的。`considered` 是给模型看了几篇（多于 60 篇时按和主题沾边的程度挑），`skipped_local` 是因为模型不是本地的而跳过的仅本地论文数。研墨关掉时还在生成的，下次显示为中断。文件读不出来时报错、不覆盖。
+研墨：阅读路径存在文献库根目录的 `.yanmo/paths.json`：`{"paths": [{"id", "topic", "goal", "model", "state": "running|done|error|cancelled", "error", "created", "updated", "finished", "considered", "available", "skipped_local", "sources": {"library", "candidates"}, "steps": […], "edited"}, …]}`，新的在前，最多 30 份。`steps` 按阅读顺序排，每一步 `{"ref": "lib:论文 id" 或 "cand:候选的 key", "title", "year", "authors", "venue", "doi", "arxiv", "url", "pdf_url", "stage": 0 打基础 | 1 核心方法 | 2 延伸与前沿, "role", "reason", "after": [接着读的 ref…]}`；存一份标题等信息，论文删了、候选移出了也看得懂、能导入。`after` 只能指向排在前面的步骤，手动调顺序时自动去掉排到后面去的。`considered` 是给模型看了几篇（多于 60 篇时按和主题沾边的程度挑），`skipped_local` 是因为模型不是本地的而跳过的仅本地论文数。研墨关掉时还在生成的，下次显示为中断。`finished` 是生成结束（排好、出错、取消）的时间，顶栏的“任务”按钮靠它判断哪些是刚结束的；没有这个字段的（以前版本生成的）不进任务列表。文件读不出来时报错、不覆盖。
+
+研墨：顶栏的“任务”按钮（任务监控）不另存数据：在跑的阅读路径来自 `paths.json`，在跑的整篇翻译来自各篇的 `job.json`。哪些任务已经提示过、看过，记在页面的 localStorage（`yanmo-tasks-notified`、`yanmo-tasks-viewed`），只在这台机器上，几个页面共用。
 
 ## job.json（后台任务状态）
 

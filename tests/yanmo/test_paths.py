@@ -90,6 +90,7 @@ class PathsTest(unittest.TestCase):
         row = paths.start(self.lib, {"topic": "vision transformers", "candidates": True, "library": True})
         out = paths.get(self.lib, row["id"])
         self.assertEqual(out["state"], "done")
+        self.assertTrue(out["finished"], "the task monitor uses it to tell a path just finished")
         refs = [s["ref"] for s in out["steps"]]
         self.assertEqual(refs, ["lib:attn0001", "lib:vit00001", "cand:doi:10.1/swin"], "unknown and repeated ids dropped")
         self.assertEqual([s["stage"] for s in out["steps"]], [0, 2, 1], "stage clamped, bad stage → core")
