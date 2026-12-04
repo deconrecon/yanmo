@@ -1,0 +1,42 @@
+/* 研墨：导出到 Obsidian（yanmo-obsidian.js）：设置页里的那一页，和导出对话框。
+   科研看板没有引 settings.css，所以对话框要用的样式都写在这里。 */
+.yo-intro { margin: 0 0 14px; }
+.yo-note { margin: -6px 0 14px; }
+.yo-props { min-height: 84px; font-family: var(--mono); font-size: 12.5px; resize: vertical; }
+.yo-rules { margin: 0 0 6px; padding-left: 18px; }
+.yo-rules li + li { margin-top: 4px; }
+.yo-status { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
+.yo-status.ok { color: var(--ok); }
+.yo-status.warn { color: #9a6a12; }
+.yo-status.bad { color: var(--danger); }
+.settings-sec code, .yo-rules code { font-size: 12px; }
+
+/* 靠上放：预览列表变长变短时，上面的勾选框不跟着跳 */
+.yanmo-obsidian { z-index: 1000; place-items: start center; }
+.yanmo-obsidian .dialog { width: min(620px, 94vw); max-height: 84vh; overflow: auto; margin-top: 8vh; }
+.yanmo-obsidian h2 { margin: 0 0 6px; }
+.yanmo-obsidian .yo-what { margin: 0 0 4px; font-weight: 600; overflow-wrap: anywhere; }
+.yanmo-obsidian .yo-vault { margin: 0 0 12px; overflow-wrap: anywhere; }
+.yanmo-obsidian .yo-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid var(--rule-2); border-radius: 8px; }
+.yanmo-obsidian .yo-kinds[hidden] { display: none; }
+.yanmo-obsidian .yo-always { color: var(--ink-3); font-size: 12.5px; flex-basis: 100%; }
+.yanmo-obsidian .yo-check { display: inline-flex; gap: 6px; align-items: center; margin: 0 0 10px; cursor: pointer; }
+.yanmo-obsidian .yo-kinds .yo-check { margin: 0; }
+.yanmo-obsidian .yo-sum { margin: 0 0 8px; font-weight: 600; }
+.yanmo-obsidian .yo-items { list-style: none; margin: 0 0 12px; padding: 0; max-height: 40vh; overflow: auto; border: 1px solid var(--rule-2); border-radius: 8px; }
+.yanmo-obsidian .yo-item { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: baseline; padding: 6px 10px; font-size: 13px; }
+.yanmo-obsidian .yo-item + .yo-item { border-top: 1px solid var(--rule); }
+.yanmo-obsidian .yo-act { font-size: 11.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.yanmo-obsidian .create .yo-act { background: var(--accent-soft); color: var(--accent); }
+.yanmo-obsidian .update .yo-act { background: rgba(59, 125, 79, .14); color: var(--ok); }
+.yanmo-obsidian .conflict .yo-act, .yanmo-obsidian .skip .yo-act { background: rgba(179, 67, 47, .12); color: var(--danger); }
+.yanmo-obsidian .yo-kind { color: var(--ink-3); white-space: nowrap; }
+.yanmo-obsidian .skip { grid-template-columns: auto 1fr; }
+.yanmo-obsidian .yo-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yanmo-obsidian .skip .yo-path { white-space: normal; }
+.yanmo-obsidian .actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.yanmo-obsidian .actions .grow { flex: 1; }
+
+.yo-alt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 0 12px; }
+.yo-alt .linkish { margin: 0; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; }
+.yo-alt .hint { margin: 0; font-size: 12px; }

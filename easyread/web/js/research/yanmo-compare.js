@@ -1,7 +1,7 @@
 /* 研墨：科研看板的“跨论文比较”标签页（4d）。
    从文献库选 2–5 篇论文、几个比较维度（可加一句焦点），让模型每篇摘一张资料卡（已有深度剖析的直接用剖析报告），
    再写一份比较报告：比较范围、对照表、主要异同、局限、候选研究问题（后端 easyread/yanmo/compare.py）。
-   在后台跑，换标签页不影响；出错或取消后可以“继续”，已摘好的不重摘。报告可以复制 Markdown，各篇的资料卡也能展开核对。 */
+   在后台跑，换标签页不影响；出错或取消后可以“继续”，已摘好的不重摘。报告可以复制 Markdown、导出到 Obsidian（yanmo-obsidian.js），各篇的资料卡也能展开核对。 */
 (function (PR) {
   "use strict";
   const $ = (s) => document.querySelector(s);
@@ -222,6 +222,7 @@
     }
     return '<header class="yp-head">' + head + '<div class="yp-tools">' +
       '<button class="btn sm line" type="button" data-yc="copy">' + PR.icon("copy", "sm") + PR.t("复制 Markdown") + "</button>" +
+      (PR.yanmoObsidian ? '<button class="btn sm line" type="button" data-yc="obsidian">' + PR.icon("download", "sm") + PR.t("导出到 Obsidian…") + "</button>" : "") +
       '<button class="btn sm line" type="button" data-yc="cards" aria-expanded="' + C.cards + '">' + PR.t("各篇资料卡") + "</button>" +
       '<button class="btn sm line" type="button" data-yc="again">' + PR.t("用这几篇再比较") + "</button></div></header>" +
       papersHtml(c) + (C.cards ? cardsHtml(c) : "") +
@@ -328,6 +329,7 @@
     else if (act === "resume") begin({ resume: C.curId, model: $("#ycModel").value });
     else if (act === "again") refill(C.cur);
     else if (act === "cards") { C.cards = !C.cards; render(); }
+    else if (act === "obsidian") PR.yanmoObsidian.export({ comparisons: [C.curId], title: C.cur.title, withPapers: (C.cur.papers || []).map((p) => p.id) });
     else if (act === "copy") {
       try { await navigator.clipboard.writeText("# " + C.cur.title + "\n\n" + C.cur.markdown); PR.toast(esc(PR.t("已复制 Markdown"))); }
       catch (err) { PR.toast(esc(PR.t("复制失败"))); }

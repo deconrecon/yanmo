@@ -7,7 +7,7 @@
 <!-- 研墨：科研看板。阅读看板（3a）：列是阅读状态，卡片是文献库的论文，拖动改状态，上方汇总阅读进度；
      查找论文、候选清单（3b）：在 OpenAlex/Crossref 找论文，想读的先放进候选，再一键导入；
      阅读路径（3c）：按主题让模型把文献库和候选排成先后顺序，地图、列表两种看法，可以手动调；
-     跨论文比较（4d）：选 2–5 篇和比较维度，每篇摘一张资料卡，再写一份比较报告；
+     跨论文比较（4d）：选 2–5 篇和比较维度，每篇摘一张资料卡，再写一份比较报告，可以导出到 Obsidian（4e，yanmo-obsidian.js）；
      顶栏的“任务”按钮（3d，yanmo-tasks.js）：在跑的阅读路径、整篇翻译，做完提示。 -->
 <script src="/web/js/common/desktop-bridge.js"></script>
 <link rel="icon" href="/web/favicon.svg">
@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/web/css/yanmo-tasks.css">
 <link rel="stylesheet" href="/web/vendor/katex/katex.min.css">
 <link rel="stylesheet" href="/web/css/yanmo-compare.css">
+<link rel="stylesheet" href="/web/css/yanmo-obsidian.css">
 <script>try{var p=JSON.parse((localStorage.getItem("easyread-prefs")||localStorage.getItem("coread-prefs"))||"{}");var d=p.theme==="dark"||(p.theme!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}</script>
 </head>
 <body class="yanmo-board-page">
@@ -59,6 +60,7 @@
 <script src="/web/js/research/yanmo-discover.js"></script>
 <script src="/web/js/research/yanmo-path.js"></script>
 <script src="/web/js/research/yanmo-compare.js"></script>
+<script src="/web/js/common/yanmo-obsidian.js"></script>
 <script src="/web/js/common/yanmo-tasks.js"></script>
 </body>
 </html>

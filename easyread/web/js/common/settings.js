@@ -5,7 +5,7 @@
 (function (PR) {
   "use strict";
   const dlg = () => PR.$("#settingsDlg");
-  const ALL_TABS = [["chat", PR.t("模型")], ["reading", PR.t("阅读")], ["library", PR.t("侧边栏")], ["cloud", PR.t("云文献库")], ["keys", PR.t("快捷键")]];
+  const ALL_TABS = [["chat", PR.t("模型")], ["reading", PR.t("阅读")], ["library", PR.t("侧边栏")], ["cloud", PR.t("云文献库")], ["obsidian", "Obsidian"], ["keys", PR.t("快捷键")]];  // 研墨：Obsidian 页在 yanmo-obsidian.js
   const tabs = () => ALL_TABS.filter(([k]) => PR.settingsTabs[k]);  // “侧边栏”页只在文献库页面有
   PR.settingsTabs = PR.settingsTabs || {};
   const st = (PR.settingsState = { tab: "chat", cfg: null, presets: [], groups: [], found: null, chat: null, ui: null });
@@ -103,6 +103,7 @@
   async function save() {
     await modelSaveQueue;
     sync();
+    if (PR.yanmoSettingsSave) await PR.yanmoSettingsSave(st);  // 研墨：Obsidian 导出设置，填错了停在那一页、别的也先不存
     const r = await PR.api("/api/config", { method: "POST", body: PR.settingsTabs.engine.collect(st) });
     st.cfg = r.config;
     if (st.chat) st.chat = await PR.api("/api/chat/models", { method: "POST", body: { models: st.chat.models, default: st.chat.default, tasks: st.chat.tasks || {}, fallbacks: st.chat.fallbacks || [], local_model: st.chat.local_model || "", keys: st.chatKeys || {} } });

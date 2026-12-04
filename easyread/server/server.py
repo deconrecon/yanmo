@@ -240,6 +240,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, paths.get(lib, pid) if pid else {"paths": paths.listing(lib)})
             except ValueError as e:
                 return self._json(404, {"error": str(e)})
+        if path == "/api/yanmo/obsidian":  # 研墨：导出到 Obsidian 的设置和 Vault 状态
+            from ..yanmo import obsidian
+            return self._json(200, obsidian.public(lib))
         if path in ("/api/yanmo/compare", "/api/yanmo/compare/papers"):  # 研墨：跨论文比较（列表、?id= 取一份、能选的论文）
             from ..yanmo import compare
             if path.endswith("/papers"):
@@ -412,6 +415,16 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/cancel"):
                 return self._json(200, paths.cancel(lib, str(body.get("id") or "")))
             return self._json(200, paths.edit(lib, body) if path.endswith("/edit") else paths.start(lib, body))
+        if path in ("/api/yanmo/obsidian", "/api/yanmo/obsidian/export", "/api/yanmo/obsidian/check", "/api/yanmo/obsidian/open"):  # 研墨：保存 Obsidian 设置；导出（dry 只看会怎样）；查 Vault 位置；在 Obsidian 里打开
+            from ..yanmo import obsidian
+            body = json.loads(self._body() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError(i18n.tr("参数不对"))
+            if path.endswith("/check"):
+                return self._json(200, obsidian.check(str(body.get("vault") or ""), lib))
+            if path.endswith("/open"):
+                return self._json(200, obsidian.open_note(lib, body))
+            return self._json(200, obsidian.export(lib, body) if path.endswith("/export") else obsidian.save(lib, body))
         if path in ("/api/yanmo/compare", "/api/yanmo/compare/edit", "/api/yanmo/compare/cancel"):  # 研墨：开始（或继续）、改名删除、取消跨论文比较
             from ..yanmo import compare
             body = json.loads(self._body() or b"{}")

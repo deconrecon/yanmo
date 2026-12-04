@@ -25,7 +25,7 @@
     const body = '<div class="exp-opts">' +
       KINDS.map(([k, l]) => '<label><input type="checkbox" data-exp="' + k + '"' + (saved[k] ? " checked" : "") + ">" + l +
         (c[k] != null ? '<span class="n">' + PR.t("{n} 条", { n: c[k] }) + "</span>" : "") + "</label>").join("") +
-      '</div>';
+      '</div>' + (PR.yanmoObsidian ? PR.yanmoObsidian.readerLink() : "");  // 研墨：另一条路，导出到 Obsidian
     PR.openExportDialog({title:PR.t("导出笔记"), filename:exportFilename(), body, prepare});
   };
 
