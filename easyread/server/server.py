@@ -240,6 +240,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, paths.get(lib, pid) if pid else {"paths": paths.listing(lib)})
             except ValueError as e:
                 return self._json(404, {"error": str(e)})
+        if path in ("/api/yanmo/compare", "/api/yanmo/compare/papers"):  # 研墨：跨论文比较（列表、?id= 取一份、能选的论文）
+            from ..yanmo import compare
+            if path.endswith("/papers"):
+                return self._json(200, {"papers": compare.papers(lib)})
+            cid = parse_qs(url.query).get("id", [""])[0]
+            try:
+                return self._json(200, compare.get(lib, cid) if cid else {"comparisons": compare.listing(lib)})
+            except ValueError as e:
+                return self._json(404, {"error": str(e)})
         if path == "/api/yanmo/tasks":  # 研墨：任务监控（顶栏的“任务”按钮）
             from ..yanmo import tasks
             return self._json(200, tasks.overview(lib, app.jobs))
@@ -403,6 +412,12 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/cancel"):
                 return self._json(200, paths.cancel(lib, str(body.get("id") or "")))
             return self._json(200, paths.edit(lib, body) if path.endswith("/edit") else paths.start(lib, body))
+        if path in ("/api/yanmo/compare", "/api/yanmo/compare/edit", "/api/yanmo/compare/cancel"):  # 研墨：开始（或继续）、改名删除、取消跨论文比较
+            from ..yanmo import compare
+            body = json.loads(self._body() or b"{}")
+            if path.endswith("/cancel"):
+                return self._json(200, compare.cancel(lib, str(body.get("id") or "")))
+            return self._json(200, compare.edit(lib, body) if path.endswith("/edit") else compare.start(lib, body))
         if path == "/api/yanmo/tasks/cancel":  # 研墨：在任务监控里取消阅读路径、停翻译
             from ..yanmo import tasks
             body = json.loads(self._body() or b"{}")

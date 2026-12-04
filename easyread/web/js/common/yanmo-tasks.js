@@ -1,5 +1,5 @@
 /* 研墨：任务监控。文献库、阅读页、科研看板顶栏的“任务”按钮：有在跑或刚结束、还没看过的任务才出现。
-   点开列出在跑的（阅读路径、整篇翻译、深度剖析、AI 导图）和最近结束的，能取消、能去看结果。离线版（页面里嵌着数据）没有本机服务，不启用。
+   点开列出在跑的（阅读路径、跨论文比较、整篇翻译、深度剖析、AI 导图、智能划线）和最近结束的，能取消、能去看结果。离线版（页面里嵌着数据）没有本机服务，不启用。
    任务刚结束（10 分钟内）时提示一次；页面不在前台就发系统通知（桌面版默认允许）。
    提示过、看过的记在 localStorage，几个页面共用，同一个任务不会每个页面都提示。数据来自 /api/yanmo/tasks（easyread/yanmo/tasks.py）。 */
 (function (PR) {
@@ -10,7 +10,7 @@
   const FRESH_MS = 10 * 60 * 1000;  // 结束超过这么久才看到的，不再弹提示，只在按钮上标出来
   const M = { tasks: [], running: 0, open: false, timer: 0, busy: false, again: false };
 
-  const kindName = (t) => ({ path: PR.t("阅读路径"), analysis: PR.t("深度剖析"), mindmap: PR.t("AI 导图"), marks: PR.t("智能划线"), translate: PR.t("翻译"), read: PR.t("整理原文"),
+  const kindName = (t) => ({ path: PR.t("阅读路径"), compare: PR.t("跨论文比较"), analysis: PR.t("深度剖析"), mindmap: PR.t("AI 导图"), marks: PR.t("智能划线"), translate: PR.t("翻译"), read: PR.t("整理原文"),
     figures: PR.t("译图") }[t.kind] || PR.t("后台任务"));
   const key = (t) => t.kind + ":" + t.id;
   const runKey = (t) => key(t) + "@" + (t.finished || "");  // 同一篇再剖析、同一条路径重排：按结束时间算新的一次，照样提示
@@ -100,12 +100,13 @@
           (t.total ? '<span class="yt-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>' : "");
       }
       const stage = t.kind === "marks" && t.total ? PR.t("正在划线…第 {done}/{total} 段", { done: t.done || 0, total: t.total })  // 研墨 4c
+        : t.kind === "compare" && t.total ? PR.t("正在比较…第 {done}/{total} 步", { done: Math.min(t.total, (t.done || 0) + 1), total: t.total })  // 研墨 4d
         : { analysis: PR.t("正在剖析…"), mindmap: PR.t("正在生成导图…"), marks: PR.t("正在划线…") }[t.kind] || PR.t("正在生成…");
       const bits = [t.stage || stage, elapsed(t.started), t.model].filter(Boolean);
       return '<span class="yt-meta"><span class="spin" aria-hidden="true"></span> ' + esc(bits.join(" · ")) + "</span>";
     }
     if (t.state === "done") return '<span class="yt-meta ok">' + esc((t.kind === "path" ? PR.t("排好了，{n} 篇", { n: t.count || 0 })
-      : t.kind === "marks" ? PR.t("提出 {n} 条，等你确认", { n: t.count || 0 }) : PR.t("做完了")) + " · " + when) + "</span>";
+      : t.kind === "marks" ? PR.t("提出 {n} 条，等你确认", { n: t.count || 0 }) : t.kind === "compare" ? PR.t("比较了 {n} 篇", { n: t.count || 0 }) : PR.t("做完了")) + " · " + when) + "</span>";
     if (t.state === "cancelled") return '<span class="yt-meta">' + esc(PR.t("已取消") + " · " + when) + "</span>";
     return '<span class="yt-meta bad">' + esc((t.error || PR.t("出错了")) + " · " + when) + "</span>";
   }
@@ -169,9 +170,9 @@
       renderButton();
       return;
     }
-    if (t.kind === "path" && location.pathname === "/research") {
-      if (location.hash === "#path/" + t.id) window.dispatchEvent(new HashChangeEvent("hashchange"));
-      else location.hash = "path/" + t.id;
+    if ((t.kind === "path" || t.kind === "compare") && location.pathname === "/research") {  // 就在科研看板：换到那个标签页
+      if (location.hash === "#" + t.kind + "/" + t.id) window.dispatchEvent(new HashChangeEvent("hashchange"));
+      else location.hash = t.kind + "/" + t.id;
       renderButton();
       return;
     }

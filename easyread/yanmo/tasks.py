@@ -5,9 +5,10 @@
 - 深度剖析（kind analysis）和 AI 导图（kind mindmap），都在 analysis.py：在跑的，和这次运行研墨以来结束的；
   能取消，结束后点开阅读页的“AI 剖析”面板（导图带 &view=map）；
 - 智能划线（kind marks，marks.py）：同上，带做到第几段（done/total）和提出几条（count），查看带 &view=marks；
+- 跨论文比较（kind compare，compare.py）：同阅读路径，带做到第几步（done/total），查看打开科研看板的“跨论文比较”；
 - 整篇翻译（server/jobs.py 的后台队列）：只列正在跑的翻译、整理原文、译图，显示到第几页；能停，
   停法和文献库的“停止翻译”一样（已译的保留）。只渲染原页的不算，它不用模型。
-阶段 4 的跨论文比较等以后接进来：写一个 _xxx_tasks，加进 overview 和 cancel。
+以后的任务接进来：写一个 _xxx_tasks，加进 overview 和 cancel。
 
 每个任务：{kind, id, title, state: running|done|error|cancelled, stage, error, started, finished, model,
          url: 看结果的地址, done/total: 翻译到第几页, paper: 论文标题的几种写法（页面按界面语言挑）}。
@@ -21,7 +22,7 @@ from datetime import datetime
 
 from ..app.i18n import tr
 from ..library.store import DataReadError
-from . import analysis, marks, paths
+from . import analysis, compare, marks, paths
 
 RECENT_HOURS = 24  # 结束的任务在按钮里留多久
 MAX_DONE = 8  # 结束的最多列几个
@@ -53,6 +54,24 @@ def _path_tasks(lib) -> list[dict]:
                     "started": r.get("created") or "", "finished": finished if state != "running" else "",
                     "model": r.get("model") or "", "count": r.get("count", 0), "considered": r.get("considered", 0),
                     "url": "/research#path/" + r["id"], "cancel": state == "running"})
+    return out
+
+
+def _compare_tasks(lib) -> list[dict]:
+    try:
+        rows = compare.listing(lib)
+    except DataReadError:
+        return []  # 文件坏了由比较页报错
+    out = []
+    for r in rows:
+        state, finished = r.get("state"), r.get("finished") or ""
+        if state != "running" and _age_hours(finished) > RECENT_HOURS:
+            continue
+        out.append({"kind": "compare", "id": r["id"], "title": r.get("title") or "", "state": state,
+                    "stage": r.get("stage") or "" if state == "running" else "", "error": r.get("error") or "",
+                    "started": r.get("created") or "", "finished": finished if state != "running" else "",
+                    "model": r.get("model") or "", "done": r.get("done") or 0, "total": r.get("total") or 0,
+                    "count": r.get("count", 0), "url": "/research#compare/" + r["id"], "cancel": state == "running"})
     return out
 
 
@@ -132,8 +151,8 @@ def _marks_tasks(lib) -> list[dict]:
 
 
 def overview(lib, jobs=None) -> dict:
-    """在跑的在前（翻译、阅读路径、剖析、划线），然后是最近结束的，新的在前。"""
-    tasks = _translation_tasks(lib, jobs) + _path_tasks(lib) + _analysis_tasks(lib) + _marks_tasks(lib)
+    """在跑的在前（翻译、阅读路径、比较、剖析、划线），然后是最近结束的，新的在前。"""
+    tasks = _translation_tasks(lib, jobs) + _path_tasks(lib) + _compare_tasks(lib) + _analysis_tasks(lib) + _marks_tasks(lib)
     running = [t for t in tasks if t["state"] == "running"]
     done = sorted((t for t in tasks if t["state"] != "running"), key=lambda t: t["finished"], reverse=True)[:MAX_DONE]
     return {"tasks": running + done, "running": len(running)}
@@ -146,6 +165,8 @@ def cancel(lib, jobs, kind: str, tid: str) -> dict:
         return analysis.cancel(lib, tid, "map" if kind == "mindmap" else "deep")
     if kind == "marks":
         return marks.cancel(lib, tid)
+    if kind == "compare":
+        return compare.cancel(lib, tid)
     if kind in _JOB_KIND.values():
         if jobs is None:
             raise ValueError(tr("参数不对"))

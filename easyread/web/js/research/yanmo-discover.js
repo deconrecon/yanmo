@@ -1,4 +1,4 @@
-/* 研墨：科研看板的“查找论文”和“候选清单”两页（阶段 3b，参照 PaperRead 的研究探索重写），也管三个标签页的切换。
+/* 研墨：科研看板的“查找论文”和“候选清单”两页（阶段 3b，参照 PaperRead 的研究探索重写），也管各个标签页的切换。
    查找：只把搜索词发给服务端，服务端去问 OpenAlex（用不了时改用 Crossref、arXiv，见 easyread/yanmo/discover.py）。
    候选清单：想读、还没导入的论文先放这里，可以写备注；“导入”跳到文献库，导入框里已经填好 arXiv 编号或 DOI。
    已在文献库的（按 DOI、arXiv 编号、标题对上）显示“打开”。上一次的搜索记在 sessionStorage，导入完按“返回”回来还在。 */
@@ -6,7 +6,7 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const esc = PR.esc;
-  const TABS = { board: "#ybPaneBoard", find: "#ybPaneFind", candidates: "#ybPaneCands", path: "#ybPanePath" };  // path：阅读路径（yanmo-path.js）
+  const TABS = { board: "#ybPaneBoard", find: "#ybPaneFind", candidates: "#ybPaneCands", path: "#ybPanePath", compare: "#ybPaneCompare" };  // path：阅读路径（yanmo-path.js）；compare：跨论文比较（yanmo-compare.js）
   const SAVED = "yanmo-discover";
   const D = {
     tab: "board", sub: "", q: "", from: "", to: "", oa: false, sort: "relevance",
@@ -17,7 +17,7 @@
   /* ---------- 标签页 ---------- */
   function showTab(name, focus) {
     let sub = "";
-    [name, sub = ""] = String(name || "").split("/");  // #path/<id>：任务按钮的“查看”直接打开那一份阅读路径
+    [name, sub = ""] = String(name || "").split("/");  // #path/<id>、#compare/<id>：任务按钮的“查看”直接打开那一份
     if (!TABS[name]) name = "board";
     D.tab = name;
     D.sub = sub;
@@ -32,6 +32,7 @@
     if (name === "find") { renderFind(); if (D.restorePages) restore(); }
     if (name === "candidates") { renderCands(); loadCands(); }
     if (name === "path" && PR.yanmoPath) PR.yanmoPath.show(sub);
+    if (name === "compare" && PR.yanmoCompare) PR.yanmoCompare.show(sub);
   }
 
   /* ---------- 一篇论文的卡片（搜索结果和候选清单共用） ---------- */
