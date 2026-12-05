@@ -24,7 +24,7 @@ from ..library.store import Workspace
 from .page_scope import references_page, scope_pages
 from .translator_checks import journal, save_checks as _save_checks
 from . import batch_repair, instructions, figure_images, footnotes, page_boundary
-from ..yanmo import table_rows
+from ..yanmo import mineru, table_rows  # 研墨：MinerU 版面解析、表格行补齐
 
 _merge_lock = threading.Lock()  # 并发翻译时，并入 paper.json 和重算原页定位一次只做一个
 # 用量到顶、余额不足这类错误，后面的批次也一定失败：直接停，剩下的页记为没译，等额度恢复后一键重试
@@ -311,6 +311,14 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
     paper = ws.load("paper")
     total_pages = paper.get("meta", {}).get("page_count") or 0
     en_pages = set() if read else set(paper.get("translation", {}).get("en_pages", []))
+    # 研墨：可选用 MinerU 解析 PDF 版面，做成仅原文块；整理原文时已做成的页直接完成
+    before = len(pages)
+    pages, en_pages, paper = mineru.prepare_pages(ws, cfg, pages, read, cancel, report, total_pages, en_pages)
+    if not pages:
+        return {}
+    if len(pages) < before:  # MinerU 已经做完的页算进进度，剩下的页接着往下数
+        mineru_done, report_inner = before - len(pages), report
+        report = lambda done, total, message: report_inner(done + mineru_done, total + mineru_done, message)
     size = max(1, int(cfg.get("batch_pages") or 2))
     # 分段并行：切成几段连续的页同时译，段内一批接一批（见 segments.py）
     k = segments.workers(cfg.get("concurrency"), len(_batches(pages, size, en_pages)))

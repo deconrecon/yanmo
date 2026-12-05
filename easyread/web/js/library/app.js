@@ -226,7 +226,9 @@
       L.render();
     }
     chip.classList.toggle("bad", L.engineReady === false);
-    chip.title = L.engineReady === false ? PR.t("翻译引擎还不能用：{hint}（点这里设置）", { hint: L.engineHint || "" }) : PR.t("翻译引擎（点这里设置）");
+    // 研墨：窄窗口里胶囊只剩圆点，悬停提示要带上模型名
+    chip.title = L.engineReady === false ? PR.t("翻译引擎还不能用：{hint}（点这里设置）", { hint: L.engineHint || "" })
+      : L.engineLabel ? PR.t("翻译引擎：{name}（点这里设置）", { name: L.engineLabel }) : PR.t("翻译引擎（点这里设置）");
   }
   PR.$("#engineChip").onclick = () => PR.openSettings();
 

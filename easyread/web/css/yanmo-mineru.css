@@ -1,0 +1,59 @@
+/* 研墨：MinerU PDF 版面解析设置页（yanmo-mineru.js） */
+.ym-local-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13.5px; color: var(--ink); }
+.ym-local-text { display: inline-flex; align-items: center; gap: 6px; }
+.ym-local-text .ok-dot { margin-left: 0; }
+.ym-local-note { margin: 0; }
+.ym-autostart { margin-top: 12px; }
+
+.ym-install {
+  margin-top: 10px; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--rule); background: var(--bg);
+}
+.ym-install > .hint:first-child { margin: 0 0 8px; }
+.ym-cmd {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 10px; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--rule);
+}
+.ym-cmd + .ym-cmd { margin-top: 6px; }
+.ym-cmd code {
+  flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap;
+  font: 12px/1.5 var(--mono); color: var(--ink);
+}
+.ym-cmd .btn { flex: none; }
+.ym-install-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; margin-top: 10px;
+}
+.ym-install-foot .hint { margin: 0; }
+
+.ym-tier { max-width: 340px; }
+.ym-tier-note { display: block; margin-top: 6px; }
+
+.ym-svc-note { margin: 0 0 10px; }
+.ym-svc-list { display: grid; gap: 8px; }
+.ym-svc { padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.ym-svc-row {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) auto minmax(0, 1fr) auto auto;
+  gap: 8px; align-items: center;
+}
+.ym-svc-row .input { height: 32px; font-size: 13px; }
+.ym-svc-url.invalid { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.ym-svc-local {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; color: var(--ink-2); white-space: nowrap; cursor: pointer;
+}
+.ym-svc-local input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.ym-svc-del { width: 28px; color: var(--ink-3); }
+.ym-svc-del:hover { color: var(--danger); }
+.ym-svc-foot { margin-top: 10px; }
+
+.ym-msg { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere; }
+.ym-msg.ok { color: var(--ok); }
+.ym-msg.bad { color: var(--danger); }
+
+@media (max-width: 600px) {
+  .ym-svc-row { display: flex; flex-wrap: wrap; }
+  .ym-svc-url { flex: 1 1 100%; }
+  .ym-svc-key { flex: 1 1 120px; min-width: 0; }
+}

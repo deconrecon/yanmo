@@ -243,6 +243,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/obsidian":  # 研墨：导出到 Obsidian 的设置和 Vault 状态
             from ..yanmo import obsidian
             return self._json(200, obsidian.public(lib))
+        if path == "/api/yanmo/mineru":  # 研墨：MinerU 解析设置与本机服务状态
+            from ..yanmo import mineru, mineru_local
+            return self._json(200, {"settings": mineru.public_settings(), "local": mineru_local.status()})
         if path == "/api/yanmo/web/settings":  # 研墨：网页文章的设置（FxTwitter 开关，默认关）
             from ..yanmo import web_x
             return self._json(200, web_x.settings())
@@ -441,6 +444,18 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/open"):
                 return self._json(200, obsidian.open_note(lib, body))
             return self._json(200, obsidian.export(lib, body) if path.endswith("/export") else obsidian.save(lib, body))
+        if path in ("/api/yanmo/mineru", "/api/yanmo/mineru/test", "/api/yanmo/mineru/local/start", "/api/yanmo/mineru/local/stop"):  # 研墨：保存 MinerU 设置、测试服务、启停本机服务
+            from ..yanmo import mineru, mineru_local
+            body = json.loads(self._body() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError(i18n.tr("参数不对"))
+            if path.endswith("/test"):
+                return self._json(200, mineru.probe(body.get("service")))
+            if path.endswith("/local/start"):
+                return self._json(200, mineru_local.start())
+            if path.endswith("/local/stop"):
+                return self._json(200, mineru_local.stop())
+            return self._json(200, {"settings": mineru.save_settings(body), "local": mineru_local.status()})
         if path == "/api/yanmo/web/settings":  # 研墨：保存网页文章的设置
             from ..yanmo import web_x
             return self._json(200, web_x.save(json.loads(self._body() or b"{}")))

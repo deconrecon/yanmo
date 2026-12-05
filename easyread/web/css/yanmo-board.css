@@ -35,6 +35,11 @@
   }
   .topbar .yanmo-nav + .search { margin-left: 4px; flex: 1 1 120px; min-width: 96px; }
 }
+/* 窄窗口里引擎胶囊只留圆点，把地方让给搜索框；模型名放在悬停提示里 */
+@media (max-width: 1100px) {
+  .topbar .engine-chip:not(.update-chip) { width: 30px; padding: 0; justify-content: center; flex: none; }
+  .topbar .engine-chip:not(.update-chip) span:not(.dot) { display: none; }
+}
 .yb-shell { padding: calc(var(--bar-h) + 18px) 22px 28px; display: flex; flex-direction: column; gap: 14px; }
 
 /* 汇总 */

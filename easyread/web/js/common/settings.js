@@ -5,7 +5,7 @@
 (function (PR) {
   "use strict";
   const dlg = () => PR.$("#settingsDlg");
-  const ALL_TABS = [["chat", PR.t("模型")], ["reading", PR.t("阅读")], ["library", PR.t("侧边栏")], ["cloud", PR.t("云文献库")], ["web", PR.t("网页文章")], ["obsidian", "Obsidian"], ["keys", PR.t("快捷键")]];  // 研墨：网页文章页在 yanmo-web.js，Obsidian 页在 yanmo-obsidian.js
+  const ALL_TABS = [["chat", PR.t("模型")], ["reading", PR.t("阅读")], ["mineru", PR.t("PDF 解析")], ["library", PR.t("侧边栏")], ["cloud", PR.t("云文献库")], ["web", PR.t("网页文章")], ["obsidian", "Obsidian"], ["keys", PR.t("快捷键")]];  // 研墨：PDF 解析页在 yanmo-mineru.js，网页文章页在 yanmo-web.js，Obsidian 页在 yanmo-obsidian.js
   const tabs = () => ALL_TABS.filter(([k]) => PR.settingsTabs[k]);  // “侧边栏”页只在文献库页面有
   PR.settingsTabs = PR.settingsTabs || {};
   const st = (PR.settingsState = { tab: "chat", cfg: null, presets: [], groups: [], found: null, chat: null, ui: null });
