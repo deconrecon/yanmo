@@ -37,6 +37,7 @@ function makePanelMock() {
   const listeners = new Map();
   const attrs = new Map();
   const input = { id: "yanmoAskInput", value: "", focused: false, focus() { this.focused = true; }, matches: (s) => s === "#yanmoAskInput" };
+  const slot = { innerHTML: "" };  // 无正文提示的占位块；refresh 只改它
   return {
     id: "",
     className: "",
@@ -54,9 +55,11 @@ function makePanelMock() {
     },
     querySelector(sel) {
       if (sel === "#yanmoAskInput") return input;
+      if (sel === "[data-ask-notext-slot]") return slot;
       return null;
     },
     input,
+    slot,
   };
 }
 
@@ -474,4 +477,63 @@ test("sidebar category context menu includes Ask this folder with category scope
   assert.ok(askItem, "category context menu includes '问这个分类'");
   askItem.fn();
   assert.deepEqual(plain(opened), [{ scope: { category: "Vision/Transformer" }, fresh: true }]);
+});
+
+test("pre-ask notice warns about untranslated papers, counts web articles as ready, and updates on refresh", async () => {
+  const mix = [
+    { id: "170603762001", source_type: "pdf", title_zh: "注意力就是一切", arxiv: "1706.03762", doi: "10.48550/arXiv.1706.03762", tags: ["NLP"], done_pages: 12 },
+    { id: "201011929001", source_type: "pdf", title_zh: "ViT 视觉 Transformer", arxiv: "2010.11929", doi: "10.48550/arXiv.2010.11929", tags: ["NLP"], done_pages: 0 },
+    { id: "210314030001", source_type: "pdf", title_zh: "Swin 层次视觉 Transformer", arxiv: "2103.14030", doi: "10.48550/arXiv.2103.14030", tags: ["Vision"], done_pages: 0 },
+    { id: "web990011223", source_type: "web", title_zh: "Transformer 图解博客", url: "https://example.com/posts/transformer", tags: ["NLP"], done_pages: 0 },
+  ];
+  const env = setupAsk({ items: mix });
+
+  // 选中 2 篇，其中 1 篇 done_pages 为 0 → 显示“其中 1 篇…”，发送按钮保持可用
+  await env.PR.yanmoAsk.open({ scope: { papers: ["170603762001", "201011929001"] }, fresh: true });
+  let html = env.getPanel().innerHTML;
+  assert.match(html, /data-ask-notext title="ViT 视觉 Transformer">其中 1 篇还没翻译或整理原文，问不到内容<\/p>/);
+  assert.match(html, /data-ask="send"[^>]*>发送<\/button>/);
+  assert.doesNotMatch(html, /data-ask="send"[^>]*disabled/);
+
+  // 选中全部没正文 → 显示全无提示，发送按钮仍保持可用
+  await env.PR.yanmoAsk.open({ scope: { papers: ["201011929001", "210314030001"] }, fresh: true });
+  html = env.getPanel().innerHTML;
+  assert.match(html, /data-ask-notext title="ViT 视觉 Transformer\nSwin 层次视觉 Transformer">选中的论文都还没翻译或整理原文，先打开论文翻译或整理原文再问<\/p>/);
+  assert.doesNotMatch(html, /data-ask="send"[^>]*disabled/);
+
+  // 网页文章算有正文：选中 1 篇已译 PDF + 1 篇网页文章 → 不显示提示
+  await env.PR.yanmoAsk.open({ scope: { papers: ["170603762001", "web990011223"] }, fresh: true });
+  html = env.getPanel().innerHTML;
+  assert.doesNotMatch(html, /data-ask-notext title/);
+  assert.doesNotMatch(html, /还没翻译或整理原文/);
+
+  // 整个文献库 / 分类部分没正文 → 显示“这里有 N 篇…”
+  await env.PR.yanmoAsk.open({ scope: { category: "NLP" }, fresh: true });
+  assert.match(env.getPanel().innerHTML, /这里有 1 篇还没翻译或整理原文，问不到内容/);
+  await env.PR.yanmoAsk.open({ scope: {}, fresh: true });
+  assert.match(env.getPanel().innerHTML, /这里有 2 篇还没翻译或整理原文，问不到内容/);
+
+  // 文献库列表刷新（2 篇翻译完成）后调用 refresh，提示自动消失
+  mix[1].done_pages = 8;
+  mix[2].done_pages = 6;
+  env.getPanel().slot.innerHTML = "(旧提示)";
+  const before = env.getPanel().innerHTML;
+  env.PR.yanmoAsk.refresh();
+  assert.equal(env.getPanel().slot.innerHTML, "", "提示行原地清空");
+  assert.equal(env.getPanel().innerHTML, before, "不整块重画面板");
+
+  // 超过 8 篇没正文时，悬停 title 只列前 8 个并加“等 N 篇”
+  const many = Array.from({ length: 10 }, (_, k) => ({
+    id: "24010000" + String(k).padStart(4, "0"),
+    source_type: "pdf",
+    title_zh: "未译论文 " + (k + 1),
+    tags: ["Batch"],
+    done_pages: 0,
+  }));
+  many.push({ id: "240100009999", source_type: "pdf", title_zh: "已译论文", tags: ["Batch"], done_pages: 10 });
+  const envMany = setupAsk({ items: many });
+  const info = envMany.PR.yanmoAsk.noTextNotice({ category: "Batch" });
+  assert.equal(info.text, "这里有 10 篇还没翻译或整理原文，问不到内容");
+  assert.equal(info.title.split("\n").length, 9);
+  assert.match(info.title, /未译论文 8\n等 10 篇$/);
 });

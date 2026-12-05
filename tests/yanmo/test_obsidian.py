@@ -106,6 +106,20 @@ class ObsidianTest(unittest.TestCase):
             with self.subTest(rel=rel), self.assertRaisesRegex(ValueError, "找不到"):
                 obsidian.open_note(self.lib, {"path": rel})
 
+    def test_map_already_in_paper_note_is_not_exported_twice(self):
+        # 阅读页“放进论文笔记”后（大纲接在笔记末尾的“AI 导图”标题下），导出时不再单独生成一份 AI 导图
+        ws = self.lib.ws("vit00001")
+        write_json_atomic(ws.root / "reader.json", dict(READER, paper_note={"body": "整体感觉：**方法简单**。\n\n# AI 导图\n\n## 问题\n- 分类\n"}))
+        out = self.export(comparisons=[])
+        self.assertEqual(sorted(i["kind"] for i in out["items"]), ["deep", "notes"])
+        self.assertEqual(out["skipped"], [{"title": "视觉变换器：一图胜千言 · AI 导图", "reason": "已经放进论文笔记，跟着论文笔记导出"}])
+        self.assertIn("- 分类", self.read(self.paths(out)["notes:vit00001"]))
+        # 笔记里的大纲改过了，就当两份内容，照常导出
+        write_json_atomic(ws.root / "reader.json", dict(READER, paper_note={"body": "# AI 导图\n\n## 问题\n- 分类（我加的）"}))
+        out = self.export(comparisons=[])
+        self.assertIn("map", [i["kind"] for i in out["items"]])
+        self.assertEqual(out["skipped"], [])
+
     def test_no_vault_refuses_export(self):
         obsidian.save(self.lib, {"vault": ""})
         with self.assertRaisesRegex(ValueError, "Vault"):

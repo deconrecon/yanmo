@@ -209,6 +209,11 @@
 }
 
 /* 底部输入区 */
+.yask-notext-slot { flex: none; }
+.yask-notext-warn {
+  margin: 4px 16px -2px;
+  font-size: 12px; line-height: 1.5; color: var(--ink-3);
+}
 .yask-compose {
   flex: none; margin: 8px 12px 12px; padding: 8px 10px 8px 12px;
   border-radius: 14px; background: var(--surface);

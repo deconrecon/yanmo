@@ -23,6 +23,7 @@ window.PR = window.PR || {};
       PR.ls.set("easyread-prefs", p);
       PR.applyTheme(next);
       if (PR.savePrefs) PR.savePrefs("reader", { theme: next });
+      PR.yanmoSync?.announce({ theme: next });  // 研墨：通知其他标签同步主题
     }
     PR.$$(".theme-btn").forEach(paint);
   };

@@ -102,7 +102,7 @@
       '<div id="impExtra"' + (after === 'translate' ? '' : ' hidden') + '>' + PR.translationExtraHtml() + '</div>' +
       '<label class="field imp-kind"><span>' + PR.t("链接类型") + '</span><select class="input" id="impKind"><option value="auto">' + PR.t("自动识别") + '</option><option value="web">' + PR.t("网页 / 博客（保留原排版）") + '</option><option value="pdf">' + PR.t("PDF 论文") + '</option></select><span class="hint">' + PR.t("博客保留网页排版、图片和链接；页码范围仅用于 PDF。读博客原文无需模型。") + '</span></label>' +
       '<label class="zt-opt"><input type="checkbox" id="impKeepFilename"' + (p.keepFilename ? " checked" : "") + ">" + PR.t("用原文件名作为文献库标题") + "</label>" +
-      PR.pdfExport.optionHtml() +
+      // 研墨：“生成中文 PDF”挪到单篇“导出”菜单与批量操作，不再放在导入框
       "</div>" +
       '<div class="imp-bulk"><button class="linkish" id="folderGo" type="button">' + PR.t("导入整个文件夹") + "</button>" +
       '<button class="linkish" id="zoteroGo" type="button">' + PR.t("从 Zotero 迁移") + "</button>" +
@@ -142,7 +142,7 @@
     return { translate: after !== "none", read: after === "read", scope, model: after === "none" && !pdfExport ? "" : sel ? sel.value : "",
       target: after === "translate" ? (tgt ? tgt.value : PR.target) : "",
       pdf_export: pdfExport,
-      pdf_output_dir: pdfExport ? PR.$('#impPdfDirectory').value : '',
+      pdf_output_dir: pdfExport ? (PR.$('#impPdfDirectory')?.value || '') : '',  // 研墨：导入框不再渲染 PDF 目录控件，防止空指针
       translation_extra: after === "translate" && dlg.classList.contains('open') ? (dlg.querySelector('[data-translation-extra]')?.value.trim() || '') : '' };
   }
 
@@ -171,7 +171,7 @@
       PR.$('#impExtra').hidden = a.dataset.after !== 'translate';
       PR.$$("[data-after]", dlg).forEach((b) => b.classList.toggle("on", b === a));
       PR.$("#scopeRow").classList.toggle("dim", a.dataset.after === "none");
-      PR.$("#modelRow").classList.toggle("dim", a.dataset.after === "none" && !PR.$('#impPdfExport').checked);
+      PR.$("#modelRow").classList.toggle("dim", a.dataset.after === "none" && !PR.$('#impPdfExport')?.checked);  // 研墨：导入框不再渲染 #impPdfExport
       PR.$("#impTarget").hidden = a.dataset.after !== "translate";
       PR.$("#originalModelHint").hidden = a.dataset.after !== "read";
       enHint();
@@ -211,10 +211,10 @@
     const ref = PR.$("#arxivRef").value.trim();
     if (ref) {
       const button = PR.$("#impPdfOnly");
-      if (button.disabled) return;
-      button.disabled = true;
+      if (button?.disabled) return;
+      if (button) button.disabled = true;
       try { await importRef(ref, true); }
-      finally { button.disabled = false; }
+      finally { if (button) button.disabled = false; }
     } else {
       // Open synchronously from the click so browsers preserve user activation.
       const input = PR.$("#fileInput");

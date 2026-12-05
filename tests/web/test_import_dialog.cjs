@@ -169,9 +169,10 @@ test("import dialog starts collapsed with live summary and preserves all origina
   assert.match(html, /id="impToggle"[^>]*aria-expanded="false"[^>]*aria-controls="impMore"/);
   assert.match(html, /id="impMore" hidden/);
   assert.match(html, /id="impErr" role="alert" hidden/);
-  for (const id of ["pick", "arxivRef", "arxivGo", "afterSeg", "impTarget", "scopeSeg", "impModel", "impEngine", "impExtra", "impKind", "impKeepFilename", "impPdfExport", "folderGo", "zoteroGo", "ywPasteGo"]) {
+  for (const id of ["pick", "arxivRef", "arxivGo", "afterSeg", "impTarget", "scopeSeg", "impModel", "impEngine", "impExtra", "impKind", "impKeepFilename", "folderGo", "zoteroGo", "ywPasteGo"]) {
     assert.match(html, new RegExp(`id="${id}"`), `keeps #${id} in DOM`);
   }
+  assert.doesNotMatch(html, /id="impPdfExport"/, "PDF export option moved out of import dialog");
   assert.ok(html.indexOf('id="impMore"') < html.indexOf('class="imp-bulk"'), "secondary entries sit below the main and options area");
   assert.equal(env.nodes["#impSummary"].textContent, "导入后：翻译成简体中文 · 全文 · Gemini 4 Neon · High");
 

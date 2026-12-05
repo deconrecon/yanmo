@@ -18,6 +18,7 @@
     btn.disabled = true;
     try {
       await PR.api("/api/prefs", { method: "POST", body: { ui: { lang } } });
+      PR.yanmoSync?.announce({ lang });
       try { if (PR.lib && PR.lib.lastData) sessionStorage.setItem("easyread-lib-snap", JSON.stringify({ t: Date.now(), d: PR.lib.lastData })); } catch (e) { /* 存不下就普通刷新 */ }
       // 科研看板的标签页记在 #find 这样的锚点里；跳转去掉了锚点，先记下来，换完语言回到同一页
       try { if (location.hash) sessionStorage.setItem("yanmo-lang-hash", JSON.stringify({ path: location.pathname, hash: location.hash })); } catch (e) { /* 记不下就回到默认页 */ }

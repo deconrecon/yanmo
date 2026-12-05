@@ -183,7 +183,7 @@
     PR.applyUi(st.ui, true);
     PR.ls.set("easyread-auto-translate", !!st.cfg.auto_translate);
     const prefs = PR.ls.get("easyread-prefs", {});
-    if (prefs.theme !== st.theme) { prefs.theme = st.theme; PR.ls.set("easyread-prefs", prefs); PR.savePrefs("reader", { theme: st.theme }); if (PR.prefs) PR.prefs.theme = st.theme; }
+    if (prefs.theme !== st.theme) { prefs.theme = st.theme; PR.ls.set("easyread-prefs", prefs); PR.savePrefs("reader", { theme: st.theme }); if (PR.prefs) PR.prefs.theme = st.theme; PR.yanmoSync?.announce({ theme: st.theme }); }  // 研墨：通知其他标签同步主题
     PR.applyTheme(st.theme);
     if (st.type) {  // 排版：阅读页里立刻生效；文献库页只存起来
       PR.ls.set("easyread-prefs", Object.assign(PR.ls.get("easyread-prefs", {}), st.type));
@@ -195,6 +195,7 @@
     }
     if (st.lang && st.lang !== PR.langChoice) {  // 换界面语言：存好后刷新，页面由后端按新语言重新生成
       await PR.api("/api/prefs", { method: "POST", body: { ui: { lang: st.lang } } });
+      PR.yanmoSync?.announce({ lang: st.lang });  // 研墨：通知其他标签同步界面语言
       return location.reload();
     }
     closeNow();

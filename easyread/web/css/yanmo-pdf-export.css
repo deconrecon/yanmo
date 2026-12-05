@@ -1,0 +1,16 @@
+/* 研墨：中文 PDF 导出对话框（js/library/yanmo-pdf-export.js） */
+.yanmo-pdf-export .ype-body {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.yanmo-pdf-export .ype-batch {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+.yanmo-pdf-export .ype-output {
+  margin: 14px 0 0;
+}

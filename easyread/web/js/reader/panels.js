@@ -42,6 +42,7 @@
     const before = node ? (PR.webRect?.(node) || node.getBoundingClientRect()).top : 0;
     PR.prefs[k] = v;
     PR.applyPrefs();
+    if (k === "theme") PR.yanmoSync?.announce({ theme: v });  // 研墨：通知其他标签同步主题
     if (node) window.scrollBy(0, (PR.webRect?.(node) || node.getBoundingClientRect()).top - before);  // 调字号时阅读位置不跳
     if (!quiet) PR.renderSettings();
     else syncSettings();

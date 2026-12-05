@@ -195,6 +195,7 @@
         { label: PR.t("复制 BibTeX"), icon: "copy", fn: () => copy(PR.cite(i, "bibtex"), " BibTeX") },
         { label: PR.t("导出离线 HTML（可发给别人）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export"; } },
         { label: PR.t("导出手机版（只读，体积小）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export?mobile=1"; } },
+        ...(PR.yanmoPdfExport && i.source_type !== "web" ? [{ label: PR.t("生成中文 PDF…"), icon: "pdf", fn: () => PR.yanmoPdfExport.open([i]) }] : []),  // 研墨：中文 PDF 挪到导出菜单
         ...(PR.yanmoObsidian ? [{ label: PR.t("导出到 Obsidian…"), icon: "download", fn: () => PR.yanmoObsidian.export({ papers: [id], title: i.title_zh || i.title_en }) }] : []),  // 研墨
       ]),
       { label: PR.t("打开所在文件夹"), icon: "folder", fn: () => PR.api("/api/p/" + id + "/reveal", { method: "POST", body: {} }).catch((e) => PR.toast(PR.esc(e.message))) },

@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from datetime import datetime
 from functools import lru_cache
+from pathlib import Path
+import re
 
 from ..app.i18n import tr
 from ..library.store import dir_lock, read_json, text_hash, write_json_atomic
@@ -30,6 +32,9 @@ CHINESE = ("zh", "zh-Hant")
 # (原来, 改成) → (连用语一起换, 只换字形)
 CONFIGS = {("zh", "zh-Hant"): ("s2twp", "s2tw"), ("zh-Hant", "zh"): ("tw2sp", "tw2s")}
 FILES = ("paper", "reader", "discussion", "item", "yanmo-analysis", "yanmo-marks")
+_RESTORE_FILES = tuple(name for name in FILES if name != "item")
+_ITEM_FIELDS = ("title_zh", "short_zh")
+_BACKUP = re.compile(r"^zhconv-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$")
 SKIP_TYPES = ("math", "references")  # 挂在这些块上的原话不转：公式、参考文献都不转
 
 
@@ -95,6 +100,27 @@ def current(paper: dict) -> str:
 def _busy(pid: str) -> bool:
     from . import analysis, marks
     return pid in marks._running or any(f"{pid}:{k}" in analysis._running for k in ("deep", "map"))
+
+
+def _check_idle(ws) -> None:
+    job = ws.load("job") or {}
+    if job.get("state") in ("queued", "running") or _busy(ws.id):
+        raise ValueError(tr("这篇论文有翻译、剖析或划线任务在跑，等它结束，或先取消再转换。"))
+
+
+def _backup_files(ws, dest: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in FILES:
+        path = ws.root / f"{name}.json"
+        if path.exists():
+            (dest / path.name).write_bytes(path.read_bytes())
+
+
+def _read_opt(path: Path):
+    try:
+        return read_json(path, None)
+    except (OSError, ValueError):
+        return None
 
 
 # ---------- 文字 ----------
@@ -271,20 +297,14 @@ def convert(ws, body: dict) -> dict:
             raise ValueError(tr("只有简体和繁体译文之间能直接转换"))
         if src == dst:
             raise ValueError(tr("这篇已经是{lang}了", lang=langs.TARGETS[dst][0]))
-        job = ws.load("job") or {}
-        if job.get("state") in ("queued", "running") or _busy(ws.id):
-            raise ValueError(tr("这篇论文有翻译、剖析或划线任务在跑，等它结束，或先取消再转换。"))
+        _check_idle(ws)
         conv = converter(src, dst, body.get("phrases") is True)
         text = pick(conv, dst)
 
         data = {name: read_json(ws.root / f"{name}.json", None) for name in FILES[1:]}
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         backup = ws.root / "history" / f"zhconv-{stamp}"
-        backup.mkdir(parents=True, exist_ok=True)
-        for name in FILES:
-            path = ws.root / f"{name}.json"
-            if path.exists():
-                (backup / path.name).write_bytes(path.read_bytes())
+        _backup_files(ws, backup)
 
         before = agent_texts(paper)
         types = {str(b.get("id", "")): b.get("type") for b in paper.get("blocks", []) if isinstance(b, dict)}
@@ -325,3 +345,93 @@ def convert(ws, body: dict) -> dict:
             if value is not None:
                 write_json_atomic(ws.root / f"{name}.json", value)
     return {"target": dst, "from": src, "count": count, "backup": f"history/{backup.name}"}
+
+
+def _user_work(reader, disc) -> tuple:
+    """读者自己做的东西：划线和笔记（编号、正文、删没删）、手写和贴纸（编号、删没删）、改过的段落、论文笔记、页边讨论。
+    转换只改这些里的原话和译文、不改编号和你写的正文；翻页、存进度也不算。两边不一样就是转换之后又动过。"""
+    reader = reader if isinstance(reader, dict) else {}
+    disc = disc if isinstance(disc, dict) else {}
+    table = lambda name: reader.get(name) if isinstance(reader.get(name), dict) else {}  # noqa: E731
+    notes = sorted((str(k), bool(n.get("deleted")), str(n.get("body") or "")) for k, n in table("notes").items() if isinstance(n, dict))
+    marks = sorted((name, str(k), bool(v.get("deleted"))) for name in ("ink", "stickers") for k, v in table(name).items() if isinstance(v, dict))
+    note = reader.get("paper_note") if isinstance(reader.get("paper_note"), dict) else {}
+    entries = sorted(str(e.get("id")) for e in disc.get("entries") or [] if isinstance(e, dict))
+    return notes, marks, sorted(table("edits")), str(note.get("body") or ""), entries
+
+
+def latest_backup(ws) -> dict | None:
+    """最近一次可还原的简繁转换备份；现在不是简/繁体、与备份语言相同或无备份时返回 None。"""
+    hist = ws.root / "history"
+    if not hist.is_dir():
+        return None
+    dirs = [p for p in hist.iterdir()
+            if not p.is_symlink() and p.is_dir() and _BACKUP.fullmatch(p.name) and (p / "paper.json").is_file()]
+    if not dirs:
+        return None
+    latest = max(dirs, key=lambda p: p.name)
+    paper = _read_opt(ws.paper_path)
+    bak_paper = _read_opt(latest / "paper.json")
+    if not isinstance(paper, dict) or not isinstance(bak_paper, dict):
+        return None
+    to, src = current(paper), current(bak_paper)
+    if to not in CHINESE or src not in CHINESE or src == to:
+        return None
+    later_edits = _user_work(_read_opt(ws.reader_path), _read_opt(ws.root / "discussion.json")) != \
+        _user_work(_read_opt(latest / "reader.json"), _read_opt(latest / "discussion.json"))
+    m = _BACKUP.fullmatch(latest.name)
+    at = f"{m[1]}-{m[2]}-{m[3]} {m[4]}:{m[5]}"
+    return {"name": latest.name, "at": at, "from": src, "to": to, "later_edits": later_edits}
+
+
+def restore(ws, body: dict) -> dict:
+    """POST /api/p/<id>/yanmo-convert/restore {backup: 目录名}。一键还原最近一次简繁转换。"""
+    body = body if isinstance(body, dict) else {}
+    want = body.get("backup")
+    with dir_lock(ws.root):
+        info = latest_backup(ws)
+        if not info:
+            raise ValueError(tr("没有可还原的转换备份"))
+        if not isinstance(want, str) or want != info["name"]:
+            raise ValueError(tr("只能还原最近一次转换的备份"))
+        _check_idle(ws)
+
+        backup = ws.root / "history" / info["name"]
+        restored = {}
+        for name in _RESTORE_FILES:
+            path = backup / f"{name}.json"
+            if path.is_file():
+                restored[name] = read_json(path, None)
+        bak_item = read_json(backup / "item.json", None) if (backup / "item.json").is_file() else None
+        cur_reader = read_json(ws.reader_path, None)
+        cur_rev = int(cur_reader.get("rev") or 0) if isinstance(cur_reader, dict) else 0
+        cur_item = read_json(ws.item_path, None)
+
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        undo = ws.root / "history" / f"zhconv-undo-{stamp}"
+        _backup_files(ws, undo)
+
+        if isinstance(restored.get("reader"), dict):
+            restored["reader"]["rev"] = max(cur_rev, int(restored["reader"].get("rev") or 0)) + 1
+        for name, value in restored.items():
+            if value is not None:
+                write_json_atomic(ws.root / f"{name}.json", value)
+
+        bak_ov = bak_item.get("meta_override") if isinstance(bak_item, dict) and isinstance(bak_item.get("meta_override"), dict) else {}
+        if isinstance(cur_item, dict) or any(k in bak_ov for k in _ITEM_FIELDS):
+            item = dict(cur_item) if isinstance(cur_item, dict) else {}
+            ov = dict(item.get("meta_override")) if isinstance(item.get("meta_override"), dict) else {}
+            changed = False
+            for k in _ITEM_FIELDS:
+                if k in bak_ov:
+                    if k not in ov or ov.get(k) != bak_ov[k]:
+                        ov[k] = bak_ov[k]
+                        changed = True
+                elif k in ov:
+                    ov.pop(k, None)
+                    changed = True
+            if changed:
+                if ov or isinstance(item.get("meta_override"), dict):
+                    item["meta_override"] = ov
+                write_json_atomic(ws.item_path, item)
+    return {"restored": info["name"], "target": info["from"], "undo": f"history/{undo.name}"}

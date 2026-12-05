@@ -76,6 +76,47 @@
     return items.filter((i) => i.ai_indexed !== false && !i.load_error).map(paperTitle);
   }
 
+  function scopeItems(scope) {
+    const s = normalizeScope(scope);
+    const items = (L && L.items) || [];
+    if (s.papers) {
+      return s.papers
+        .map((id) => (L?.byId ? L.byId(id) : items.find((x) => x.id === id)))
+        .filter((i) => i && !i.load_error);
+    }
+    if (s.category) {
+      return items.filter((i) => i.ai_indexed !== false && !i.load_error && (L?.inCat ? L.inCat(i, s.category) : (i.tags || []).includes(s.category)));
+    }
+    return items.filter((i) => i.ai_indexed !== false && !i.load_error);
+  }
+
+  const hasText = (i) => i.source_type === "web" || i.done_pages > 0;
+
+  function noTextNotice(scope) {
+    const s = normalizeScope(scope);
+    const all = scopeItems(s);
+    if (!all.length) return null;
+    const missing = all.filter((i) => !hasText(i));
+    if (!missing.length) return null;
+    const names = missing.map(paperTitle);
+    const title = names.length <= 8
+      ? names.join("\n")
+      : names.slice(0, 8).join("\n") + "\n" + PR.t("等 {n} 篇", { n: names.length });
+    const allMissing = missing.length === all.length;
+    const text = allMissing
+      ? (s.papers ? PR.t("选中的论文都还没翻译或整理原文，先打开论文翻译或整理原文再问") : PR.t("这里的论文都还没翻译或整理原文，先打开论文翻译或整理原文再问"))
+      : s.papers
+        ? PR.t("其中 {n} 篇还没翻译或整理原文，问不到内容", { n: missing.length })
+        : PR.t("这里有 {n} 篇还没翻译或整理原文，问不到内容", { n: missing.length });
+    return { text, title, count: missing.length, total: all.length, all: allMissing };
+  }
+
+  function noTextBarHtml() {
+    const info = noTextNotice(st.scope);
+    if (!info) return "";
+    return '<p class="yask-notext-warn" data-ask-notext title="' + PR.esc(info.title) + '">' + PR.esc(info.text) + "</p>";
+  }
+
   function scopeTooltip(scope) {
     const names = scopePaperTitles(scope);
     if (!names.length) return scopeLabel(scope);
@@ -318,11 +359,21 @@
     const body = st.loadingThread
       ? '<p class="hint" style="padding:16px">' + PR.esc(PR.t("加载中…")) + "</p>"
       : st.messages.length ? st.messages.map(msgHtml).join("") : emptyHtml();
-    el.innerHTML = headHtml() + '<div class="yask-scroll" id="yanmoAskList">' + body + "</div>" + composerHtml();
+    el.innerHTML = headHtml() + '<div class="yask-scroll" id="yanmoAskList">' + body + "</div>" +
+      '<div class="yask-notext-slot" data-ask-notext-slot>' + noTextBarHtml() + "</div>" + composerHtml();
     const box = el.querySelector?.("#yanmoAskList");
     if (box) box.scrollTop = box.scrollHeight;
     const input = el.querySelector?.("#yanmoAskInput");
     if (input && PR.autosize) PR.autosize(input);
+  }
+
+  // 文献库列表每次重画都会调到：只原地改提示行，不整块重画（免得读到一半的回答被滚到底、输入框丢焦点）
+  function refresh() {
+    if (!st.open || !panelEl) return;
+    const slot = panelEl.querySelector?.("[data-ask-notext-slot]");
+    if (slot) slot.innerHTML = noTextBarHtml();
+    const scopeBtn = panelEl.querySelector?.(".yask-scope");
+    if (scopeBtn) scopeBtn.title = scopeTooltip(st.scope);
   }
 
   function renderLive() {
@@ -708,8 +759,8 @@
 
   PR.yanmoAsk = {
     open, openLatest, close, openThread, newChat, send, stop,
-    loadThreads, loadModels,
-    scopeLabel, scopeTooltip, renderBody, renderReferences,
+    loadThreads, loadModels, refresh,
+    scopeLabel, scopeTooltip, noTextNotice, renderBody, renderReferences,
     state: st,
   };
 })(window.PR);

@@ -53,6 +53,7 @@
         "<li>" + PR.esc(PR.t("划在译文上的划线可能对不上新译文；笔记和划线本身都保留。")) + "</li>" +
         "<li>" + PR.esc(PR.t("术语表按新语言重新生成。")) + "</li></ul>" +
         PR.translationExtraHtml() + "</div>" +
+        '<p class="hint yr-restore" data-yr-restore hidden></p>' +
         '<div class="actions"><button class="btn" data-yr-cancel>' + PR.esc(PR.t("取消")) + '</button><button class="btn accent" data-yr-go>' + PR.esc(PR.t("开始翻译")) + "</button></div></div>");
       document.body.appendChild(box);
       const $ = (sel) => box.querySelector(sel);
@@ -66,19 +67,60 @@
       };
       box.addEventListener("change", update);
       update();
-      let busy = false, downOnBackdrop = false;
-      const close = (value) => { if (busy) return; document.removeEventListener("keydown", onKey, true); box.remove(); resolve(value); };
-      const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(""); } };
+      let busy = false, confirming = false, closed = false, downOnBackdrop = false, backup = null;
+      const setDisabled = (on) => box.querySelectorAll("button, select, textarea, input").forEach((el) => { el.disabled = on; });
+      const close = (value) => { if (busy || confirming || closed) return; closed = true; document.removeEventListener("keydown", onKey, true); box.remove(); resolve(value); };
+      const onKey = (e) => { if (e.key === "Escape" && !confirming) { e.preventDefault(); e.stopPropagation(); close(""); } };
       document.addEventListener("keydown", onKey, true);
+      if (canConvert && info.id) {
+        PR.api("/api/p/" + info.id + "/yanmo-convert").then((d) => {
+          if (closed || !d || !d.backup || !d.backup.name) return;
+          backup = d.backup;
+          const row = $("[data-yr-restore]");
+          row.innerHTML = '<span>' + PR.esc(PR.t("上次从{from}转成了{to}（{at}）", { from: nameOf(backup.from), to: nameOf(backup.to), at: backup.at || "" })) +
+            '</span> · <button type="button" class="linkish" data-yr-do-restore>' + PR.esc(PR.t("还原到转换前")) + "</button>";
+          row.hidden = false;
+          const btn = row.querySelector("[data-yr-do-restore]");
+          if (btn && busy) btn.disabled = true;
+        }).catch(() => { /* 取数失败不显示还原入口，不影响转换和重译 */ });
+      }
       box.addEventListener("pointerdown", (e) => { downOnBackdrop = e.target === box; });
       box.addEventListener("click", async (e) => {
         if ((e.target === box && downOnBackdrop) || e.target.closest("[data-yr-cancel]")) return close("");
-        if (!e.target.closest("[data-yr-go]") || busy) return;
+        if (e.target.closest("[data-yr-do-restore]")) {
+          if (busy || confirming || !backup) return;
+          let body = PR.t("恢复成转换前的{from}译文。转换前的文件已备份，还原前也会再备份一次。", { from: nameOf(backup.from) });
+          if (backup.later_edits) body += (PR.lang === "en" ? " " : "") + PR.t("转换之后加的划线、笔记、手写会一起退回转换前的样子。");
+          confirming = true;
+          let ok = false;
+          try {
+            ok = await PR.confirm({ title: PR.t("还原到转换前？"), body, ok: PR.t("还原") });
+          } finally {
+            confirming = false;
+          }
+          if (!ok || closed) return;
+          busy = true;
+          setDisabled(true);
+          try {
+            const r = await PR.api("/api/p/" + info.id + "/yanmo-convert/restore", { method: "POST", body: { backup: backup.name } });
+            const target = (r && r.target) || backup.from;
+            const message = PR.t("已还原成{lang}", { lang: nameOf(target) });
+            busy = false;
+            close({ converted: target, message });
+            PR.toast(PR.esc(message));
+          } catch (err) {
+            busy = false;
+            setDisabled(false);
+            PR.toast(PR.esc(err.message));
+          }
+          return;
+        }
+        if (!e.target.closest("[data-yr-go]") || busy || confirming) return;
         const target = $("[data-yr-target]").value;
         const extra = ($("[data-translation-extra]") || {}).value || "";
         const conv = converting();
         busy = true;
-        box.querySelectorAll("button, select, textarea, input").forEach((el) => { el.disabled = true; });
+        setDisabled(true);
         try {
           if (conv) {
             const r = await PR.api("/api/p/" + info.id + "/yanmo-convert", { method: "POST", body: { target, phrases: $("[data-yr-phrases]").checked } });
@@ -94,7 +136,7 @@
           PR.toast(PR.t("已开始翻译成{lang}，译好的页就地替换", { lang: nameOf(target) }));
         } catch (err) {
           busy = false;
-          box.querySelectorAll("button, select, textarea, input").forEach((el) => { el.disabled = false; });
+          setDisabled(false);
           PR.toast(PR.esc(err.message));
         }
       });

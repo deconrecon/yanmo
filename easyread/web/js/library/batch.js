@@ -153,6 +153,7 @@
     else if (act === "cite") PR.openCiteExport(pickedItems(), L.tag ? PR.catTree.leaf(L.tag) : PR.$("#viewTitle").textContent);
     else if (act === "trash") trashAll(at);
     else if (act === "obsidian") PR.yanmoObsidian.export({ papers: pickedItems().map((i) => i.id), title: PR.t("已选 {n} 篇", { n: pickedItems().length }) });  // 研墨
+    else if (act === "pdf") PR.yanmoPdfExport.open(pickedItems());  // 研墨：中文 PDF 挪到导出
     else if (act === "ask") PR.yanmoAsk?.open({ scope: { papers: pickedItems().map((i) => i.id) }, fresh: true });  // 研墨：问文献库
   }
 
@@ -199,6 +200,7 @@
       { label: PR.t("导出引用"), icon: "copy", fn: () => run("cite") },
       ...(PR.yanmoAsk ? [{ label: PR.t("问 AI"), icon: "sparkle", fn: () => run("ask") }] : []),  // 研墨：问文献库
       ...(PR.yanmoObsidian ? [{ label: PR.t("导出到 Obsidian…"), icon: "download", fn: () => run("obsidian") }] : []),  // 研墨
+      ...(PR.yanmoPdfExport ? [{ label: PR.t("生成中文 PDF…"), icon: "pdf", fn: () => run("pdf") }] : []),  // 研墨：中文 PDF 挪到导出
       "-",
       { label: PR.t("移到回收站"), icon: "trash", fn: () => trashAll(at) },
     ]);

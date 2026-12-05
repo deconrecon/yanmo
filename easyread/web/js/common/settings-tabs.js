@@ -55,6 +55,7 @@
           if (PR.ls.set) PR.ls.set("easyread-prefs", prefs);
           PR.applyTheme(s.theme);
           if (PR.savePrefs) PR.savePrefs("reader", { theme: s.theme });
+          PR.yanmoSync?.announce({ theme: s.theme });  // 研墨：通知其他标签同步主题
         }
       }
       if (e.target.id === "langSel") s.lang = e.target.value;

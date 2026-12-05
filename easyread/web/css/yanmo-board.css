@@ -1,6 +1,40 @@
 /* 研墨：科研看板（yanmo-board.js）。颜色都取 base.css 的变量，深色主题跟着变；列的颜色是 --col。 */
 .yanmo-board-page { background: var(--bg); min-height: 100vh; }
-.yb-crumb { font: 600 14px/1 var(--ui); color: var(--ink-2); padding-left: 12px; margin-left: 2px; border-left: 1px solid var(--rule-2); }
+/* 顶栏 [文献库 | 科研看板] 统一切换（复用 base.css 的 .seg，适配深浅色与窄屏） */
+.yanmo-nav { flex: none; align-items: center; gap: 2px; margin-left: 4px; }
+.yanmo-nav-item {
+  position: relative; display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 11px; border-radius: 7px;
+  font: 500 13px/1 var(--ui); color: var(--ink-3);
+  text-decoration: none; white-space: nowrap;
+  transition: color .12s, background .12s;
+}
+.yanmo-nav-item:hover { color: var(--ink); background: var(--accent-soft); }
+.yanmo-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.yanmo-nav-item[aria-current="page"] {
+  background: var(--surface); color: var(--ink); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  cursor: default;
+}
+.yanmo-nav-item[aria-current="page"] svg.i { color: var(--accent); }
+:root[data-theme="dark"] .yanmo-nav {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+:root[data-theme="dark"] .yanmo-nav-item[aria-current="page"] {
+  background: var(--surface-2); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+.topbar .yanmo-nav + .search { margin-left: 8px; flex: 0 1 460px; width: auto; min-width: 140px; }
+@media (max-width: 900px) {
+  .yanmo-nav { margin-left: 0; }
+  .yanmo-nav-item { width: 30px; padding: 0; gap: 0; justify-content: center; }
+  .yanmo-nav-item > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .topbar .yanmo-nav + .search { margin-left: 4px; flex: 1 1 120px; min-width: 96px; }
+}
 .yb-shell { padding: calc(var(--bar-h) + 18px) 22px 28px; display: flex; flex-direction: column; gap: 14px; }
 
 /* 汇总 */
@@ -108,10 +142,8 @@
 .yd-acts .btn.on { color: var(--accent); border-color: var(--accent); }
 .yd-more { align-self: flex-start; margin-top: 12px; }
 
-/* 文献库顶栏的入口 */
-.yanmo-board-link { white-space: nowrap; }
-
 @media (max-width: 640px) {
+  .topbar .yanmo-nav + .search { margin-left: 0; min-width: 80px; }
   .yb-shell { padding: calc(var(--bar-h) + 12px) 14px 20px; }
   .yb-col { flex-basis: 82vw; }
 }

@@ -215,5 +215,9 @@ test('inside the tab shell the reader hides its own back button; the board drops
   }
   const research = fs.readFileSync(path.join(__dirname, '../../easyread/web/research.html'), 'utf8');
   const bar = research.slice(research.indexOf('<header'), research.indexOf('</header>'));
-  assert.equal((bar.match(/href="\/"/g) || []).length, 1, 'only the brand link');
+  // 研墨 P2：回文献库只走 logo 和顶栏的 [文献库 | 科研看板] 切换，不再有单独的返回链接
+  assert.equal((bar.match(/href="\/"/g) || []).length, 2, 'brand link plus the Library segment of the page switch');
+  const nav = bar.slice(bar.indexOf('<nav class="seg yanmo-nav"'), bar.indexOf('</nav>'));
+  assert.match(nav, /<a class="yanmo-nav-item" href="\/"/);
+  assert.match(nav, /aria-current="page"[^>]*>.*科研看板/s);
 });

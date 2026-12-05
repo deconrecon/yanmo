@@ -291,6 +291,9 @@ class Handler(BaseHTTPRequestHandler):
             if action == "yanmo-marks":  # 研墨：智能划线（待确认的划线、运行情况、各强度要调用几次）
                 from ..yanmo import marks
                 return self._json(200, marks.panel(ws, config.load()))
+            if action == "yanmo-convert" and len(parts) == 5:  # 研墨：最近一次简繁转换的可还原备份
+                from ..yanmo import zhconv
+                return self._json(200, {"backup": zhconv.latest_backup(ws)})
             if action == "state":
                 opened = {"last_opened": now_iso()}
                 if (ws.load("item") or {}).get("status", "unread") == "unread":  # 打开过就算在读
@@ -532,6 +535,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts[4] == "yanmo-convert" and len(parts) == 5:  # 研墨：译文简体、繁体直接互转（OpenCC）
                 from ..yanmo import zhconv
                 return self._json(200, zhconv.convert(ws, body))
+            if parts[4] == "yanmo-convert" and len(parts) == 6 and parts[5] == "restore":  # 研墨：一键还原最近一次简繁转换
+                from ..yanmo import zhconv
+                return self._json(200, zhconv.restore(ws, body))
             res = paper_api.post(app, ws, parts, body)
             if res is not None:
                 return self._json(200, res)

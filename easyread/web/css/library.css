@@ -149,6 +149,7 @@
 .steps li span .spin { display: inline-block; margin-right: 4px; vertical-align: -2px; }
 .steps li .btn { grid-column: 3; grid-row: 1 / 3; }
 .welcome .try { font-size: 0.8125rem; color: var(--ink-3); margin-top: 18px; }
+.welcome .try + .try { margin-top: 8px; }  /* 研墨：欢迎页底部两行提示间距 */
 
 /* 设置 */
 

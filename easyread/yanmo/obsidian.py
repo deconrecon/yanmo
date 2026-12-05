@@ -484,6 +484,18 @@ def _write(path: Path, text: str) -> None:
 
 
 # ---------- 导出 ----------
+def _map_in_note(ws, outline: str) -> bool:
+    """AI 导图的大纲是不是已经原样放进了论文笔记（阅读页“放进论文笔记”）：大纲的每一行按顺序、连续出现在笔记里（行首尾空白、空行不计）。
+    笔记里改过大纲就当两份，照常导出。"""
+    lines = lambda text: [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]  # noqa: E731
+    try:
+        note = lines(((ws.load("reader") or {}).get("paper_note") or {}).get("body"))
+    except (DataReadError, OSError):
+        return False
+    want = lines(outline)
+    return bool(want) and any(note[i:i + len(want)] == want for i in range(len(note) - len(want) + 1))
+
+
 def _docs(lib, body: dict, s: dict) -> tuple[list[dict], list[dict]]:
     """要导出的笔记（还没定路径）和跳过的。"""
     from . import analysis, compare
@@ -518,6 +530,9 @@ def _docs(lib, body: dict, s: dict) -> tuple[list[dict], list[dict]]:
                 continue
             result = data.get(kind) if kind != "notes" else None
             if kind != "notes" and not (isinstance(result, dict) and str(result.get("markdown") or "").strip()):
+                continue
+            if kind == "map" and _map_in_note(ws, result["markdown"]):  # 放进论文笔记的导图已经跟着论文笔记导出，不再单独一份
+                skipped.append({"title": info["title"] + " · " + tr("AI 导图"), "reason": tr("已经放进论文笔记，跟着论文笔记导出")})
                 continue
             same = kind != "notes" and folders[kind] == folders["notes"]
             fname = name + (" · " + (tr("深度剖析") if kind == "deep" else tr("AI 导图")) if same else "")

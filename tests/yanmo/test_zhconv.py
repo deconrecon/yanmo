@@ -1,4 +1,5 @@
 """研墨：译文简体、繁体直接互转（OpenCC）。  python -m unittest tests.yanmo.test_zhconv"""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +7,7 @@ from unittest import mock
 
 from easyread.library.store import Workspace, read_json, text_hash, write_json_atomic
 from easyread.translate.sentences import u16
-from easyread.yanmo import marks, zhconv
+from easyread.yanmo import analysis, marks, zhconv
 
 S1, S2 = "我们提出一种新的软件框架。", "它在视频数据集上取得了最好的结果。"
 
@@ -205,6 +206,144 @@ class ZhConvTest(unittest.TestCase):
                 zhconv.convert(self.ws, {"target": "zh-Hant", "phrases": True})
             self.assertFalse(zhconv.available())
         self.assertTrue(zhconv.available())
+
+    def test_restore_reverts_files_and_keeps_later_item_changes(self):
+        self.assertIsNone(zhconv.latest_backup(self.ws))
+        before = {name: (self.ws.root / f"{name}.json").read_bytes()
+                  for name in ("paper", "discussion", "yanmo-analysis", "yanmo-marks")}
+        before_reader = self.read("reader")
+        before_reader_bytes = (self.ws.root / "reader.json").read_bytes()
+
+        conv = zhconv.convert(self.ws, {"target": "zh-Hant", "phrases": True})
+        backup_name = Path(conv["backup"]).name
+        info = zhconv.latest_backup(self.ws)
+        self.assertIsNotNone(info)
+        self.assertEqual(info["name"], backup_name)
+        self.assertRegex(info["at"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+        self.assertEqual((info["from"], info["to"]), ("zh", "zh-Hant"))
+        self.assertFalse(info["later_edits"])
+
+        # 转换后改过分类、阅读状态、星标，并新增一个备份里没有的 short_zh
+        item = self.read("item")
+        item.update(tags=["NLP/Transformer"], status="done", starred=True)
+        item["meta_override"]["short_zh"] = "轉換後加的簡稱"
+        item["meta_override"]["authors"] = "张三, 李四"
+        self.write("item", item)
+        pre_restore = {name: (self.ws.root / f"{name}.json").read_bytes() for name in zhconv.FILES}
+
+        res = zhconv.restore(self.ws, {"backup": backup_name})
+        self.assertEqual(res["restored"], backup_name)
+        self.assertEqual(res["target"], "zh")
+        self.assertTrue(res["undo"].startswith("history/zhconv-undo-"))
+
+        for name, raw in before.items():
+            self.assertEqual((self.ws.root / f"{name}.json").read_bytes(), raw, name)
+        after_reader = self.read("reader")
+        self.assertEqual(after_reader["rev"], 5)
+        after_reader["rev"] = before_reader["rev"]
+        self.assertEqual((json.dumps(after_reader, ensure_ascii=False, indent=1) + "\n").encode("utf-8"), before_reader_bytes)
+
+        after_item = self.read("item")
+        self.assertEqual(after_item["tags"], ["NLP/Transformer"])
+        self.assertEqual(after_item["status"], "done")
+        self.assertTrue(after_item["starred"])
+        self.assertEqual(after_item["meta_override"], {"title_zh": "我的软件标题", "authors": "张三, 李四"})
+
+        undo_dir = self.ws.root / res["undo"]
+        self.assertTrue(undo_dir.is_dir())
+        for name, raw in pre_restore.items():
+            self.assertEqual((undo_dir / f"{name}.json").read_bytes(), raw, name)
+        self.assertIsNone(zhconv.latest_backup(self.ws))
+
+    def test_restore_leaves_files_missing_from_backup_untouched(self):
+        (self.ws.root / "yanmo-analysis.json").unlink()
+        (self.ws.root / "yanmo-marks.json").unlink()
+        conv = zhconv.convert(self.ws, {"target": "zh-Hant"})
+        self.write("yanmo-analysis", {"deep": {"markdown": "## 转换后做的剖析"}, "map": None})
+        self.write("yanmo-marks", {"items": []})
+        zhconv.restore(self.ws, {"backup": Path(conv["backup"]).name})
+        self.assertEqual(self.read("yanmo-analysis"), {"deep": {"markdown": "## 转换后做的剖析"}, "map": None})
+        self.assertEqual(self.read("yanmo-marks"), {"items": []})
+
+    def test_later_edits_detects_reader_changes_after_conversion(self):
+        conv = zhconv.convert(self.ws, {"target": "zh-Hant"})
+        self.assertFalse(zhconv.latest_backup(self.ws)["later_edits"])
+        self.ws.apply_reader_ops([{
+            "op": "note",
+            "note": {"id": "n9", "anchor": "p1", "key": "p1", "quote": "軟件", "kind": "highlight",
+                     "color": "yellow", "body": "", "updated": "2026-12-05T10:00:00Z"},
+        }])
+        self.assertEqual(self.read("reader")["rev"], 5)
+        self.assertTrue(zhconv.latest_backup(self.ws)["later_edits"])
+        zhconv.restore(self.ws, {"backup": Path(conv["backup"]).name})
+        self.assertEqual(self.read("reader")["rev"], 6)
+        self.assertNotIn("n9", self.read("reader")["notes"])
+
+    def test_reading_progress_alone_is_not_a_later_edit(self):
+        zhconv.convert(self.ws, {"target": "zh-Hant"})
+        self.ws.apply_reader_ops([{"op": "progress", "block": "p1", "ratio": 0.4}])
+        self.ws.apply_reader_ops([{"op": "progress", "block": "p2", "ratio": 0.6}])
+        self.assertGreater(self.read("reader")["rev"], 4)
+        self.assertFalse(zhconv.latest_backup(self.ws)["later_edits"], "翻页、存进度不算转换之后的改动")
+        self.ws.apply_reader_ops([{"op": "paper_note", "body": "转换之后写的"}])
+        self.assertTrue(zhconv.latest_backup(self.ws)["later_edits"])
+
+    def test_later_edits_when_reader_is_created_after_conversion(self):
+        (self.ws.root / "reader.json").unlink()
+        zhconv.convert(self.ws, {"target": "zh-Hant"})
+        self.assertFalse(zhconv.latest_backup(self.ws)["later_edits"])
+        self.ws.apply_reader_ops([{
+            "op": "note",
+            "note": {"id": "n10", "anchor": "p1", "key": "p1", "quote": "軟件", "kind": "highlight",
+                     "color": "yellow", "body": "", "updated": "2026-12-05T10:05:00Z"},
+        }])
+        self.assertTrue(zhconv.latest_backup(self.ws)["later_edits"])
+
+    def test_latest_backup_is_none_after_retranslating_to_english(self):
+        conv = zhconv.convert(self.ws, {"target": "zh-Hant"})
+        self.assertIsNotNone(zhconv.latest_backup(self.ws))
+        p = self.read("paper")
+        p["meta"]["target"] = "en"
+        self.write("paper", p)
+        self.assertIsNone(zhconv.latest_backup(self.ws))
+        with self.assertRaisesRegex(ValueError, "没有可还原"):
+            zhconv.restore(self.ws, {"backup": Path(conv["backup"]).name})
+
+    def test_restore_refuses_bad_names_old_backups_and_running_jobs(self):
+        conv = zhconv.convert(self.ws, {"target": "zh-Hant"})
+        hist = self.ws.root / "history"
+        latest = hist / "zhconv-20250102-093015"
+        (self.ws.root / conv["backup"]).rename(latest)
+        older = hist / "zhconv-20250101-080000"
+        older.mkdir()
+        (older / "paper.json").write_bytes((latest / "paper.json").read_bytes())
+        (hist / "zhconv-20991231-235959").mkdir()  # 无 paper.json，忽略
+        undo_fake = hist / "zhconv-undo-20991231-235959"
+        undo_fake.mkdir()
+        (undo_fake / "paper.json").write_bytes((latest / "paper.json").read_bytes())
+
+        info = zhconv.latest_backup(self.ws)
+        self.assertEqual((info["name"], info["at"]), ("zhconv-20250102-093015", "2025-01-02 09:30"))
+        paper_before = (self.ws.root / "paper.json").read_bytes()
+
+        for bad in ("../zhconv-20250102-093015", "../../etc/passwd", "zhconv-20250101-080000", "zhconv-undo-20991231-235959", "", None):
+            with self.assertRaises(ValueError):
+                zhconv.restore(self.ws, {"backup": bad})
+        self.assertEqual((self.ws.root / "paper.json").read_bytes(), paper_before)
+
+        for state in ("running", "queued"):
+            self.write("job", {"state": state})
+            with self.assertRaisesRegex(ValueError, "任务在跑"):
+                zhconv.restore(self.ws, {"backup": "zhconv-20250102-093015"})
+        self.write("job", {"state": "done"})
+        with mock.patch.dict(marks._running, {self.ws.id: object()}):
+            with self.assertRaisesRegex(ValueError, "任务在跑"):
+                zhconv.restore(self.ws, {"backup": "zhconv-20250102-093015"})
+        with mock.patch.dict(analysis._running, {f"{self.ws.id}:deep": object()}):
+            with self.assertRaisesRegex(ValueError, "任务在跑"):
+                zhconv.restore(self.ws, {"backup": "zhconv-20250102-093015"})
+        self.assertEqual((self.ws.root / "paper.json").read_bytes(), paper_before)
+        self.assertEqual([p.name for p in hist.iterdir() if p.name.startswith("zhconv-undo-")], ["zhconv-undo-20991231-235959"])
 
 
 if __name__ == "__main__":

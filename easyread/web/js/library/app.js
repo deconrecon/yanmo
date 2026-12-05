@@ -189,6 +189,7 @@
     PR.$("#list").innerHTML = status + (list.length ? list.map(rowHtml).join("") : emptyHtml());
     if (L.selected && !L.byId(L.selected)) L.select(null);
     else PR.renderDetail && PR.renderDetail();
+    PR.yanmoAsk?.refresh?.();  // 研墨：列表刷新后重算问文献库的范围与无正文提示
   };
   function loadHtml() {
     if (L.loadStatus === "error") return (L.loadErrorTitle || PR.t("文献库加载失败")) + " · " + PR.esc(L.loadError) +
@@ -207,7 +208,8 @@
       "<li><b>" + PR.t("导入论文") + "</b><span>" + PR.t("拖进 PDF、粘贴 arXiv 链接，或者直接在这个页面按 Ctrl+V") + "</span>" +
       '<button class="btn sm accent" onclick="PR.openImport()">' + PR.icon("plus", "sm") + PR.t("导入") + "</button></li>" +
       '<li><b>' + PR.t("开始读") + "</b><span>" + PR.t("点段落出操作条，选中文字能划线、写笔记、提问；按 <kbd>?</kbd> 看快捷键") + "</span></li></ol>" +
-      '<p class="try">' + PR.t("没有现成的论文？试试") + ' <button class="linkish" onclick="PR.importRef(&quot;1706.03762&quot;)">Attention Is All You Need</button></p></div>';
+      '<p class="try">' + PR.t("没有现成的论文？试试") + ' <button class="linkish" onclick="PR.importRef(&quot;1706.03762&quot;)">Attention Is All You Need</button></p>' +
+      '<p class="try">' + PR.t("已经在用 Zotero？") + ' <button class="linkish" onclick="PR.openZotero()">' + PR.t("从 Zotero 迁移") + "</button></p></div>";  // 研墨：空文献库欢迎页加 Zotero 迁移入口
   }
 
   /* 顶栏上的引擎状态：一眼看出现在用什么翻译、能不能用 */

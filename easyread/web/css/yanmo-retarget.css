@@ -11,3 +11,8 @@
 .yanmo-retarget .yr-mode b { display: block; font-weight: 600; }
 .yanmo-retarget .yr-mode small { display: block; color: var(--ink-3, var(--ink-2)); font-size: 12px; margin-top: 2px; }
 .yanmo-retarget .yr-check { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
+.yanmo-retarget .yr-restore { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--ink-3); }
+.yanmo-retarget .yr-restore[hidden] { display: none; }
+.yanmo-retarget .yr-restore .linkish { margin-top: 0; font-size: inherit; color: var(--accent); }
+.yanmo-retarget .yr-restore .linkish:hover { text-decoration: underline; text-underline-offset: 2px; }
+.yanmo-retarget .yr-restore .linkish[disabled] { opacity: .45; pointer-events: none; }
