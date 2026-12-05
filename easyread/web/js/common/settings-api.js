@@ -41,11 +41,16 @@
     return '<select class="input" data-af="model">' + h + '<option value="__type">' + PR.t("手填模型名…") + "</option></select>";
   }
 
+  // 研墨：抽出地址与接口格式块，供卡片编辑表单合并进统一“高级”折叠
+  function addrHtml(a) {
+    return '<div class="grid2"><label class="field"><span>' + PR.t("接口地址（base URL）") + '</span><input class="input" data-af="base_url" value="' + PR.esc(a.base_url) + '" placeholder="https://…/v1"></label>' +
+      '<label class="field"><span>' + PR.t("接口格式") + '</span><select class="input" data-af="api">' + PR.opt(API_KINDS, a.api || "chat") + "</select></label></div>";
+  }
+
   function html(s, a, opt) {
     const p = preset(s, a.preset);
     const kp = opt.keyProp, saved = hasKey(s, a.preset, a.base_url) || masked(a[kp]);
-    const addr = '<div class="grid2"><label class="field"><span>' + PR.t("接口地址（base URL）") + '</span><input class="input" data-af="base_url" value="' + PR.esc(a.base_url) + '" placeholder="https://…/v1"></label>' +
-      '<label class="field"><span>' + PR.t("接口格式") + '</span><select class="input" data-af="api">' + PR.opt(API_KINDS, a.api || "chat") + "</select></label></div>";
+    const addr = addrHtml(a);
     let note = "";
     if (a.preset === "ollama" && s.found) {
       const ol = s.found.ollama;
@@ -61,7 +66,7 @@
       (fetchMsg.text ? '<span class="test-result ' + (fetchMsg.cls || "") + '">' + PR.esc(fetchMsg.text) + "</span>" : "") + "</label>" +
       (!p ? '<button class="btn sm line" data-custom-save>' + PR.t("保存此接口") + "</button>" : "") +
       (opt.vision ? '<label class="check" style="margin:0 0 10px"><input type="checkbox" data-af="vision"' + (a.vision ? " checked" : "") + ">" + PR.t("翻译时发送 PDF 原页图像") + "</label>" : "") +
-      (p ? '<details class="api-adv"' + (s.advOpen ? " open" : "") + "><summary>" + PR.t("高级：接口地址、接口格式") + "</summary>" + addr + "</details>" : "");
+      (p && !(opt && opt.hideAdv) ? '<details class="api-adv"' + (s.advOpen ? " open" : "") + "><summary>" + PR.t("高级：接口地址、接口格式") + "</summary>" + addr + "</details>" : "");  // 研墨：hideAdv 时由外层高级折叠统一收起
   }
 
   function read(root, a, kp) {
@@ -89,7 +94,7 @@
   }
 
   PR.apiForm = {
-    html, read,
+    html, read, addrHtml,
     pick(s, a, id, kp) { pick(s, a, id, kp); },
     /* 点击：服务商、获取模型列表。处理了返回 true（要重画），没处理返回 false */
     async click(e, s, a, kp, root) {

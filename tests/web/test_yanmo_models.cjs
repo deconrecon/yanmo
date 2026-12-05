@@ -143,9 +143,9 @@ test("model card optional display_name is shown in list, task selects, and falls
   assert.match(listHtml, /<b>Neon 快译<\/b>/);
   assert.match(listHtml, /Neon 快译 · Antigravity CLI/);
   const headingIdx = listHtml.indexOf("model-heading");
-  const usageIdx = listHtml.indexOf("agy-usage-slot");
   const cardsIdx = listHtml.indexOf("mc-cards model-list");
-  assert.ok(headingIdx >= 0 && usageIdx > headingIdx && cardsIdx > usageIdx, "quota slot sits between heading and model list");
+  const usageIdx = listHtml.indexOf("agy-usage-slot");
+  assert.ok(headingIdx >= 0 && cardsIdx > headingIdx && usageIdx > cardsIdx, "quota slot sits below the model list");
 
   // Edit existing card: form pre-fills display_name; clearing it restores autoName
   s.editing = "c1";

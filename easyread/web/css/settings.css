@@ -189,9 +189,37 @@ label.check input { accent-color: var(--accent); width: 15px; height: 15px; marg
 /* 研墨：按任务选模型、Antigravity 额度（js/common/yanmo-models.js） */
 .task-model > span small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); opacity: .8; }
 .agy-usage { margin: 2px 0 12px; }
-.agy-usage-slot .hint { margin: -4px 0 10px; }  /* 研墨：挪到模型列表标题正下方 */
+.agy-usage-slot:empty { display: none; }
+.agy-usage-slot .hint { margin: 8px 0 2px; font-size: 12px; color: var(--ink-3); }  /* 研墨：挪到模型卡片列表下方，一行淡字 */
 .agy-pool { white-space: nowrap; }
 .agy-pool.bad { color: var(--danger); }
+/* 研墨：模型页四块折叠区与编辑表单“高级”折叠 */
+.model-folds { margin-top: 14px; border-top: 1px solid var(--rule); }
+.set-fold { border-bottom: 1px solid var(--rule); }
+.set-fold-sum { display: flex; align-items: baseline; gap: 6px; padding: 11px 4px; cursor: pointer; list-style: none; user-select: none; }
+.set-fold-sum::-webkit-details-marker { display: none; }
+.set-fold-sum::before { content: ""; width: 6px; height: 6px; flex: none; align-self: center; margin-right: 4px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); transition: transform .15s ease; }
+.set-fold[open] > .set-fold-sum::before { transform: rotate(45deg); }
+.set-fold-sum:hover .set-fold-title { color: var(--ink); }
+.set-fold-sum:hover::before { border-color: var(--ink-2); }
+.set-fold-title { font-size: 13.5px; font-weight: 500; color: var(--ink); white-space: nowrap; }
+.set-fold-sep { color: var(--ink-3); flex: none; }
+.set-fold-meta { font-size: 12.5px; color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-fold-body { padding: 4px 4px 14px; }
+.set-fold-body > .hint:first-child { margin-top: 0; }
+.set-fold-body > .test-result { margin: 0; }
+.set-fold-body > .test-result:not(:empty) { margin-bottom: 12px; overflow-wrap: anywhere; }
+.set-fold-body .translation-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.translation-actions { justify-content: flex-start; margin-bottom: 10px; }
+.model-adv { margin: 8px 0 12px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.model-adv .set-fold-title { font-size: 13px; color: var(--ink-2); }
+.model-adv[open] .set-fold-title { color: var(--ink); }
+.model-adv .set-fold-meta { color: var(--accent); font-size: 12px; }
+@media (max-width: 540px) {
+  .set-fold-sum { flex-wrap: wrap; row-gap: 2px; }
+  .set-fold-meta { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .set-fold-sum::before { transition: none; } }
 /* 研墨：仅本地模型 */
 .local-card-check { display: flex; align-items: flex-start; gap: 6px; }
 .local-card-check input { margin-top: 3px; }

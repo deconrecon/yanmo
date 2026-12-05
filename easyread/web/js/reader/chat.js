@@ -262,7 +262,7 @@
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
           if (ev.thread && (!t.id || t.local)) { t.id = ev.thread; delete t.local; st.cur = ev.thread; }
-          if (ev.sources) { msg.sources = ev.sources; msg.missing = ev.missing; }
+          if (ev.sources) { msg.sources = ev.sources; msg.missing = ev.missing; if (ev.local_skipped) msg.local_skipped = ev.local_skipped; }  // 研墨：记录跳过的仅本地论文篇数
           if (ev.documents) user.documents = ev.documents;
           if (ev.model) msg.model = ev.model;
           if (ev.answer_style) msg.answer_style = t.answer_style = ev.answer_style;

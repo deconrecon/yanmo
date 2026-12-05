@@ -49,7 +49,7 @@ def new_id() -> str:
 
 
 def append(ws: Workspace, tid: str, user: dict, answer: str, model_id: str, model_name: str, used: dict | None = None,
-           *, sources=None, missing=None) -> dict:
+           *, sources=None, missing=None, local_skipped: int = 0, no_text=None) -> dict:  # 研墨：记录跳过的仅本地论文篇数、没有正文可查的论文
     """存一问一答；对话不存在就新建（标题取第一个问题）。回答页边笔记里的问题时，同时写成那条笔记的回复。"""
     stamp = now_iso()
     style = answer_styles.parse(user.get("answer_style"))
@@ -59,6 +59,10 @@ def append(ws: Workspace, tid: str, user: dict, answer: str, model_id: str, mode
         msg["answer_style_name"] = user["answer_style_name"]
     if sources is not None:
         msg.update(sources=sources, missing=missing or [])
+        if local_skipped:  # 研墨：有跳过时才记录
+            msg["local_skipped"] = int(local_skipped)
+        if no_text:
+            msg["no_text"] = no_text
     if used and used.get("calls"):
         msg["usage"] = used  # 这条回答的 token 用量（usage.Meter 的快照）
 

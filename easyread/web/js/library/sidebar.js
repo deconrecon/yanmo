@@ -97,6 +97,7 @@
     };
     h += '<h3>' + PR.t("分类") + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + "</button></h3><div class=\"sgroup\" data-drop-zone>" +
       builtinViews().filter(showBuiltin).map((v) => viewRow(v)).join("") +
+      (L.askSideRow?.() || "") +  // 研墨：有文献库 AI 对话时显示入口
       AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k) && !isPinned("v:" + k)).map((v) => viewRow(v)).join("") +
       catTree(cats) +
       (ui.adding && !ui.addUnder ? addRow(0) : "") +
@@ -142,6 +143,7 @@
         { label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden("c:" + c, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: PR.esc(T.label(c)) })); } },
         ...(L.localCatMenu ? [L.localCatMenu(c)] : []),  // 研墨：仅本地模型
         "-",
+        ...(PR.yanmoAsk ? [{ label: PR.t("问这个分类"), icon: "sparkle", fn: () => PR.yanmoAsk.open({ scope: { category: c }, fresh: true }) }] : []),  // 研墨：问文献库
         { label: PR.t("批量操作这个分类的论文"), icon: "check", fn: () => { L.tag = c; L.view = "all"; L.startPick(L.filtered().map((paper) => paper.id)); } },
         { label: PR.t("导出这个分类的引用"), icon: "copy", fn: () => PR.openCiteExport(L.items.filter((paper) => L.inCat(paper, c)), T.leaf(c)) },
         { label: PR.t("删除分类"), icon: "trash", fn: () => L.deleteCat(c) },
@@ -173,6 +175,7 @@
     if (m && row) { e.preventDefault(); e.stopPropagation(); return rowMenu(row, m); }
     if (e.target.closest("[data-fold]") && row) return L.toggleFold(row.dataset.cat);
     if (e.target.closest("[data-add]")) return startAdd("");
+    if (e.target.closest("[data-yanmo-ask]")) return PR.yanmoAsk?.openLatest();  // 研墨：问文献库
     if (e.target.closest("[data-recent]")) { ui.recentOpen = !ui.recentOpen; return L.render(); }
     if (!row) return;
     if (row.dataset.view) { L.view = row.dataset.view; L.tag = null; L.render(); }

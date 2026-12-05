@@ -32,6 +32,7 @@
 <link rel="stylesheet" href="/web/css/yanmo-retarget.css"><!-- 研墨：翻译成其他语言 -->
 <link rel="stylesheet" href="/web/css/yanmo-obsidian.css"><!-- 研墨：导出到 Obsidian -->
 <link rel="stylesheet" href="/web/css/yanmo-web.css"><!-- 研墨：网页文章 -->
+<link rel="stylesheet" href="/web/css/yanmo-topbar.css"><!-- 研墨：顶栏精简与窄屏收起 -->
 <script>try{var p=JSON.parse((localStorage.getItem("easyread-prefs")||localStorage.getItem("coread-prefs"))||"{}");var d=p.theme==="dark"||(p.theme!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}</script>
 </head>
 <body>
@@ -45,6 +46,8 @@
     <span class="bar-title"></span>
     <span class="bar-section"></span>
   </div>
+  <!-- 研墨：保存状态缩成圆点放到标题旁，异常时再显简短文字 -->
+  <span class="save-state" role="status" title="保存状态"><i aria-hidden="true"></i><span>…</span></span>
   <span class="grow"></span>
   <span class="job-state" id="jobState"></span>
   <div class="seg view-seg" role="group" aria-label="正文显示">
@@ -59,9 +62,11 @@
   <button class="btn yanmo-bar" data-yanmo-act="notes" type="button"></button>
   <button class="btn yanmo-bar" data-yanmo-act="chat" type="button"></button>
   <button class="btn yanmo-bar" data-yanmo-act="analysis" type="button"></button>
-  <button class="btn" data-act="dock" aria-controls="readerDock" aria-expanded="false" disabled>侧栏</button>
+  <!-- 研墨：窄屏（< 1100px）把原页、剖析收进此菜单 -->
+  <button class="btn icon yanmo-more" data-yanmo-more type="button" aria-haspopup="menu" aria-expanded="false" hidden></button>
+  <!-- 研墨：侧栏改为图标按钮，提示和快捷键由 yanmo-topbar.js 补齐 -->
+  <button class="btn icon" data-act="dock" aria-controls="readerDock" aria-expanded="false" aria-label="侧栏" title="侧栏" disabled></button>
   <button class="btn" data-act="settings" title="字号、版心、字体（=、- 调字号）">Aa</button>
-  <span class="save-state" role="status" title="保存状态"><i aria-hidden="true"></i><span>…</span></span>
 </header>
 
 <aside id="drawer" aria-label="目录">

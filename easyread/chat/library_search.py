@@ -68,7 +68,9 @@ def retrieve(library, index, scope, query, cfg, cwd, meter, cancel=None):
     titles = {i["id"]: i.get("display_title") or i.get("title_zh") or i.get("title_en") or i["id"] for i in catalog}
     sources = [{**hit, "title": titles[hit["paper"]]} for hit in sources]
     missing = [title for pid, title in titles.items() if pid not in represented] if picked is not None else []
-    return dict(sources=sources, unindexed=empty, missing=missing, local_skipped=local_skipped)
+    with_text = {row.paper for row in rows}  # 研墨：范围内还没有可检索正文的论文（没翻译也没整理原文），让界面说清原因
+    no_text = [title for pid, title in titles.items() if pid not in with_text]
+    return dict(sources=sources, unindexed=empty, missing=missing, local_skipped=local_skipped, no_text=no_text)
 
 
 def evidence_prompt(result):

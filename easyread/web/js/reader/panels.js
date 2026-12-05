@@ -130,10 +130,12 @@
     const back = PR.$("#backBtn");
     back.href = S.demo.home || "../"; back.title = PR.t("研墨主页"); back.style.display = "";
     const pill = PR.el("a", { class: "demo-pill", href: S.demo.repo, target: "_blank", rel: "noopener", title: PR.t("这是在线演示；在 GitHub 上免费下载，装到自己电脑") }, PR.t("在线演示<span> · 免费下载</span>"));
-    PR.$("#bar .save-state").before(pill);
+    // 研墨：.save-state 移到标题旁，演示标记仍放顶栏右侧
+    PR.$("#bar").append(pill);
   };
   PR.$('[data-act="drawer"]').innerHTML = PR.icon("menu");
-  PR.$('[data-act="dock"]').innerHTML = PR.icon("page", "sm") + "<span>" + PR.t("侧栏") + "</span>";
+  // 研墨：侧栏按钮只留图标，悬停提示由 yanmo-topbar.js 补快捷键
+  PR.$('[data-act="dock"]').innerHTML = PR.icon("panel", "sm");
   PR.applyFeatures = function () {
     PR.syncDockFeatures?.();
   };

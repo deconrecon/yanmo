@@ -18,7 +18,8 @@
     if (!PR.token) PR.token = (await PR.api("/api/library")).token;
     Object.assign(st, { tab: typeof tab === "string" && tab !== "engine" ? tab : "chat", cfg: d.config, presets: d.presets, groups: d.groups || [], chat,
       fetchMsg: null, apiTyping: false, advOpen: false, ui: { features: Object.assign({}, PR.features), keys_on: PR.keysOn, keys: Object.assign({}, PR.keymap) },
-      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", lang: null, target: null, recording: null, editing: null, form: null, chatKeys: null, type: null, transChecked: false });
+      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", lang: null, target: null, recording: null, editing: null, form: null, chatKeys: null, type: null, transChecked: false,
+      localOnly: null, localOnlyLoading: false });  // 研墨：重开设置时重新读取仅本地论文/分类数
     st.snap = takeSnapshot();  // 研墨：记下打开时的快照，判断要点保存的页有没有未保存改动
     render();
     dlg().classList.add("open");

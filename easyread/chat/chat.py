@@ -190,7 +190,7 @@ def prompt(ws: Workspace, messages: list[dict], anchor: str | None, quote: str, 
     if custom_prompt:
         style = "本次按读者设定的回答要求作答：\n" + custom_prompt + "\n\n"  # i18n-ok
     else:
-        meta = ws.load("paper").get("meta") if answer_style == answer_styles.DEFAULT else None
+        meta = (ws.load("paper") or {}).get("meta") if answer_style == answer_styles.DEFAULT else None  # 研墨：问文献库的伪目录没有 paper.json
         style = answer_styles.builtin_prompt(answer_style, meta)
     if evidence is not None:
         focus = _context(ws, anchor, quote, refs) if anchor or refs else ""

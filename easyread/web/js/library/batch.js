@@ -51,6 +51,7 @@
       tool("translate", PR.t("翻译"), "sparkle") +
       (pickedItems().some(L.modelBusy) ? tool("stop", PR.t("停止翻译"), "stop") : "") +
       tool("cite", PR.t("导出引用"), "copy") +
+      (n && PR.yanmoAsk ? tool("ask", PR.t("问 AI"), "sparkle", PR.t("对选中的论文提问")) : "") +  // 研墨：问文献库
       (PR.yanmoObsidian ? tool("obsidian", "Obsidian", "download", PR.t("导出到 Obsidian…")) : "") +  // 研墨
       tool("trash", "", "trash", PR.t("移到回收站")) + "</div>" +
       '<button class="btn sm accent" data-b="done">' + PR.t("完成") + "</button>";
@@ -152,6 +153,7 @@
     else if (act === "cite") PR.openCiteExport(pickedItems(), L.tag ? PR.catTree.leaf(L.tag) : PR.$("#viewTitle").textContent);
     else if (act === "trash") trashAll(at);
     else if (act === "obsidian") PR.yanmoObsidian.export({ papers: pickedItems().map((i) => i.id), title: PR.t("已选 {n} 篇", { n: pickedItems().length }) });  // 研墨
+    else if (act === "ask") PR.yanmoAsk?.open({ scope: { papers: pickedItems().map((i) => i.id) }, fresh: true });  // 研墨：问文献库
   }
 
   /* ---------- 事件 ---------- */
@@ -195,6 +197,7 @@
       { label: PR.t("翻译"), icon: "sparkle", fn: () => translateAll(at) },
       ...(pickedItems().some(L.modelBusy) ? [{ label: PR.t("停止翻译"), icon: "stop", fn: () => PR.stopJobs(pickedItems(), at) }] : []),
       { label: PR.t("导出引用"), icon: "copy", fn: () => run("cite") },
+      ...(PR.yanmoAsk ? [{ label: PR.t("问 AI"), icon: "sparkle", fn: () => run("ask") }] : []),  // 研墨：问文献库
       ...(PR.yanmoObsidian ? [{ label: PR.t("导出到 Obsidian…"), icon: "download", fn: () => run("obsidian") }] : []),  // 研墨
       "-",
       { label: PR.t("移到回收站"), icon: "trash", fn: () => trashAll(at) },

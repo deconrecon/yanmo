@@ -87,8 +87,8 @@
     });
     return '<div class="model-heading"><h4 class="set-h">' + PR.t("已配置的模型") + '</h4><button class="btn sm line" data-cm="add">' +
       PR.icon("plus", "sm") + PR.t("添加模型") + '</button></div>' +
-      (PR.agyUsageSlotHtml ? PR.agyUsageSlotHtml(s) : "") +  // 研墨：有 agy 卡片时在列表标题下显示额度
-      '<div class="mc-cards model-list">' + rows.join("") + '</div>';
+      '<div class="mc-cards model-list">' + rows.join("") + '</div>' +
+      (PR.agyUsageSlotHtml ? PR.agyUsageSlotHtml(s) : "");  // 研墨：有 agy 卡片时在卡片列表下方显示额度
   }
 
   function formHtml(s) {
@@ -121,8 +121,16 @@
     const nameField = '<label class="field"><span>' + PR.t("显示名（选填）") +
       '</span><input class="input" id="cmName" maxlength="40" value="' + PR.esc(f.name || "") +
       '" placeholder="' + PR.esc(PR.t("如：Neon 快译，留空自动命名")) + '"></label>';  // 研墨：可选显示名
-    const fields = '<div class="model-fields">' + source + modelField + '</div>' +
-      (isApi(f.kind) ? PR.apiForm.html(s, f, {keyProp: "key", vision: false}) + (PR.apiCardExtrasHtml?.(s, f) || "") : "") + PR.modelReasoningFields(s, f) + nameField;  // 研墨：本地模型、可选显示名
+    // 研墨：基本项常显，思考强度、服务档位、本地模型、关闭思考与预设地址收进“高级”折叠
+    const apiPreset = isApi(f.kind) ? preset(s, f.preset) : null;
+    const apiMain = isApi(f.kind) ? PR.apiForm.html(s, f, {keyProp: "key", vision: false, hideAdv: true}) : "";
+    const advParts = [
+      apiPreset && PR.apiForm.addrHtml ? PR.apiForm.addrHtml(f) : "",
+      PR.modelReasoningFields(s, f),
+      isApi(f.kind) && PR.apiCardExtrasHtml ? PR.apiCardExtrasHtml(s, f) : "",
+    ].filter(Boolean).join("");
+    const advBlock = PR.modelFormAdvHtml ? PR.modelFormAdvHtml(s, f, advParts) : advParts;
+    const fields = '<div class="model-fields">' + source + modelField + '</div>' + apiMain + nameField + advBlock;
     return '<section class="model-editor"><div class="model-heading"><h3>' + (s.editing === "new" ? PR.t("添加模型") : PR.t("编辑模型")) +
       '</h3><button class="linkish" data-rescan>' + PR.t("重新检测") + '</button></div>' +
       (status ? '<p class="hint" role="status">' + status + '</p>' : "") + fields + guides + '</section>';
@@ -165,6 +173,8 @@
       const el = PR.$('[data-reasoning="' + key + '"]', root());
       if (el) f[key] = el.value;
     }
+    const adv = PR.$("[data-form-adv]", root());  // 研墨：同步高级折叠展开状态
+    if (adv) s.formAdvOpen = !!adv.open;
   }
   function startForm(s, m) {
     const p = m && preset(s, m.preset);
@@ -183,10 +193,18 @@
     s.form.service_tier = m && m.service_tier || "";
     s.form.local = !!(m && m.local);  // 研墨：本地模型、关闭思考
     s.form.no_think = !!(m && m.no_think);
+    s.formAdvOpen = false;  // 研墨：打开卡片编辑时高级折叠默认收起
   }
 
   /* ---------- 翻译自己的设置 ---------- */
-  const translationHtml = (s) => PR.translationSettingsHtml(s);
+  const translationHtml = (s) => PR.translationSettingsHtml(s, { headed: false });
+  function translationFoldHtml(s) {  // 研墨：翻译设置收进折叠区并带摘要
+    const body = translationHtml(s);
+    if (PR.modelFoldHtml && PR.modelFoldSummaries) {
+      return PR.modelFoldHtml("translation", PR.t("翻译设置"), PR.modelFoldSummaries.translation(s), body);
+    }
+    return '<div class="settings-sec">' + body + "</div>";
+  }
 
   /* 页面上翻译那几项的值读回 cfg（存的时候 settings.js 从 cfg 取） */
   function readTranslation(s) {
@@ -221,13 +239,15 @@
     if (commitForm(s)) PR.saveModelSettings();
   }
 
+  let lastState = null;  // 研墨：供 toggle 监听同步表单高级折叠状态
   T.chat = {
     render(s) {
+      lastState = s;
       if (!s.chat) return '<p class="hint">' + PR.t("读不到模型名单。") + "</p>";
       ensureTranslationCard(s);
       if (s.editing) return formHtml(s);
-      return cardsHtml(s) + (PR.taskModelsHtml ? PR.taskModelsHtml(s) : "") +
-        '<div class="settings-sec">' + translationHtml(s) + "</div>";
+      return cardsHtml(s) + '<div class="model-folds">' +
+        (PR.taskModelsHtml ? PR.taskModelsHtml(s) : "") + translationFoldHtml(s) + "</div>";  // 研墨：四块配置收进折叠区
     },
     sync(s) { readForm(s); readTranslation(s); },
     change(e, s) {
@@ -266,14 +286,19 @@
           const key = PR.$('[data-k="figure_images.api_key"]', root());
           if (key) key.value = '';
         }
-        readTranslation(s); PR.saveModelSettings(); return e.target.dataset.k === "figure_images.provider";
+        readTranslation(s); PR.saveModelSettings();
+        const rerender = e.target.dataset.k === "figure_images.provider";
+        if (!rerender) PR.refreshModelFoldSummary?.("translation", s, root());  // 研墨：同步翻译设置折叠摘要
+        return rerender;
       }
       if (e.target.dataset.reasoning) { readForm(s); autoSaveForm(s); return true; }
       if (s.form && isApi(s.form.kind)) {
         readForm(s);
         if (e.target.dataset.af === "model") s.form.reasoning_effort = s.form.service_tier = "";
         const changed = PR.apiForm.change(e, s, s.form, "key", root());
-        autoSaveForm(s); return changed;
+        autoSaveForm(s);
+        if (!changed) PR.refreshFormAdvSummary?.(s, root());  // 研墨：同步高级折叠“已改 N 项”
+        return changed;
       }
       if (e.target.id === "cmModel" && e.target.tagName === "SELECT") { readForm(s); s.form.reasoning_effort = s.form.service_tier = ""; autoSaveForm(s); return true; }
       if (e.target.id === "cmModel") { readForm(s); autoSaveForm(s); return false; }  // 通用 CLI 自己填的模型名
@@ -387,4 +412,14 @@
     PR.saveModelSettings(); PR.settingsRender();
   });
   root().addEventListener("dragend", () => { from = -1; clear(); });
+  // 研墨：记住折叠区展开/收起状态（toggle 不冒泡，在捕获阶段监听）
+  root().addEventListener("toggle", (e) => {
+    const el = e.target;
+    if (!el || !el.dataset) return;
+    if (el.dataset.fold) PR.modelFolds?.set(el.dataset.fold, !!el.open);
+    else if ("formAdv" in el.dataset) {
+      const st = PR.settingsState || lastState;
+      if (st) st.formAdvOpen = !!el.open;
+    }
+  }, true);
 })(window.PR);

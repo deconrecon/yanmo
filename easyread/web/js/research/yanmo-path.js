@@ -331,6 +331,30 @@
     edit({ action: "order", refs }).then(() => { const el = document.querySelector('[data-item="' + CSS.escape(ref) + '"]'); if (el) el.focus(); });
   }
 
+  async function afterImport(step, r) {
+    if (r && r.id && step) step.in_library = r.id;
+    await loadSide();
+    if (P.curId) {
+      const keepSel = P.sel;
+      await open(P.curId);
+      const fresh = step ? stepOf(step.ref) : null;
+      if (fresh && !fresh.in_library && r && r.id) fresh.in_library = r.id;
+      if (keepSel && stepOf(keepSel)) P.sel = keepSel;
+      render();
+    } else {
+      render();
+    }
+    if (PR.yanmoDiscover && PR.yanmoDiscover.refreshMarks) PR.yanmoDiscover.refreshMarks();
+    if (PR.yanmoBoard) PR.yanmoBoard.load(true);
+  }
+
+  function importStep(s) {
+    if (!s) return;
+    const target = importRef(s);
+    if (PR.yanmoQuickImport) PR.yanmoQuickImport(target, { title: s.title || "", onDone: (r) => afterImport(s, r) });
+    else location.href = "/?import=" + encodeURIComponent(target);
+  }
+
   /* ---------- 事件 ---------- */
   document.addEventListener("submit", (e) => {
     if (e.target.id !== "ypForm") return;
@@ -349,7 +373,7 @@
     if (act === "toggle-form") { P.formOpen = !P.formOpen; render(); if (P.formOpen) $("#ypTopic")?.focus(); }
     else if (act === "cancel") { await PR.api("/api/yanmo/paths/cancel", { method: "POST", body: { id: P.curId } }).catch(() => {}); await open(P.curId); if (PR.yanmoTasks) PR.yanmoTasks.refresh(); }
     else if (act === "again") { $("#ypTopic").value = P.cur.topic; $("#ypGoal").value = P.cur.goal || ""; generate(); }
-    else if (act === "import" && s) location.href = "/?import=" + encodeURIComponent(importRef(s));
+    else if (act === "import" && s) importStep(s);
     else if (act === "up" && s) move(s.ref, -1);
     else if (act === "down" && s) move(s.ref, 1);
     else if (act === "remove" && s) edit({ action: "remove", ref: s.ref }, PR.t("已从路径移出"));

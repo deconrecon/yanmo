@@ -1,0 +1,73 @@
+/* 研墨：阅读页顶栏精简与窄屏逐级收起
+   断点：< 1440px 工具按钮只留图标；< 1100px “原页”和“剖析”收进“⋯”菜单。 */
+
+#bar { flex-wrap: nowrap; gap: 8px; }
+#bar > .btn, #bar > .seg, #bar > .save-state { flex: none; }
+#bar > .grow { flex: 1 1 0; min-width: 0; }
+
+/* 标题优先：放宽上限，让章节名在窄屏下先退让，1280px 下中文标题可显示 20 字以上 */
+#bar .bar-titles { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+#bar .bar-title { flex: 0 1 auto; min-width: 0; max-width: none; }
+#bar .bar-section { flex: 0 5 auto; min-width: 0; max-width: 14em; }
+
+/* 任务状态为空时不占 flex 间距 */
+#bar .job-state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#bar .job-state:empty { display: none; }
+
+/* 保存状态：正常只留圆点放在标题旁，文字藏给读屏；失败或离线时圆点变红并显示简短文字 */
+#bar .save-state {
+  position: relative; height: 26px; padding: 0 5px; gap: 0; border-radius: 7px;
+  cursor: default;
+}
+#bar .save-state > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+#bar .save-state.is-alert,
+#bar .save-state[data-s="error"],
+#bar .save-state[data-s="offline"] {
+  gap: 5px; padding: 0 8px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+#bar .save-state.is-alert > span,
+#bar .save-state[data-s="error"] > span,
+#bar .save-state[data-s="offline"] > span {
+  position: static; width: auto; height: auto; overflow: visible;
+  clip-path: none; display: inline; font-weight: 500;
+}
+
+/* 顶栏开关按钮激活态（复用 .btn.on 变量，适配深浅色模式） */
+#bar .yanmo-bar[aria-pressed="true"],
+#bar #inkToggle[aria-pressed="true"],
+#bar [data-act="dock"][aria-expanded="true"] {
+  background: var(--accent-soft-2); color: var(--accent);
+}
+
+/* 宽屏默认不显示“⋯”菜单按钮 */
+#bar .yanmo-more { display: none; padding: 0; }
+
+/* 断点 1（< 1440px）：原页、手写、笔记、问 AI、剖析只留图标，名称与快捷键留在 title / aria-label */
+@media (max-width: 1439px) {
+  #bar { gap: 6px; padding: 0 12px; }
+  #bar .yanmo-bar,
+  #bar #inkToggle {
+    position: relative; width: 32px; padding: 0; gap: 0; justify-content: center;
+  }
+  #bar [data-act="dock"] { width: 32px; padding: 0; }
+  #bar .yanmo-bar > span,
+  #bar #inkToggle > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+}
+
+/* 断点 2（< 1100px）：原页与剖析收进“⋯”菜单；宽回来后自动恢复 */
+@media (max-width: 1099px) {
+  #bar { gap: 5px; padding: 0 10px; }
+  #bar [data-yanmo-act="pages"],
+  #bar [data-yanmo-act="analysis"] { display: none; }
+  #bar .yanmo-more { display: inline-flex; width: 32px; padding: 0; }
+  #bar [data-act="settings"] { padding: 0 10px; }
+  #bar .bar-section { max-width: 9em; }
+}

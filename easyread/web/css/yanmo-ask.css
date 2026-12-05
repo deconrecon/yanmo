@@ -1,0 +1,235 @@
+/* 研墨：问文献库右侧滑出面板（js/library/yanmo-ask.js） */
+.yanmo-ask {
+  position: fixed; top: var(--bar-h); right: 0; bottom: 0; z-index: 40;
+  width: 440px; max-width: 100vw;
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink);
+  border-left: 1px solid var(--rule); box-shadow: var(--shadow-lg);
+  transform: translateX(102%); opacity: 0; pointer-events: none;
+  transition: transform .2s ease, opacity .15s ease;
+}
+.yanmo-ask.open { transform: none; opacity: 1; pointer-events: auto; }
+
+.yask-head {
+  position: relative; flex: none;
+  background: var(--surface); border-bottom: 1px solid var(--rule);
+}
+.yask-top {
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 10px 6px 16px;
+}
+.yask-title {
+  margin: 0; font: 600 15px/1.3 var(--serif-zh); color: var(--ink);
+  white-space: nowrap;
+}
+.yask-top .grow { flex: 1; min-width: 0; }
+.yask-top .btn.icon { width: 28px; height: 28px; font-size: 18px; line-height: 1; }
+
+.yask-scope-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 12px 10px 16px; min-width: 0;
+}
+.yask-scope {
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: 100%; height: 24px; padding: 0 9px; border-radius: 999px;
+  font-size: 12px; color: var(--accent); background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.yask-scope > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yask-scope svg.i.sm { width: 13px; height: 13px; flex: none; }
+.yask-scope:hover:not(:disabled) { background: var(--accent-soft-2); }
+.yask-scope:disabled { opacity: .5; cursor: default; }
+
+/* 历史下拉 / 范围选择弹层 */
+.yask-pop {
+  position: absolute; left: 10px; right: 10px; top: calc(100% + 4px); z-index: 6;
+  max-height: 55vh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px; border-radius: 10px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--rule), var(--shadow);
+}
+.yask-hist-item {
+  position: relative; display: block; width: 100%; text-align: left;
+  padding: 8px 60px 8px 10px; border-radius: 8px; cursor: pointer;
+}
+.yask-hist-item:hover, .yask-hist-item.on { background: var(--accent-soft); }
+.yask-hist-item.on .yask-hist-t { color: var(--accent); font-weight: 500; }
+.yask-hist-t {
+  font-size: 13px; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.yask-hist-m {
+  font-size: 11.5px; color: var(--ink-3); margin-top: 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.yask-hist-act {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 24px; height: 24px; border-radius: 6px;
+  display: none; place-items: center; color: var(--ink-3);
+}
+.yask-hist-act:hover { color: var(--ink); background: var(--surface-2); }
+.yask-hist-act[data-ask="rename"] { right: 32px; }
+.yask-hist-act[data-ask="delete"] { right: 6px; }
+.yask-hist-act[data-ask="delete"]:hover { color: var(--danger); }
+.yask-hist-item:hover .yask-hist-act,
+.yask-hist-item:focus-within .yask-hist-act { display: grid; }
+.yask-hist-act:disabled { opacity: .4; cursor: default; }
+.yask-pop-empty { padding: 10px 12px; font-size: 12.5px; color: var(--ink-3); }
+
+.yask-scope-opt {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; min-height: 30px; padding: 4px 10px; padding-left: calc(10px + var(--lvl, 0) * 14px);
+  border-radius: 7px; font-size: 13px; color: var(--ink-2); text-align: left;
+}
+.yask-scope-opt:hover:not(:disabled) { background: var(--accent-soft); color: var(--ink); }
+.yask-scope-opt.on { color: var(--accent); font-weight: 500; }
+.yask-scope-opt:disabled { opacity: .45; cursor: default; }
+.yask-scope-opt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yask-scope-opt small { flex: none; font-size: 11.5px; color: var(--ink-3); }
+.yask-scope-sec { padding: 6px 10px 2px; font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
+.yask-pop hr { border: 0; border-top: 1px solid var(--rule); margin: 5px 4px; }
+
+/* 消息区 */
+.yask-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 16px 10px; display: flex; flex-direction: column; gap: 16px;
+}
+.yask-empty {
+  margin: auto 0; text-align: center; padding: 14px 6px 20px; color: var(--ink-2);
+}
+.yask-empty .yask-intro {
+  font-size: 13px; line-height: 1.7; color: var(--ink-3); margin: 0 8px 16px;
+}
+.yask-sugs { display: grid; gap: 8px; text-align: left; }
+.yask-sugs button {
+  font-size: 13px; padding: 9px 12px; border-radius: 10px;
+  color: var(--ink-2); background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule); line-height: 1.5; text-align: left;
+}
+.yask-sugs button:hover { color: var(--ink); box-shadow: 0 0 0 1.5px var(--accent); }
+.yask-empty-scope { margin-top: 14px; }
+
+.yask-msg.user {
+  align-self: flex-end; max-width: 88%;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+}
+.yask-msg.user .yask-bubble {
+  background: var(--surface); color: var(--ink);
+  padding: 9px 13px; border-radius: 14px 14px 4px 14px;
+  font-size: 13.5px; line-height: 1.7;
+  box-shadow: 0 0 0 1px var(--rule); overflow-wrap: anywhere;
+}
+.yask-msg.user .yask-bubble p { margin: 0; }
+.yask-msg.ai { font: 14.5px/1.85 var(--reader-zh); color: var(--ink); }
+.yask-who {
+  display: flex; align-items: center; gap: 7px;
+  font: 12.5px var(--ui); color: var(--ink-2); margin-bottom: 4px;
+}
+.yask-av {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  display: grid; place-items: center;
+  background: var(--accent-soft-2); color: var(--accent);
+}
+.yask-av svg { width: 13px; height: 13px; }
+.yask-body { padding-left: 29px; overflow-wrap: anywhere; }
+.yask-body p { margin: 0 0 .65em; }
+.yask-body p:last-child { margin-bottom: 0; }
+.yask-body ol, .yask-body ul { margin: .3em 0 .65em; padding-left: 1.4em; }
+.yask-body li { margin: .2em 0; }
+.yask-body .md-h { font-weight: 600; font-family: var(--ui); line-height: 1.45; margin: .85em 0 .3em; }
+.yask-body h1.md-h, .yask-body h2.md-h { font-size: 1.1em; }
+.yask-body h3.md-h, .yask-body h4.md-h { font-size: 1.02em; }
+.yask-body .md-h:first-child { margin-top: 0; }
+.yask-body .katex-display { margin: .6em 0; overflow-x: auto; overflow-y: hidden; }
+.yask-body .tbl-wrap { margin: .7em 0; overflow-x: auto; }
+.yask-body table.tbl {
+  width: 100%; border-collapse: collapse; font: 13px/1.55 var(--ui);
+  border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
+}
+.yask-body table.tbl th {
+  font-weight: 600; border-bottom: 1px solid var(--ink-2);
+  background: var(--surface-2); padding: 6px 8px; text-align: left;
+}
+.yask-body table.tbl td {
+  padding: 5px 8px; border-bottom: 1px solid var(--rule);
+  vertical-align: top; word-break: break-word;
+}
+.yask-body blockquote {
+  margin: .6em 0; padding: .45em .9em;
+  border-left: 3px solid var(--accent); background: var(--accent-soft);
+  color: var(--ink-2); border-radius: 0 6px 6px 0; font-size: 13.5px;
+}
+.yask-body pre {
+  max-width: 100%; overflow-x: auto; padding: .65em .9em; margin: .6em 0;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); border-radius: 8px;
+}
+.yask-body pre code { display: block; white-space: pre; font-size: .86em; line-height: 1.6; }
+.yask-body hr { border: 0; border-top: 1px solid var(--rule); margin: .9em 0; }
+.yask-body a.yask-cite {
+  display: inline-block; padding: 0 4px; margin: 0 1px; border-radius: 4px;
+  background: var(--accent-soft); color: var(--accent); text-decoration: none;
+  font: 11.5px/1.55 var(--ui); vertical-align: 1px;
+}
+.yask-body a.yask-cite:hover { background: var(--accent-soft-2); text-decoration: underline; }
+.yask-msg.ai.err .yask-body { color: var(--danger); font: 13px/1.6 var(--ui); }
+
+.yask-sources {
+  margin: 8px 0 0 29px; font: 12px/1.6 var(--ui); color: var(--ink-2);
+}
+.yask-sources summary { cursor: pointer; color: var(--ink-3); user-select: none; }
+.yask-sources summary:hover { color: var(--accent); }
+.yask-sources ol { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.yask-sources li { overflow-wrap: anywhere; }
+.yask-sources a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.yask-sources a:hover { text-decoration: underline; }
+.yask-note { margin: 6px 0 0 29px; }
+
+.yask-acts {
+  display: flex; align-items: center; gap: 12px;
+  margin: 6px 0 0 29px; opacity: .8;
+}
+.yask-msg.ai:hover .yask-acts { opacity: 1; }
+.yask-acts button {
+  display: inline-flex; align-items: center; gap: 4px;
+  font: 12px var(--ui); color: var(--ink-3);
+}
+.yask-acts button:hover { color: var(--accent); }
+.yask-acts button svg { width: 13px; height: 13px; }
+.yask-usage { margin-left: auto; font: 11.5px var(--ui); color: var(--ink-3); }
+
+.yask-thinking { display: flex; gap: 4px; padding: 6px 0; margin: 0; }
+.yask-thinking i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3);
+  animation: yask-dot 1.2s infinite ease-in-out;
+}
+.yask-thinking i:nth-child(2) { animation-delay: .15s; }
+.yask-thinking i:nth-child(3) { animation-delay: .3s; }
+@keyframes yask-dot {
+  0%, 80%, 100% { opacity: .25; transform: none; }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* 底部输入区 */
+.yask-compose {
+  flex: none; margin: 8px 12px 12px; padding: 8px 10px 8px 12px;
+  border-radius: 14px; background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule-2);
+}
+.yask-compose:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
+#yanmoAskInput {
+  width: 100%; border: 0; outline: 0; resize: none; background: transparent;
+  padding: 2px 0 6px; font: 14px/1.6 var(--ui); color: var(--ink);
+  min-height: 44px; max-height: 160px; display: block;
+}
+#yanmoAskInput::placeholder { color: var(--ink-3); opacity: 1; }
+.yask-bar { display: flex; align-items: center; gap: 8px; }
+select.input.yask-model {
+  flex: 1; min-width: 0; height: 28px; font-size: 12.5px;
+  background-color: var(--bg);
+}
+
+/* 侧栏“AI 对话”行没有 ⋯ 按钮，悬停保留数量 */
+.side .srow[data-yanmo-ask]:hover .n { display: inline; }
+
+@media (max-width: 760px) {
+  .yanmo-ask { width: 100vw; border-left: 0; }
+}

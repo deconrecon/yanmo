@@ -134,9 +134,10 @@
   }
   function references(message) {
     const missing = message.missing?.length ? '<p class="hint">' + PR.esc(PR.t("本次未提供正文：{names}", {names:message.missing.join(" · ")})) + "</p>" : "";
-    if (!message.sources?.length) return missing;
+    const skipped = message.local_skipped ? '<p class="hint">' + PR.esc(PR.t("{n} 篇仅用本地模型的论文没有发给当前模型", {n:message.local_skipped})) + "</p>" : "";  // 研墨：提示跳过的仅本地论文
+    if (!message.sources?.length) return missing + skipped;
     const entries = message.sources.map(s => "<li>" + (PR.canChat() ? '<a href="' + PR.esc(href(s)) + '" target="_blank" rel="noopener">' + PR.esc(s.title) + "</a>" : PR.esc(s.title)) + "<br>" + PR.esc(s.text) + "</li>");
-    return '<details class="cm-sources"><summary>' + PR.esc(PR.t("参考原文（{n} 段）", {n:entries.length})) + "</summary><ol>" + entries.join("") + "</ol></details>" + missing;
+    return '<details class="cm-sources"><summary>' + PR.esc(PR.t("参考原文（{n} 段）", {n:entries.length})) + "</summary><ol>" + entries.join("") + "</ol></details>" + missing + skipped;
   }
   PR.chatSources = {open, scopeName, body, references};
 })(window.PR);

@@ -259,7 +259,24 @@
 
   function importWork(w) {
     if (!w) return;
-    location.href = "/?import=" + encodeURIComponent(ref(w));
+    const target = ref(w);
+    if (!PR.yanmoQuickImport) { location.href = "/?import=" + encodeURIComponent(target); return; }
+    PR.yanmoQuickImport(target, {
+      title: w.title || "",
+      onDone: (r) => {
+        if (r && r.id) {
+          w.in_library = r.id;
+          const res = D.results.find((x) => x.key === w.key);
+          if (res) res.in_library = r.id;
+          const cand = D.cands.find((x) => x.key === w.key);
+          if (cand) cand.in_library = r.id;
+          if (D.tab === "find") renderFind();
+          if (D.tab === "candidates") renderCands();
+        }
+        refreshMarks();
+        if (PR.yanmoBoard) PR.yanmoBoard.load(true);
+      },
+    });
   }
 
   /* 从文献库导入完回来：重新对一下哪些已在文献库 */
@@ -282,7 +299,20 @@
     if (!a) return;
     const act = a.dataset.yd, w = a.dataset.key ? findWork(a.dataset.key) : null;
     if (act === "import") importWork(w);
-    else if (act === "import-q") location.href = "/?import=" + encodeURIComponent(D.q.trim());
+    else if (act === "import-q") {
+      const q = D.q.trim();
+      if (!q) return;
+      if (PR.yanmoQuickImport) {
+        PR.yanmoQuickImport(q, {
+          onDone: () => {
+            refreshMarks();
+            if (PR.yanmoBoard) PR.yanmoBoard.load(true);
+          },
+        });
+      } else {
+        location.href = "/?import=" + encodeURIComponent(q);
+      }
+    }
     else if (act === "cand" && w) candChange({ action: "add", work: w }, PR.t("已加入候选清单"));
     else if (act === "uncand" && w) candChange({ action: "remove", key: w.key }, PR.t("已移出候选清单"));
     else if (act === "more") search(D.page + 1);
@@ -342,7 +372,7 @@
   window.addEventListener("pageshow", (e) => { if (e.persisted) refreshMarks(); });
   window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 
-  PR.yanmoDiscover = { state: D, showTab, workHtml, ref, keyBoxHtml, resultsHtml, renderCands, candsVisible };  // 给测试用
+  PR.yanmoDiscover = { state: D, showTab, workHtml, ref, keyBoxHtml, resultsHtml, renderCands, candsVisible, refreshMarks };  // 给测试用
   PR.api("/api/yanmo/discover/key").then((k) => { D.key = k; renderKey(); }).catch(() => {});
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SAVED) || "null"); } catch (e) { saved = null; }

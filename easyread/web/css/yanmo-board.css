@@ -207,3 +207,19 @@
   .yp-item { flex-wrap: wrap; }
   .yp-side { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
 }
+
+/* 快速导入对话框（yanmo-quick-import.js） */
+.yqi-dialog { width: min(440px, 94vw); }
+.yqi-dialog h2 { margin: 0 0 10px; font-size: 16.5px; }
+.yqi-paper-title { margin: 0 0 8px; font: 500 14px/1.5 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.yqi-summary { margin: 0; padding: 8px 11px; border-radius: 9px; background: var(--surface-2); font: 12.5px/1.55 var(--ui); color: var(--ink-2); overflow-wrap: anywhere; }
+.yqi-err {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+}
+.yqi-err-msg { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.yqi-err-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.yqi-err-acts .btn { background: var(--surface); color: var(--ink); }
+.yqi-err-acts .btn:hover { background: var(--accent-soft); color: var(--ink); }
+.yqi-dialog .actions { margin-top: 16px; }

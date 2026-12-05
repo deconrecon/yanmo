@@ -1,8 +1,9 @@
-/* 研墨：模型设置里加的三样东西（后端见 easyread/yanmo/agy_models.py、task_models.py）。
+/* 研墨：模型设置里的扩展功能（后端见 easyread/yanmo/agy_models.py、task_models.py、local_only.py）。
    1. Antigravity CLI 的模型先选系列、再选推理强度；卡片里存完整 ID（gemini-4-neon-high），和 `agy models` 一致。
       没检测到名单（agy 没装或查不到）时，退回 EasyRead 原来的手填输入框。
-   2. 按任务选模型：翻译、问 AI 之外的任务各自指定一张卡片，空着跟“问 AI 默认”。
-   3. 有 agy 卡片时显示 Antigravity 两个额度池还剩多少。 */
+   2. 按任务选模型、额度用完时依次改用、仅用本地模型的论文、翻译设置：各自收进折叠区并带状态摘要，展开状态记住。
+   3. 有 agy 卡片时在卡片列表下方显示 Antigravity 两个额度池还剩多少。
+   4. 卡片编辑表单的非基本参数收进“高级”折叠，并显示“已改 N 项”。 */
 (function (PR) {
   "use strict";
   const EFFORT_NAMES = { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" };
@@ -113,19 +114,149 @@
     check("cmNoThink", f.no_think, PR.t("让推理模型直接回答，不先思考（请求带 enable_thinking: false；Qwen3 这类模型认，有的模型不认，照样会想）")) + "</label>" +
     '<p class="hint">' + PR.t("本地推理模型默认会先长篇思考，翻译一页可能要很久。接口报错说不认这个参数时，会去掉它再发一次。") + "</p>";
 
-  function localHtml(s) {
-    const cards = (s.chat.models || []).filter((m) => m.engine === "openai" && m.local);
-    const head = '<h4 class="set-h">' + PR.t("仅用本地模型的论文") + "</h4>";
-    if (!cards.length) {
-      return head + '<p class="hint">' + PR.t("还没有本地模型。添加 Ollama、LM Studio 或自建接口时勾选“本地模型”；在此之前，标为仅用本地模型的论文用 AI 功能会报错，不会发到云端。") + "</p>";
+  /* ---------- 折叠状态与摘要 ---------- */
+  const FOLD_LS_KEY = "yanmo-settings-folds";
+  let foldMem = null;
+  function loadFolds() {
+    if (foldMem) return foldMem;
+    const saved = PR.ls && typeof PR.ls.get === "function" ? PR.ls.get(FOLD_LS_KEY, null) : null;
+    foldMem = saved && typeof saved === "object" && !Array.isArray(saved) ? Object.assign({}, saved) : {};
+    return foldMem;
+  }
+  PR.modelFolds = {
+    isOpen(key) { return !!loadFolds()[key]; },
+    set(key, open) {
+      const m = loadFolds();
+      m[key] = !!open;
+      if (PR.ls && typeof PR.ls.set === "function") PR.ls.set(FOLD_LS_KEY, m);
+    },
+    reset() { foldMem = null; },
+  };
+
+  function localOnlyInfo(s) {
+    return (s && s.localOnly) || (s && s.chat && s.chat.local_only) || (PR.lib && PR.lib.localOnly) || null;
+  }
+  const summaries = {
+    tasks(s) {
+      const chat = (s && s.chat) || {};
+      const models = chat.models || [];
+      const ids = new Set(models.map((m) => m.id));
+      const tasks = chat.task_list || [];
+      const chosen = chat.tasks || {};
+      const keys = tasks.length ? tasks.map((t) => t.id) : Object.keys(chosen);
+      const n = keys.filter((id) => chosen[id] && ids.has(chosen[id])).length;
+      return n ? PR.t("{n} 项单独指定", { n }) : PR.t("全部用默认");
+    },
+    fallbacks(s) {
+      const chat = (s && s.chat) || {};
+      const models = chat.models || [];
+      const n = (chat.fallbacks || []).filter((id) => models.some((m) => m.id === id)).length;
+      return n ? PR.t("依次改用 {n} 个", { n }) : PR.t("未设置");
+    },
+    local(s) {
+      const lo = localOnlyInfo(s);
+      const p = lo && Array.isArray(lo.papers) ? lo.papers.length : 0;
+      const c = lo && Array.isArray(lo.categories) ? lo.categories.length : 0;
+      if (p && c) return PR.t("{p} 篇论文、{c} 个分类", { p, c });
+      if (p) return PR.t("{n} 篇论文", { n: p });
+      if (c) return PR.t("{n} 个分类", { n: c });
+      return PR.t("未开启");
+    },
+    translation(s) {
+      const c = (s && s.cfg) || {};
+      const batch = c.batch_pages || 2;
+      const conc = c.concurrency ? PR.t("并行 {n} 段", { n: c.concurrency }) : PR.t("并行自动");
+      const papers = c.paper_concurrency || 1;
+      return [PR.t("每批 {n} 页", { n: batch }), conc, PR.t("同时 {n} 篇", { n: papers })].join(" · ");
+    },
+  };
+  PR.modelFoldSummaries = summaries;
+
+  PR.modelFoldHtml = function (key, title, meta, bodyHtml) {
+    const open = PR.modelFolds.isOpen(key) ? " open" : "";
+    return '<details class="set-fold" data-fold="' + PR.esc(key) + '"' + open + '>' +
+      '<summary class="set-fold-sum"><span class="set-fold-title">' + PR.esc(title) + '</span>' +
+      (meta ? '<span class="set-fold-sep" aria-hidden="true"> · </span><span class="set-fold-meta">' + PR.esc(meta) + "</span>" : "") +
+      '</summary><div class="set-fold-body">' + bodyHtml + "</div></details>";
+  };
+
+  PR.refreshModelFoldSummary = function (key, s, root) {
+    if (!summaries[key] || typeof PR.$ !== "function") return;
+    const scope = root || PR.$("#settingsDlg");
+    const el = PR.$('[data-fold="' + key + '"] .set-fold-meta', scope);
+    if (el) el.textContent = summaries[key](s);
+  };
+
+  /* 编辑卡片表单的“高级”折叠：统计改动的非默认项数 */
+  function formAdvCount(s, f) {
+    if (!f) return 0;
+    let n = 0;
+    const api = f.kind === "api";
+    const hasAgyCatalog = f.kind === "agy" && PR.agy && PR.agy.hasCatalog(s);
+    const hasReasoning = !hasAgyCatalog && (!PR.isAgentCli || !PR.isAgentCli(f.kind) || ((PR.agentClis && PR.agentClis[f.kind] && PR.agentClis[f.kind].efforts) || []).length > 0);
+    if (hasReasoning && f.reasoning_effort) n++;
+    if ((f.kind === "codex" || api) && f.service_tier) n++;
+    if (api) {
+      if (f.local) n++;
+      if (f.no_think) n++;
+      const p = ((s && s.presets) || []).find((x) => x.id === f.preset);
+      if (p) {
+        const url = String(f.base_url || "").trim(), defUrl = String(p.base_url || "").trim();
+        if (url && url !== defUrl) n++;
+        if ((f.api || "chat") !== (p.api || "chat")) n++;
+      }
     }
-    return head + '<p class="hint">' + PR.t("在文献库里给分类或论文选“仅用本地模型”。这些论文的翻译、问 AI、按相似论文归类都改用下面这个模型；全库问 AI 等多篇一起的任务用云端模型时跳过它们。") + "</p>" +
+    return n;
+  }
+  PR.modelFormAdvCount = formAdvCount;
+  PR.modelFormAdvHtml = function (s, f, bodyHtml) {
+    if (!bodyHtml) return "";
+    const n = formAdvCount(s, f);
+    const meta = n ? PR.t("已改 {n} 项", { n }) : "";
+    const open = s && s.formAdvOpen ? " open" : "";
+    return '<details class="set-fold model-adv" data-form-adv' + open + '>' +
+      '<summary class="set-fold-sum"><span class="set-fold-title">' + PR.esc(PR.t("高级")) + '</span>' +
+      '<span class="set-fold-sep" aria-hidden="true"' + (meta ? "" : " hidden") + '> · </span>' +
+      '<span class="set-fold-meta"' + (meta ? "" : " hidden") + '>' + PR.esc(meta) + '</span></summary>' +
+      '<div class="set-fold-body">' + bodyHtml + "</div></details>";
+  };
+  PR.refreshFormAdvSummary = function (s, root) {
+    if (!s || !s.form || typeof PR.$ !== "function") return;
+    const scope = root || PR.$("#settingsDlg");
+    const box = PR.$("[data-form-adv]", scope);
+    if (!box) return;
+    const n = formAdvCount(s, s.form);
+    const meta = n ? PR.t("已改 {n} 项", { n }) : "";
+    const sep = PR.$(".set-fold-sep", box), el = PR.$(".set-fold-meta", box);
+    if (sep) sep.hidden = !meta;
+    if (el) { el.hidden = !meta; el.textContent = meta; }
+  };
+
+  PR.loadLocalOnlyStatus = async function (s) {
+    if (!s || s.localOnlyLoading || typeof PR.api !== "function") return;
+    s.localOnlyLoading = true;
+    try {
+      s.localOnly = await PR.api("/api/yanmo/local-only");
+    } catch (e) {
+      s.localOnly = s.localOnly || { categories: [], papers: [], model: "" };
+    } finally {
+      s.localOnlyLoading = false;
+    }
+    PR.refreshModelFoldSummary("local", s);
+  };
+
+  function localBodyHtml(s) {
+    const cards = (s.chat.models || []).filter((m) => m.engine === "openai" && m.local);
+    if (!cards.length) {
+      return '<p class="hint">' + PR.t("还没有本地模型。添加 Ollama、LM Studio 或自建接口时勾选“本地模型”；在此之前，标为仅用本地模型的论文用 AI 功能会报错，不会发到云端。") + "</p>";
+    }
+    return '<p class="hint">' + PR.t("在文献库里给分类或论文选“仅用本地模型”。这些论文的翻译、问 AI、按相似论文归类都改用下面这个模型；全库问 AI 等多篇一起的任务用云端模型时跳过它们。") + "</p>" +
       '<label class="field"><span>' + PR.t("用哪个本地模型") + '</span><select class="input" data-local-model>' +
       PR.opt([["", PR.t("第一个本地模型（{name}）", { name: cardName(s, cards[0]) })], ...cards.map((m) => [m.id, cardName(s, m)])], s.chat.local_model || "") +
       "</select></label>";
   }
 
-  /* 挪到模型卡片列表标题正下方（settings-chat.js 调用），只在有 agy 卡片时显示 */
+  /* 挪到模型卡片列表下方（settings-chat.js 调用），只在有 agy 卡片时显示 */
   PR.agyUsageSlotHtml = function (s) {
     const models = (s && s.chat && s.chat.models) || [];
     if (!models.some((m) => m.engine === "agy")) return "";
@@ -135,6 +266,7 @@
 
   PR.taskModelsHtml = function (s) {
     if (!s.chat) return "";
+    if (!s.localOnly && !s.localOnlyLoading && typeof PR.api === "function") PR.loadLocalOnlyStatus(s);
     const tasks = s.chat.task_list || [];
     const models = s.chat.models || [];
     const chosen = s.chat.tasks || {};
@@ -143,12 +275,12 @@
     const rows = tasks.map((t) => '<label class="field task-model"><span>' + PR.esc(t.name) + "<small>" + PR.esc(t.desc) + "</small></span>" +
       '<select class="input" data-task-model="' + PR.esc(t.id) + '">' +
       PR.opt([["", followLabel], ...models.map((m) => [m.id, cardName(s, m)])], chosen[t.id] || "") + "</select></label>").join("");
-    return '<div class="settings-sec task-models"><h4 class="set-h">' + PR.t("按任务选模型") + "</h4>" +
-      '<p class="hint">' + PR.t("翻译和问 AI 用上面卡片标的默认模型；下面的任务可以单独指定，空着就跟问 AI 默认。") + "</p>" +
-      rows + '<h4 class="set-h">' + PR.t("额度用完时依次改用") + "</h4>" +
-      '<p class="hint">' + PR.t("当前模型报额度用完，或 Antigravity 额度池剩不到 5% 时，按顺序改用下面的模型。问 AI 用 Claude Code 或 API 逐字回答时不切换。") + "</p>" +
-      '<div class="fallback-slot model-fields">' + fallbackHtml(s) + "</div>" +
-      localHtml(s) + "</div>";
+    const tasksBody = '<p class="hint">' + PR.t("翻译和问 AI 用上面卡片标的默认模型；下面的任务可以单独指定，空着就跟问 AI 默认。") + "</p>" + rows;
+    const fallbacksBody = '<p class="hint">' + PR.t("当前模型报额度用完，或 Antigravity 额度池剩不到 5% 时，按顺序改用下面的模型。问 AI 用 Claude Code 或 API 逐字回答时不切换。") + "</p>" +
+      '<div class="fallback-slot model-fields">' + fallbackHtml(s) + "</div>";
+    return PR.modelFoldHtml("tasks", PR.t("按任务选模型"), summaries.tasks(s), tasksBody) +
+      PR.modelFoldHtml("fallbacks", PR.t("额度用完时依次改用"), summaries.fallbacks(s), fallbacksBody) +
+      PR.modelFoldHtml("local", PR.t("仅用本地模型的论文"), summaries.local(s), localBodyHtml(s));
   };
 
   PR.loadAgyUsage = async function (s, fresh) {
@@ -171,17 +303,20 @@
     if (box && s.chat) {
       s.chat.fallbacks = [...new Set(PR.$$("[data-fallback]", box).map((x) => x.value).filter(Boolean))];
       box.innerHTML = fallbackHtml(s);  // 选了一张就多出一个空位
+      PR.refreshModelFoldSummary("fallbacks", s);
       PR.saveModelSettings();
       return true;
     }
     if (e.target.closest && e.target.closest("[data-local-model]") && s.chat) {
       s.chat.local_model = e.target.value;
+      PR.refreshModelFoldSummary("local", s);
       PR.saveModelSettings();
       return true;
     }
     const sel = e.target.closest && e.target.closest("[data-task-model]");
     if (!sel || !s.chat) return false;
     (s.chat.tasks ||= {})[sel.dataset.taskModel] = sel.value;
+    PR.refreshModelFoldSummary("tasks", s);
     PR.saveModelSettings();
     return true;
   };

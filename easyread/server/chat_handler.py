@@ -27,8 +27,9 @@ def handle(self, ws, body: dict):
             raise ValueError(tr("该提示词已删除，请重新选择回答方式"))
         style = answer_styles.DEFAULT
     ecfg, m = chat_models.engine_cfg(cfg, body.get("model"))
-    from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
-    ecfg, m = local_only.for_request(ecfg, ws, m)
+    from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型；问文献库的对话目录不是论文，按篇过滤在 library_search 里做
+    if not getattr(ws, "yanmo_library", False):
+        ecfg, m = local_only.for_request(ecfg, ws, m)
     from ..chat import chat_options
     options = chat_options.apply(ecfg, body.get("chat_options"))
     images = []
@@ -58,6 +59,8 @@ def handle(self, ws, body: dict):
     cancel = threading.Event()
     sources = None
     missing = []
+    local_skipped = 0  # 研墨：云端模型跳过的仅本地论文篇数
+    no_text = None  # 研墨：范围内还没有正文可查的论文 {"n": 篇数, "names": 前 20 个标题}
     pieces: list[str] = []
     meter = usage.Meter(ecfg["engine"])
 
@@ -87,7 +90,14 @@ def handle(self, ws, body: dict):
                 found = library_search.retrieve(self.app.lib, self.app.lib.passage_index, scope, query, ecfg, cwd, meter, cancel)
                 sources = found["sources"]
                 missing = found["missing"]
-                send({"sources": sources, "missing": missing})
+                local_skipped = int(found.get("local_skipped") or 0)  # 研墨：顺带发出并存进回答消息
+                ev = {"sources": sources, "missing": missing}
+                if local_skipped:
+                    ev["local_skipped"] = local_skipped
+                if found.get("no_text"):
+                    no_text = {"n": len(found["no_text"]), "names": found["no_text"][:20]}
+                    ev["no_text"] = no_text
+                send(ev)
                 evidence = library_search.evidence_prompt(found)
             prompt_text = chat.prompt(ws, convo, user["anchor"], user["quote"], ecfg["engine"], refs,
                                       answer_style=style, context_scope=body.get("context_scope", "paper"), evidence=evidence,
@@ -102,12 +112,12 @@ def handle(self, ws, body: dict):
                 for piece in chat.stream(ecfg, prompt_text, cwd, cancel, seen, meter, **image_options):
                     pieces.append(piece)
                     send({"t": piece})
-        msg = chat_store.append(ws, tid, user, "".join(pieces), m["id"], model, meter.snapshot(), sources=sources, missing=missing)
+        msg = chat_store.append(ws, tid, user, "".join(pieces), m["id"], model, meter.snapshot(), sources=sources, missing=missing, local_skipped=local_skipped, no_text=no_text)
         send({"done": True, "id": msg["id"], "usage": msg.get("usage")})
     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
         cancel.set()  # 读者点了停止或关了页面
         if pieces:
-            chat_store.append(ws, tid, {**user, "note": None}, "".join(pieces) + "\n\n" + tr("（已停止）"), m["id"], model, meter.snapshot(), sources=sources, missing=missing)
+            chat_store.append(ws, tid, {**user, "note": None}, "".join(pieces) + "\n\n" + tr("（已停止）"), m["id"], model, meter.snapshot(), sources=sources, missing=missing, local_skipped=local_skipped, no_text=no_text)
     except engines.Cancelled:
         pass
     except Exception as e:  # noqa: BLE001

@@ -255,6 +255,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, compare.get(lib, cid) if cid else {"comparisons": compare.listing(lib)})
             except ValueError as e:
                 return self._json(404, {"error": str(e)})
+        if path == "/api/yanmo/ask":  # 研墨：问文献库（对话列表，或 ?id= 取一个对话）
+            from ..yanmo import ask
+            tid = parse_qs(url.query).get("id", [""])[0]
+            try:
+                return self._json(200, ask.get(lib, tid) if tid else {"threads": ask.listing(lib)})
+            except ValueError as e:
+                return self._json(404, {"error": str(e)})
         if path == "/api/yanmo/tasks":  # 研墨：任务监控（顶栏的“任务”按钮）
             from ..yanmo import tasks
             return self._json(200, tasks.overview(lib, app.jobs))
@@ -449,6 +456,13 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/cancel"):
                 return self._json(200, compare.cancel(lib, str(body.get("id") or "")))
             return self._json(200, compare.edit(lib, body) if path.endswith("/edit") else compare.start(lib, body))
+        if path == "/api/yanmo/ask/chat":  # 研墨：问文献库流式问答
+            from ..yanmo import ask
+            ws, clean = ask.prepare_chat(lib, json.loads(self._body() or b"{}"))
+            return self._chat(ws, clean)
+        if path == "/api/yanmo/ask/edit":  # 研墨：问文献库对话改名、删除
+            from ..yanmo import ask
+            return self._json(200, ask.edit(lib, json.loads(self._body() or b"{}")))
         if path == "/api/yanmo/tasks/cancel":  # 研墨：在任务监控里取消阅读路径、停翻译
             from ..yanmo import tasks
             body = json.loads(self._body() or b"{}")
