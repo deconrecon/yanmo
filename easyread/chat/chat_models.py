@@ -128,6 +128,9 @@ def translation_id(cfg: dict) -> str:
 
 def label(m: dict) -> str:
     """面板上显示的名字：Claude 别名显示实际版本（Claude Opus 5），Codex 没填模型时带上它实际用的模型。"""
+    custom = str(m.get("display_name") or "").strip()  # 研墨：可选显示名
+    if custom:
+        return custom
     if not m.get("model") and m.get("engine") in engines.CLI_ENGINES:
         from ..app.cli_models import default_model
         name = default_model(m["engine"])
@@ -188,11 +191,13 @@ def sanitize(items: list[dict]) -> list[dict]:
         while mid in seen:
             mid += "-2"
         seen.add(mid)
-        out.append({"id": mid, "name": str(m.get("name") or m.get("model") or tr("模型"))[:40], "engine": e,
+        display_name = str(m.get("display_name") or "").strip()[:40]  # 研墨：可选显示名
+        out.append({"id": mid, "name": str(display_name or m.get("name") or m.get("model") or tr("模型"))[:40], "engine": e,
                     "model": str(m.get("model") or "")[:120], "preset": str(m.get("preset") or ""), "base_url": str(m.get("base_url") or "")[:300],
                     "api": m.get("api") if m.get("api") in ("chat", "responses") else "",
                     "reasoning_effort": m.get("reasoning_effort") if m.get("reasoning_effort") in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra") else "",
                     "service_tier": m.get("service_tier") if m.get("service_tier") in ("fast", "default") else "",
+                    **({"display_name": display_name} if display_name else {}),
                     **({"local": True} if e == "openai" and m.get("local") is True else {}),  # 研墨：本地模型
                     **({"no_think": True} if e == "openai" and m.get("no_think") is True else {})})  # 研墨：关闭思考
     return out or copy.deepcopy(DEFAULT_MODELS)

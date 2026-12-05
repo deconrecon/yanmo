@@ -30,8 +30,19 @@ _INLINE = {"a", "abbr", "b", "bdi", "bdo", "big", "cite", "code", "data", "del",
 _NO_WRAP = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "code", "a", "button", "label", "summary"}
 
 
-class VerifyPage(ValueError):
+class WebBlocked(ValueError):
+    """网页需要验证或登录才能看，研墨不绕过；带错误码给导入框显示原位替代入口。"""
+    code = "web_blocked"
+
+    def __init__(self, message: str, code: str | None = None):
+        super().__init__(message)
+        if code:
+            self.code = code
+
+
+class VerifyPage(WebBlocked):
     """网站要求先做人机验证，研墨不绕过。"""
+    code = "web_verify"
 
 
 def _norm(text: str) -> str:

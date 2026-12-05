@@ -11,7 +11,8 @@
       '<div class="export-destination"><label class="field"><span>' + PR.t("文件名") + '</span><input class="input" data-export-name readonly value="' + PR.esc(filename) + '" title="' + PR.esc(filename) + '"></label>' +
       '<div class="field"><span>' + PR.t("保存位置") + '</span><div class="model-row"><input class="input" data-export-location readonly aria-label="' + PR.t("保存位置") + '" value="' + PR.t("正在读取…") + '">' +
       (PR.canChooseExportFile() ? '<button class="btn line" data-export-pick>' + PR.t("更改…") + '</button>' : '') + '</div></div></div>' +
-      '<div class="actions"><button class="btn" data-export-close>' + PR.t("取消") + '</button><button class="btn primary" data-export-go>' + PR.t("导出") + '</button></div></div>';
+      // 研墨：主按钮统一用 accent
+      '<div class="actions"><button class="btn" data-export-close>' + PR.t("取消") + '</button><button class="btn accent" data-export-go>' + PR.t("导出") + '</button></div></div>';
     dlg.classList.add("open");
     try {
       const directory = await PR.exportDirectory();

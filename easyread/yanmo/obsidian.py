@@ -229,6 +229,51 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", str(text or ""))).strip()
 
 
+_ATX_HEAD = re.compile(r"^([ ]{0,3})(#{1,6})([ \t]+.*)$")
+_FENCE_OPEN = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+
+
+def demote_headings(text: str, min_level: int = 3) -> str:
+    """把嵌入在某级标题下的 Markdown 标题整体降级，使最浅的标题至少到 min_level（最多 6 级）；围栏代码块里的 # 不动。"""
+    if not text:
+        return ""
+    lines = text.splitlines(keepends=True)
+    headings: list[tuple[int, re.Match[str]]] = []
+    fence: tuple[str, int] | None = None
+    for i, line in enumerate(lines):
+        raw = line.rstrip("\r\n")
+        if fence is not None:
+            ch, width = fence
+            if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{width},}}[ \t]*$", raw):
+                fence = None
+            continue
+        fm = _FENCE_OPEN.match(raw)
+        if fm and not (fm[1][0] == "`" and "`" in fm[2]):
+            fence = (fm[1][0], len(fm[1]))
+            continue
+        hm = _ATX_HEAD.match(raw)
+        if hm:
+            headings.append((i, hm))
+    if not headings:
+        return text
+    shift = min_level - min(len(m[2]) for _, m in headings)
+    if shift <= 0:
+        return text
+    for i, hm in headings:
+        eol = lines[i][len(lines[i].rstrip("\r\n")):]
+        lines[i] = f"{hm[1]}{'#' * min(6, len(hm[2]) + shift)}{hm[3]}{eol}"
+    return "".join(lines)
+
+
+def _inline_body(text) -> str:
+    """列表行内接在冒号后面的用户批注：第一行不是标题，第二行起若写了标题则降到 #### 及以下。"""
+    raw = str(text or "").strip()
+    if "\n" not in raw:
+        return raw
+    first, rest = raw.split("\n", 1)
+    return first + "\n" + demote_headings(rest, 4)
+
+
 def _indent(text: str) -> str:
     return str(text or "").strip().replace("\n", "\n  ")
 
@@ -285,18 +330,18 @@ def annotations(info: dict, reader: dict, disc: dict) -> list[str]:
             kind = d.get("kind")
             if kind == "highlight":
                 line = "- " + (f"=={quote}==" if quote and "==" not in quote else tr("「{q}」", q=quote))
-                line += (tr("（原文）") if d.get("side") == "en" else "") + (tr("：") + _indent(d.get("body")) if d.get("body") else "")
+                line += (tr("（原文）") if d.get("side") == "en" else "") + (tr("：") + _indent(_inline_body(d.get("body"))) if d.get("body") else "")
             else:
                 label = tr("我的问题") if kind == "question" else tr("我的笔记")
                 line = f"- **{label}**" + (tr("「{q}」", q=quote) if quote else "") + (tr("（原文）") if quote and d.get("side") == "en" else "") + \
-                    (tr("：") + _indent(d.get("body")) if d.get("body") else "")
+                    (tr("：") + _indent(_inline_body(d.get("body"))) if d.get("body") else "")
             out.append(line + go)
             out.extend(_media_lines(d, blocks, pid))
         else:
             head = "**AI" + (" " + tr("回答") if d.get("kind") == "reply" else "") + (tr("：") + _plain(d.get("title")) if d.get("title") else "") + "**"
             out.append("- " + head + (tr("「{q}」", q=quote) if quote else "") + (tr("（问：{q}）", q=_plain(d.get("q"))) if d.get("q") else "") + go)
             if d.get("body"):
-                out.extend(["", "  " + _indent(d.get("body"))])
+                out.extend(["", "  " + _indent(demote_headings(str(d.get("body")).strip(), 4))])
     return out
 
 
@@ -320,7 +365,7 @@ def _paper_head(info: dict, title_prefix: str = "") -> list[str]:
 def notes_body(info: dict, reader: dict, disc: dict, related: list[str]) -> str:
     lines = _paper_head(info)
     lines += [f"[{tr('在研墨中打开')}]({_open_link(info['id'])})" + ("　" + " · ".join(related) if related else ""), ""]
-    note = str((reader.get("paper_note") or {}).get("body") or "").strip()
+    note = demote_headings(str((reader.get("paper_note") or {}).get("body") or "").strip(), 3)
     marks = annotations(info, reader, disc)
     if note:
         lines += ["## " + tr("论文笔记"), "", note, ""]

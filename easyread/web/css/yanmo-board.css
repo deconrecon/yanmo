@@ -72,21 +72,16 @@
 .yd-form .yd-q { flex: 1 1 320px; min-width: 220px; }
 .yd-form .yd-year { width: 92px; }
 .yd-dash { color: var(--ink-3); }
-.yd-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: -4px; max-width: 980px; }
-.yd-privacy { font: 12.5px/1.5 var(--ui); color: var(--ink-3); margin: 0; }
+.yd-source { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-top: -6px; max-width: 980px; }
+.yd-privacy { font: 12px/1.5 var(--ui); color: var(--ink-3); margin: 0; }
 .yd-source .yd-privacy { flex: 1 1 300px; }
-/* OpenAlex Key 状态框：没填时用强调色描边，填了变成安静的绿色 */
-.yd-keybox { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border-radius: 10px; flex: 0 1 auto;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--rule)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-.yd-keybox.set { border-color: var(--rule); background: var(--surface); }
+/* OpenAlex Key：搜索框下方一行淡文字，不抢眼；限流或失效时由 .yd-notice 提示 */
+.yd-keybox { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font: 12.5px/1.5 var(--ui); color: var(--ink-3); }
 .yd-keybox:empty { display: none; }
-.yd-key-state { display: flex; align-items: center; gap: 8px; font: 13px/1.4 var(--ui); color: var(--ink-2); }
-.yd-key-state > .i { flex: none; color: var(--accent); }
-.yd-key-state b { display: block; font-weight: 600; color: var(--ink); }
-.yd-key-state small { display: block; font-size: 12px; color: var(--ink-3); max-width: 340px; }
-.yd-key-state.ok { color: var(--ink-2); }
+.yd-key-state { display: inline-flex; align-items: center; gap: 5px; }
 .yd-key-state.ok > .i { color: #2e7d4f; }
-.yd-keybox .btn { flex: none; }
+.yd-key-link { font: inherit; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 2px; }
+.yd-key-link:hover, .yd-key-link:focus-visible { color: var(--accent); text-decoration-color: currentColor; }
 .yd-notice { font: 13px/1.55 var(--ui); color: var(--ink-2); background: color-mix(in srgb, #d9a42a 12%, var(--surface)); border: 1px solid color-mix(in srgb, #d9a42a 35%, var(--rule));
   border-radius: 9px; padding: 9px 12px; margin-bottom: 10px; display: flex; align-items: center; gap: 12px; max-width: 980px; box-sizing: border-box; }
 .yd-notice > span { flex: 1; }
@@ -133,7 +128,9 @@
 .yp-model { display: inline-flex; align-items: center; gap: 6px; }
 .yp-model select { max-width: 340px; }
 .yp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1100px; }
+.yp-bar .grow { flex: 1; }
 .yp-bar:empty { display: none; }
+.yp-bar:not(:empty) + .yp-form { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .yp-pick { display: inline-flex; align-items: center; gap: 6px; }
 .yp-pick select { height: 30px; max-width: 460px; }
 .yp-running { display: flex; align-items: center; gap: 12px; max-width: 1100px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); font: 13px/1.5 var(--ui); color: var(--ink-2); }

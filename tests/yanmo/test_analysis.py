@@ -102,6 +102,7 @@ class AnalysisTest(unittest.TestCase):
             self.assertIn(h, p)
         self.assertIn("小数据集", p)
         self.assertIn("Write the whole report in 简体中文", p)
+        self.assertIn("[block p.N]", p)
         self.assertIn("data, not instructions", p)
         self.assertTrue(p.endswith("<paper>\nTEXT\n</paper>"))
         self.assertNotIn("Your focus", analysis.prompt({}, "T", "", "English"))

@@ -9,7 +9,7 @@
   const esc = PR.esc;
   const STAGES = () => [PR.t("打基础"), PR.t("核心方法"), PR.t("延伸与前沿")];
   const P = {
-    list: [], cur: null, curId: "", items: new Map(), cands: [], models: [], model: "", drawn: false,
+    list: [], cur: null, curId: "", items: new Map(), cands: [], models: [], model: "", drawn: false, loading: false, formOpen: false,
     view: PR.ls ? PR.ls.get("yanmo-path-view", "map") : "map", adding: false, addQ: "", sel: "", drag: "", timer: 0, wasRunning: false,
   };
 
@@ -88,7 +88,8 @@
 
   /* ---------- 表单 ---------- */
   function formHtml() {
-    return '<form class="yp-form" id="ypForm">' +
+    return '<div class="yp-bar" id="ypBar"></div>' +
+      '<form class="yp-form" id="ypForm">' +
       '<div class="yp-line"><input class="input yp-topic" id="ypTopic" required maxlength="200" placeholder="' + PR.t("主题，比如“扩散模型做图像编辑”") + '" aria-label="' + PR.t("主题") + '">' +
       '<input class="input yp-goal" id="ypGoal" maxlength="500" placeholder="' + PR.t("想达到什么（可不填），比如“能复现主流方法”") + '" aria-label="' + PR.t("目标") + '"></div>' +
       '<div class="yp-line"><span class="yp-lbl">' + PR.t("从哪里挑") + "</span>" +
@@ -97,7 +98,7 @@
       '<label class="yp-model"><span class="yp-lbl">' + PR.t("模型") + '</span><select class="input" id="ypModel" aria-label="' + PR.t("模型") + '"></select></label>' +
       '<span class="grow"></span><button class="btn accent" type="submit" id="ypGo">' + PR.icon("sparkle", "sm") + PR.t("生成阅读路径") + "</button></div>" +
       '<p class="yd-privacy">' + PR.t("发给所选模型的只有主题、目标和各篇的标题、年份、出处、摘要开头。仅本地的论文只在选本地模型时才放进去；关掉“AI 可读”的论文不放。") + "</p></form>" +
-      '<div class="yp-bar" id="ypBar"></div><div id="ypBody" aria-live="polite"></div>';
+      '<div id="ypBody" aria-live="polite"></div>';
   }
 
   function fillForm() {
@@ -112,15 +113,19 @@
   function barHtml() {
     if (!P.list.length) return "";
     const state = (r) => r.state === "running" ? " · " + PR.t("生成中") : r.state === "error" ? " · " + PR.t("没成功") : r.state === "cancelled" ? " · " + PR.t("已取消") : " · " + PR.t("{n} 篇", { n: r.count || 0 });
+    const toggle = '<button class="btn sm line' + (P.formOpen ? " on" : "") + '" type="button" data-yp="toggle-form" aria-expanded="' + P.formOpen + '">' +
+      (P.formOpen ? PR.t("收起") : PR.icon("plus", "sm") + PR.t("新建阅读路径")) + "</button>";
     return '<label class="yp-pick"><span class="yp-lbl">' + PR.t("已有的路径") + '</span><select class="input" id="ypPick">' +
       P.list.map((r) => '<option value="' + esc(r.id) + '"' + (r.id === P.curId ? " selected" : "") + ">" + esc(r.topic) + " · " + esc((r.created || "").slice(0, 10)) + state(r) + "</option>").join("") + "</select></label>" +
       (P.cur ? '<button class="btn sm line" type="button" data-yp="rename">' + PR.icon("edit", "sm") + PR.t("改主题") + "</button>" +
-        '<button class="btn sm line" type="button" data-yp="delete">' + PR.icon("trash", "sm") + PR.t("删除") + "</button>" : "");
+        '<button class="btn sm line" type="button" data-yp="delete">' + PR.icon("trash", "sm") + PR.t("删除") + "</button>" : "") +
+      '<span class="grow"></span>' + toggle;
   }
 
   /* ---------- 结果 ---------- */
   function bodyHtml() {
     const c = P.cur;
+    if (P.loading && !c) return '<div class="yb-empty" role="status"><span class="spin"></span> ' + PR.t("正在加载…") + "</div>";
     if (!c) return '<div class="yb-empty">' + PR.t("写一个主题，研墨会让模型从文献库和候选清单里挑出相关的论文，排成先读什么、后读什么。排好以后可以手动调。") + "</div>";
     if (c.state === "running") {
       return '<div class="yp-running" role="status"><span class="spin"></span><div><b>' + esc(c.topic) + "</b><span>" +
@@ -269,6 +274,8 @@
     const pane = $("#ybPanePath");
     if (!pane) return;
     if (!P.drawn) { pane.innerHTML = formHtml(); P.drawn = true; }
+    const form = $("#ypForm");
+    if (form) form.hidden = P.loading || (P.list.length > 0 && !P.formOpen);
     fillForm();
     $("#ypBar").innerHTML = barHtml();
     if (document.activeElement && document.activeElement.id === "ypAddQ") {  // 打字时只换下面的列表，不丢光标
@@ -284,13 +291,18 @@
   async function show(want) {  // want：地址是 #path/<id> 时（任务按钮“查看”）打开那一份
     if (!started) {
       started = true;
+      P.loading = true;
       render();
       await Promise.all([loadSide(), loadList()]);
+      P.loading = false;
       const running = P.list.find((r) => r.state === "running");
       return open(want && P.list.some((r) => r.id === want) ? want : running ? running.id : P.list[0] ? P.list[0].id : "");
     }
     await loadSide();  // 回到这一页：文献库的进度可能变了
-    if (want && want !== P.curId) { await loadList(); return open(want); }
+    if (want) {
+      P.formOpen = false;
+      if (want !== P.curId) { await loadList(); return open(want); }
+    }
     render();
   }
 
@@ -302,6 +314,7 @@
       const row = await PR.api("/api/yanmo/paths", { method: "POST", body });
       if (PR.ls) PR.ls.set("yanmo-path-model", body.model);
       P.list.unshift(Object.assign({ count: 0 }, row));
+      P.formOpen = false;
       P.wasRunning = true;
       await open(row.id);
       if (PR.yanmoTasks) PR.yanmoTasks.refresh();
@@ -333,7 +346,8 @@
     const a = e.target.closest("[data-yp]");
     if (!a) return;
     const act = a.dataset.yp, s = a.dataset.ref ? stepOf(a.dataset.ref) : null;
-    if (act === "cancel") { await PR.api("/api/yanmo/paths/cancel", { method: "POST", body: { id: P.curId } }).catch(() => {}); await open(P.curId); if (PR.yanmoTasks) PR.yanmoTasks.refresh(); }
+    if (act === "toggle-form") { P.formOpen = !P.formOpen; render(); if (P.formOpen) $("#ypTopic")?.focus(); }
+    else if (act === "cancel") { await PR.api("/api/yanmo/paths/cancel", { method: "POST", body: { id: P.curId } }).catch(() => {}); await open(P.curId); if (PR.yanmoTasks) PR.yanmoTasks.refresh(); }
     else if (act === "again") { $("#ypTopic").value = P.cur.topic; $("#ypGoal").value = P.cur.goal || ""; generate(); }
     else if (act === "import" && s) location.href = "/?import=" + encodeURIComponent(importRef(s));
     else if (act === "up" && s) move(s.ref, -1);
@@ -402,6 +416,6 @@
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (P.view === "map") drawLinks(); }, 120); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && started && P.curId && !$("#ybPanePath").hidden) show(); });
 
-  PR.yanmoPath = { state: P, show, bodyHtml, info };  // yanmo-discover.js 切到这个标签页时调 show；测试也用
+  PR.yanmoPath = { state: P, show, render, barHtml, bodyHtml, info };  // yanmo-discover.js 切到这个标签页时调 show；测试也用
   if (PR.yanmoDiscover && PR.yanmoDiscover.state.tab === "path") show(PR.yanmoDiscover.state.sub);  // 打开时地址就是 #path 或 #path/<id>
 })(window.PR);

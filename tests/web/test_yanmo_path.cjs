@@ -5,22 +5,54 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 
-function load() {
+function makeDom() {
+  const els = {};
+  const listeners = {};
+  const makeEl = (id) => {
+    let html = "";
+    const node = {
+      id: id || "", hidden: false, textContent: "", value: "", checked: true, disabled: false, dataset: {},
+      focus() {}, closest: () => null,
+      get innerHTML() { return html; },
+      set innerHTML(v) {
+        html = String(v);
+        for (const m of html.matchAll(/\bid="([^"]+)"/g)) {
+          const cid = "#" + m[1];
+          if (!els[cid]) els[cid] = makeEl(m[1]);
+        }
+      },
+    };
+    return node;
+  };
+  els["#ybPanePath"] = makeEl("ybPanePath");
+  const document = {
+    querySelector: (s) => els[s] || null,
+    querySelectorAll: () => [],
+    addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+    activeElement: null,
+  };
+  const emit = async (ev, event) => { for (const fn of listeners[ev] || []) await fn(event); };
+  return { els, document, emit };
+}
+
+function load(apiFn) {
   const calls = [];
+  const dom = apiFn ? makeDom() : null;
   const PR = {
     t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
     esc: (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     icon: () => "",
-    api: (p) => { calls.push(p); return Promise.resolve({}); },
-    yanmoStatus: { of: (id) => ({ id, label: { done: "已读", reading: "在读" }[id] || "未读", color: "#719879" }) },
+    toast() {},
+    api: (p, o) => { calls.push({ p, o }); return Promise.resolve(apiFn ? apiFn(p, o) : {}); },
+    yanmoStatus: { set() {}, of: (id) => ({ id, label: { done: "已读", reading: "在读" }[id] || "未读", color: "#719879" }) },
   };
   const sandbox = {
     window: { PR, addEventListener() {} }, PR,
-    document: { querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null },
-    requestAnimationFrame() {}, setTimeout, clearTimeout, Map, Set, CSS: { escape: (s) => s },
+    document: dom ? dom.document : { querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null },
+    requestAnimationFrame() {}, setTimeout: () => 0, clearTimeout() {}, Map, Set, CSS: { escape: (s) => s },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/research/yanmo-path.js"), "utf8"), sandbox);
-  return { PR, calls };
+  return { PR, calls, els: dom && dom.els, emit: dom && dom.emit };
 }
 
 const STEPS = [
@@ -91,4 +123,63 @@ test("running and failed paths say what is happening", () => {
   const html = PR.yanmoPath.bodyHtml();
   assert.match(html, /额度&lt;用完&gt;/);
   assert.match(html, /data-yp="again"/);
+});
+
+test("form expands without history, collapses with history, preserves input across toggles, and collapses on generate or #path/<id>", async () => {
+  const done1 = { id: "x", topic: "视觉 <Transformer>", goal: "", state: "done", model: "M", available: 5, considered: 5, created: "2026-12-03T00:00:00Z", steps: STEPS };
+  const done2 = Object.assign({}, done1, { id: "x2", topic: "扩散模型" });
+  const running = Object.assign({}, done1, { id: "x3", topic: "新主题", state: "running", steps: [], considered: 8 });
+  const empty = load((p) => {
+    if (p === "/api/library") return { items: [{ id: "p1", status: "reading", progress: 0.4 }] };
+    if (p === "/api/yanmo/candidates") return { items: [] };
+    if (p === "/api/chat/models") return { models: [{ id: "m1", label: "M1", source: "api", ready: true }], default: "m1" };
+    return { paths: [] };
+  });
+  await empty.PR.yanmoPath.show();
+  assert.equal(empty.els["#ypForm"].hidden, false, "no history: form starts expanded");
+  assert.equal(empty.els["#ypBar"].innerHTML, "");
+  assert.ok(empty.els["#ybPanePath"].innerHTML.indexOf('id="ypBar"') < empty.els["#ybPanePath"].innerHTML.indexOf('id="ypForm"'));
+  assert.ok(empty.els["#ybPanePath"].innerHTML.indexOf('id="ypForm"') < empty.els["#ybPanePath"].innerHTML.indexOf('id="ypBody"'));
+
+  const list = [{ id: "x", topic: done1.topic, state: "done", count: 3, created: done1.created }];
+  const withHist = load((p, o) => {
+    if (p === "/api/library") return { items: [{ id: "p1", status: "reading", progress: 0.4 }] };
+    if (p === "/api/yanmo/candidates") return { items: [] };
+    if (p === "/api/chat/models") return { models: [{ id: "m1", label: "M1", source: "api", ready: true }], default: "m1" };
+    if (p === "/api/yanmo/paths" && o && o.method === "POST") return { id: "x3", topic: "新主题", state: "running", created: done1.created };
+    if (p === "/api/yanmo/paths") return { paths: list.slice() };
+    if (p === "/api/yanmo/paths?id=x") return done1;
+    if (p === "/api/yanmo/paths?id=x2") return done2;
+    if (p === "/api/yanmo/paths?id=x3") return running;
+    return {};
+  });
+  await withHist.PR.yanmoPath.show("x");
+  assert.equal(withHist.els["#ypForm"].hidden, true, "with history: form starts collapsed");
+  assert.match(withHist.els["#ypBar"].innerHTML, /data-yp="toggle-form"[^>]*aria-expanded="false"[^>]*>新建阅读路径/);
+  assert.match(withHist.els["#ypBody"].innerHTML, /视觉 &lt;Transformer&gt;/);
+
+  const toggleBtn = { dataset: { yp: "toggle-form" }, closest: (s) => (s === "#ybPanePath" || s === "[data-yp]" ? toggleBtn : null) };
+  await withHist.emit("click", { target: toggleBtn });
+  assert.equal(withHist.els["#ypForm"].hidden, false);
+  assert.match(withHist.els["#ypBar"].innerHTML, /aria-expanded="true"[^>]*>收起/);
+  const formRef = withHist.els["#ypForm"];
+  withHist.els["#ypTopic"].value = "新主题";
+  withHist.els["#ypGoal"].value = "复现";
+  await withHist.emit("click", { target: toggleBtn });
+  assert.equal(withHist.els["#ypForm"].hidden, true);
+  await withHist.emit("click", { target: toggleBtn });
+  assert.equal(withHist.els["#ypForm"], formRef, "form is rendered once");
+  assert.equal(withHist.els["#ypTopic"].value, "新主题", "topic input survives collapse");
+  assert.equal(withHist.els["#ypGoal"].value, "复现", "goal input survives collapse");
+
+  await withHist.PR.yanmoPath.show("x2");
+  assert.equal(withHist.els["#ypForm"].hidden, true, "opening #path/<id> collapses form to show the path");
+  assert.match(withHist.els["#ypBody"].innerHTML, /扩散模型/);
+
+  await withHist.emit("click", { target: toggleBtn });
+  withHist.els["#ypModel"].value = "m1";
+  await withHist.emit("submit", { target: withHist.els["#ypForm"], preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(withHist.els["#ypForm"].hidden, true, "generating collapses the form");
+  assert.match(withHist.els["#ypBody"].innerHTML, /yp-running[\s\S]*新主题/);
 });

@@ -64,9 +64,12 @@ test("save runs the earlier hook first and posts only a change", async () => {
   await env.PR.yanmoSettingsSave(s);
   assert.deepEqual(order, ["obsidian"]);
   assert.equal(env.calls.filter(([, b]) => b).length, 0);
+  assert.equal(env.PR.settingsTabs.web.dirty(s), false, "just loaded: nothing unsaved");
   env.box.checked = true;
   env.PR.settingsTabs.web.change({ target: env.box }, s);
+  assert.equal(env.PR.settingsTabs.web.dirty(s), true, "edited: unsaved");
   await env.PR.yanmoSettingsSave(s);
+  assert.equal(env.PR.settingsTabs.web.dirty(s), false, "saved: baseline moves");
   assert.deepEqual(JSON.parse(JSON.stringify(env.calls.filter(([, b]) => b))), [["/api/yanmo/web/settings", { fxtwitter: true, x_replies: false }]]);
   assert.equal(env.replies.disabled, false, "comments switch usable once FxTwitter is on");
   assert.equal(env.row.off, false);
@@ -116,4 +119,28 @@ test("import dialog entries: paste everywhere, sign-in import only on desktop", 
   const other = { closest: () => null };
   assert.equal(env.PR.yanmoWeb.importClick({ target: other }, () => { closed++; }, () => { throw new Error("not called"); }), false);
   assert.equal(closed, 1);
+});
+
+test("blocked web fetch actions carry the blocked URL to paste or desktop login", async () => {
+  const webEnv = load();
+  const webHtml = webEnv.PR.yanmoWeb.blockedActions("https://mp.weixin.qq.com/s/abc");
+  assert.match(webHtml, /data-yw-blocked="paste"/);
+  assert.match(webHtml, /data-url="https:\/\/mp\.weixin\.qq\.com\/s\/abc"/);
+  assert.doesNotMatch(webHtml, /data-yw-blocked="login"/);
+
+  const deskEnv = load({ desktop: true, ref: "" });
+  const deskHtml = deskEnv.PR.yanmoWeb.blockedActions("https://x.com/ada/status/100");
+  assert.match(deskHtml, /data-yw-blocked="paste"/);
+  assert.match(deskHtml, /data-yw-blocked="login"/);
+  assert.match(deskHtml, /data-url="https:\/\/x\.com\/ada\/status\/100"/);
+
+  let closed = 0;
+  const loginBtn = { dataset: { ywBlocked: "login", url: "https://x.com/ada/status/100" } };
+  const target = { closest: (sel) => (sel === "[data-yw-blocked]" ? loginBtn : null) };
+  const handled = deskEnv.PR.yanmoWeb.importClick({ target }, () => { closed++; }, () => ({ translate: true, read: false, model: "m" }));
+  assert.equal(handled, true);
+  assert.equal(closed, 1);
+  await tick();
+  assert.equal(deskEnv.desktopCalls[0].url, "https://x.com/ada/status/100");
+  assert.deepEqual(JSON.parse(JSON.stringify(deskEnv.desktopCalls[0].options)), { translate: true, read: false, model: "m" });
 });

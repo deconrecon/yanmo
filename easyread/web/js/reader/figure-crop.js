@@ -13,7 +13,8 @@
       '<label class="field"><span>' + PR.t("原文页码") + '</span><select class="input" id="cropPage">' + pages.map(p => '<option value="' + p.n + '"' + (p.n === block.page ? ' selected' : '') + '>' + p.n + '</option>').join("") + '</select></label>' +
       '<div class="crop-scroll"><div class="crop-stage"><img draggable="false" alt="' + PR.t("在原页上拖动选择截图范围") + '"><div class="crop-box"></div></div></div>' +
       '<p class="hint crop-status" role="status"></p><div class="actions">' + (block.manual_crop ? '<button class="btn" data-crop="reset">' + PR.t("恢复自动截图") + '</button>' : '') +
-      '<button class="btn" data-crop="close">' + PR.t("取消") + '</button><button class="btn primary" data-crop="save">' + PR.t("保存截图") + '</button></div></div>';
+      // 研墨：主按钮统一用 accent
+      '<button class="btn" data-crop="close">' + PR.t("取消") + '</button><button class="btn accent" data-crop="save">' + PR.t("保存截图") + '</button></div></div>';
     document.body.append(wrap);
     const img = wrap.querySelector("img"), stage = wrap.querySelector(".crop-stage"), mark = wrap.querySelector(".crop-box");
     const select = wrap.querySelector("select"), status = wrap.querySelector(".crop-status"), save = wrap.querySelector('[data-crop="save"]');

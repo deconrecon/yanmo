@@ -248,6 +248,73 @@ class ObsidianTest(unittest.TestCase):
         self.assertIn("reviewed: false", text)
         self.assertNotIn("status: new", text)
 
+    def test_demote_headings_preserves_code_fences_tags_and_caps_at_h6(self):
+        src = (
+            "# 一级\n"
+            "正文 #重要标签\n\n"
+            "## 二级\n"
+            "##### 五级\n"
+            "###### 六级\n\n"
+            "```python\n"
+            "# 代码注释不动\n"
+            "## 也不动\n"
+            "```\n\n"
+            "````markdown\n"
+            "```\n"
+            "# 嵌套代码块内不动\n"
+            "```\n"
+            "````\n\n"
+            "~~~bash\n"
+            "# 波浪号代码块不动\n"
+            "~~~\n\n"
+            "    # 缩进代码块不动\n"
+            "### 三级\n"
+        )
+        want = (
+            "### 一级\n"
+            "正文 #重要标签\n\n"
+            "#### 二级\n"
+            "###### 五级\n"
+            "###### 六级\n\n"
+            "```python\n"
+            "# 代码注释不动\n"
+            "## 也不动\n"
+            "```\n\n"
+            "````markdown\n"
+            "```\n"
+            "# 嵌套代码块内不动\n"
+            "```\n"
+            "````\n\n"
+            "~~~bash\n"
+            "# 波浪号代码块不动\n"
+            "~~~\n\n"
+            "    # 缩进代码块不动\n"
+            "##### 三级\n"
+        )
+        self.assertEqual(obsidian.demote_headings(src, 3), want)
+        self.assertEqual(obsidian.demote_headings("## 方法\n### 细节\n- 要点", 3), "### 方法\n#### 细节\n- 要点")
+        self.assertEqual(obsidian.demote_headings("### 已是三级\n#### 四级", 3), "### 已是三级\n#### 四级")
+        self.assertEqual(obsidian.demote_headings("#### 已是四级", 3), "#### 已是四级")
+
+    def test_exported_paper_note_and_annotations_demote_embedded_headings(self):
+        ws = self.lib.ws("vit00001")
+        reader = {
+            "paper_note": {"body": "# 核心想法\n## 细节\n```py\n# keep\n```"},
+            "notes": {
+                "n1": {"id": "n1", "anchor": "p1", "key": "p1", "quote": "注意力", "kind": "note",
+                       "body": "概览\n# 笔记里的一级\n## 笔记里的二级", "created": "2026-12-01T11:00"},
+            },
+        }
+        disc = {"entries": [{"id": "d1", "anchor": "p1", "kind": "reply", "title": "补充",
+                             "body": "## AI 观点\n### 证据\n```\n# code\n```", "at": "2026-12-01T12:30"}]}
+        write_json_atomic(ws.root / "reader.json", reader)
+        write_json_atomic(ws.root / "discussion.json", disc)
+        notes = self.read(self.paths(self.export(comparisons=[], kinds=[]))["notes:vit00001"])
+        body = notes.split(obsidian.START, 1)[1]
+        self.assertIn("## 论文笔记\n\n### 核心想法\n#### 细节\n```py\n# keep\n```", body)
+        self.assertIn("  #### 笔记里的一级\n  ##### 笔记里的二级", body)
+        self.assertIn("  #### AI 观点\n  ##### 证据\n  ```\n  # code\n  ```", body)
+
 
 if __name__ == "__main__":
     unittest.main()

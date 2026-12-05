@@ -35,7 +35,7 @@
     }
     return styledSources.get(key);
   }
-  const live = () => Object.values(PR.state.reader.stickers || {}).filter(s => !s.deleted);
+  const live = () => Object.values(PR.state.reader?.stickers || {}).filter(s => !s.deleted);
   const copy = x => x ? JSON.parse(JSON.stringify(x)) : null;
   const current = () => live().find(s => s.id === selected);
   const selectedItems = () => live().filter(s => selectedIds.has(s.id));
@@ -80,44 +80,72 @@
       return match[1] === "image/png" ? raw.slice(0,8) === "\x89PNG\r\n\x1a\n" : raw.slice(0,4) === "RIFF" && raw.slice(8,12) === "WEBP";
     } catch (_) { return false; }
   }
-  async function loadCatalog() {
-    const embedded=document.getElementById("pr-data");
-    if (embedded) {
-      const saved=JSON.parse(embedded.textContent);
-      assets=(saved.stickerAssets || []).filter(a => a && validData(a.offlineData));
-      for (const a of assets) if (a.source === "Lucide" && a.format === "svg") a.svgText = new TextDecoder().decode(Uint8Array.from(atob(a.offlineData.split(",")[1]), c => c.charCodeAt(0)));
-      offlineLicenses=saved.stickerLicenses || {};
-      renderPanel(); PR.renderInk(); return;
-    }
+  /* 研墨：素材按需加载。打开论文时只取这篇里用到的贴纸素材（assets）；完整素材库（manifest）等第一次打开贴纸面板再取。
+     素材来自随应用发布的静态文件，运行时不再逐个做 SHA 校验，仍用 validateSvg 和文件头检查。 */
+  let manifest = null, manifestLoading = null, embedded = false;
+  const entering = new Map(), asked = new Set();
+  async function loadManifest() {
     const response = await fetch("/web/stickers/sticker-manifest.json");
     if (!response.ok) throw Error("catalog");
     const m = await response.json(), seen = new Set();
-    assets = m.assets.filter(a => {
+    return m.assets.filter(a => {
       if (!a || !/^[a-z0-9-]+$/.test(a.id) || seen.has(a.id) || !/^\/public\/stickers\/[a-z-]+\/[a-z0-9-]+\.(svg|png|webp)$/.test(a.path) || a.path.split("/")[3] !== a.category || !["svg","png","webp"].includes(a.format) || !a.path.endsWith("."+a.format)) return false;
       seen.add(a.id); return true;
     });
-    const checked = await Promise.all(assets.map(async a => {
-      try {
-        const r = await fetch(sourceOf(a)); if (!r.ok) return null;
-        const bytes = await r.arrayBuffer();
-        if (a.sha256 && crypto.subtle) {
-          const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map(x => x.toString(16).padStart(2, "0")).join("");
-          if (hash !== a.sha256) return null;
-        }
-        if (a.format === "svg") {
-          const svgText = new TextDecoder().decode(bytes);
-          if (!validateSvg(svgText)) return null;
-          if (a.source === "Lucide") a.svgText = svgText;
-        }
-        const sig = new Uint8Array(bytes);
-        if (a.format === "png" && !(sig[0] === 137 && sig[1] === 80 && sig[2] === 78 && sig[3] === 71)) return null;
-        if (a.format === "webp" && !(String.fromCharCode(...sig.slice(0,4)) === "RIFF" && String.fromCharCode(...sig.slice(8,12)) === "WEBP")) return null;
-        a.objectURL = URL.createObjectURL(new Blob([bytes], { type: { svg:"image/svg+xml", png:"image/png", webp:"image/webp" }[a.format] }));
-        return a;
-      } catch (_) { return null; }
-    }));
-    assets = checked.filter(Boolean); renderPanel(); PR.renderInk();
   }
+  const ensureManifest = () => manifest ? Promise.resolve(manifest) : manifestLoading ||= loadManifest()
+    .then(list => { manifest = list; return list; }, error => { manifestLoading = null; throw error; });
+  // 取回一个素材的文件并检查；通过后挂上 objectURL（Lucide 的 SVG 另存文本，供变色）。文件内容不合格返回 null，网络失败则退回静态路径
+  async function enrich(a) {
+    let bytes;
+    try { const r = await fetch(sourceOf(a)); if (!r.ok) return a; bytes = await r.arrayBuffer(); } catch (_) { return a; }
+    if (a.format === "svg") {
+      const svgText = new TextDecoder().decode(bytes);
+      if (!validateSvg(svgText)) return null;
+      if (a.source === "Lucide") a.svgText = svgText;
+    }
+    const sig = new Uint8Array(bytes);
+    if (a.format === "png" && !(sig[0] === 137 && sig[1] === 80 && sig[2] === 78 && sig[3] === 71)) return null;
+    if (a.format === "webp" && !(String.fromCharCode(...sig.slice(0,4)) === "RIFF" && String.fromCharCode(...sig.slice(8,12)) === "WEBP")) return null;
+    a.objectURL = URL.createObjectURL(new Blob([bytes], { type: { svg:"image/svg+xml", png:"image/png", webp:"image/webp" }[a.format] }));
+    return a;
+  }
+  // 把素材（来自完整素材库）备好并放进 assets；同一素材同时只取一次
+  function admit(a) {
+    if (assets.includes(a)) return Promise.resolve(a);
+    if (!entering.has(a.id)) entering.set(a.id, enrich(a).then(ok => { if (ok && !assets.includes(a)) assets.push(a); return ok; }).finally(() => entering.delete(a.id)));
+    return entering.get(a.id);
+  }
+  // 摆在论文里、但素材还没加载的贴纸：渲染时发现就补载，补完重画
+  // 每个素材只问一次：取不到或检查不合格的，本次打开期间不再重试
+  let wanted = new Set(), wantTimer = 0;
+  function want(id) {
+    if (embedded || asked.has(id) || !/^[a-z0-9-]+$/.test(id)) return;
+    asked.add(id); wanted.add(id);
+    if (!wantTimer) wantTimer = setTimeout(async () => {
+      wantTimer = 0; const ids = [...wanted]; wanted = new Set();
+      try {
+        const list = await ensureManifest();
+        const loaded = await Promise.all(ids.map(x => list.find(a => a.id === x)).filter(Boolean).map(admit));
+        if (loaded.some(Boolean)) PR.renderInk();
+      } catch (_) { /* 素材库读不到：这些贴纸先不画 */ }
+    }, 0);
+  }
+  function loadCatalog() {
+    const data = document.getElementById("pr-data");
+    if (data) {
+      embedded = true;
+      const saved = JSON.parse(data.textContent);
+      assets = (saved.stickerAssets || []).filter(a => a && validData(a.offlineData));
+      for (const a of assets) if (a.source === "Lucide" && a.format === "svg") a.svgText = new TextDecoder().decode(Uint8Array.from(atob(a.offlineData.split(",")[1]), c => c.charCodeAt(0)));
+      offlineLicenses = saved.stickerLicenses || {};
+      renderPanel(); PR.renderInk(); return Promise.resolve();
+    }
+    for (const s of live()) if (!assetOf(s.assetId)) want(s.assetId);
+    return Promise.resolve();
+  }
+  const catalog = () => embedded ? assets : manifest || [];
+  const catalogAsset = id => assetOf(id) || catalog().find(a => a.id === id);
   const labels = {
     k0: PR.t("贴纸素材库"),
     k1: PR.t("关闭"),
@@ -163,6 +191,7 @@
     k45: PR.t("方向键移动，Shift + 方向键缩放，Alt + 左右方向键旋转"),
     k46: PR.t("组合"),
     k47: PR.t("取消组合"),
+    k48: PR.t("正在加载贴纸素材库…"),
   };
   function previewHtml(chosen) {
     if (!chosen) return `<span class="sticker-preview-empty">${labels.k13}</span>`;
@@ -177,16 +206,16 @@
     const gridEl = panel.querySelector(".sticker-grid");
     const prevScrollTop = gridEl ? gridEl.scrollTop : 0;
     const categoryNames = { academic:labels.k34, important:labels.k35, question:labels.k36, warning:labels.k37, science:labels.k38, mathematics:labels.k39, "machine-learning":labels.k40, arrows:labels.k41, shapes:labels.k42, "sticky-notes":labels.k43, decorative:labels.k44 };
-    const categories = [...new Set(assets.map(a => a.category))].sort();
-    const list = assets.filter(a => (!category || a.category === category) &&
+    const categories = [...new Set(catalog().map(a => a.category))].sort();
+    const list = catalog().filter(a => (!category || a.category === category) &&
       (filter === "all" || (filter === "favorites" && settings.favorites.includes(a.id)) || (filter === "recent" && settings.recent.includes(a.id))) &&
       (a.name + " " + (categoryNames[a.category] || a.category) + " " + (a.tags || []).join(" ")).toLowerCase().includes(query.toLowerCase()));
     if (filter === "recent") list.sort((a,b) => settings.recent.indexOf(a.id) - settings.recent.indexOf(b.id));
-    const chosen = assetOf(preview);
+    const chosen = catalogAsset(preview);
     panel.innerHTML = `<header><strong>${labels.k0}</strong><button type="button" class="sticker-close" data-close aria-label="${labels.k1}" title="${labels.k1}">×</button></header>
       <div class="sticker-layout"><nav aria-label="${labels.k2}">${[["all",labels.k3],["recent",labels.k4],["favorites",labels.k5]].map(([id,label]) => `<button type="button" data-filter="${id}" aria-pressed="${filter===id}">${label}</button>`).join("")}</nav>
       <div class="sticker-content"><div class="sticker-search"><span aria-hidden="true">${PR.icon("search","sm")}</span><input data-search type="search" aria-label="${labels.k7}" placeholder="${labels.k30}" value="${esc(query)}"><details class="sticker-category"><summary aria-label="${labels.k8}: ${esc(categoryNames[category] || labels.k9)}">${esc(categoryNames[category] || labels.k9)} ${PR.icon("chevron","sm")}</summary><div class="sticker-category-list"><button type="button" data-category-value="" aria-pressed="${!category}">${labels.k9}</button>${categories.map(c=>`<button type="button" data-category-value="${esc(c)}" aria-pressed="${c===category}">${esc(categoryNames[c] || c)}</button>`).join("")}</div></details></div>
-      <div class="sticker-grid">${list.map(a=>`<button type="button" draggable="true" data-asset="${esc(a.id)}" aria-label="${esc(a.name)}" title="${esc(a.name)}" aria-pressed="${preview===a.id}"><img src="${esc(sourceOf(a))}" data-source="${esc(a.source || "")}" alt=""></button>`).join("") || `<p>${labels.k10}</p>`}</div>
+      <div class="sticker-grid">${list.map(a=>`<button type="button" draggable="true" data-asset="${esc(a.id)}" aria-label="${esc(a.name)}" title="${esc(a.name)}" aria-pressed="${preview===a.id}"><img src="${esc(sourceOf(a))}" data-source="${esc(a.source || "")}" alt=""></button>`).join("") || `<p>${!embedded && !manifest ? labels.k48 : labels.k10}</p>`}</div>
       <div class="sticker-preview">${previewHtml(chosen)}</div></div></div>`;
     const newGrid = panel.querySelector(".sticker-grid");
     if (newGrid && prevScrollTop > 0) newGrid.scrollTop = prevScrollTop;
@@ -215,6 +244,8 @@
       PR.setLassoMode && PR.setLassoMode(false);
       setMode(true);
       renderPanel();
+      // 研墨：完整素材库第一次打开面板时才取
+      if (!embedded && !manifest) ensureManifest().then(renderPanel, () => { panel.textContent = PR.t("贴纸素材库加载失败"); });
     } else {
       PR.closeStickerPanel();
     }
@@ -248,7 +279,7 @@
         panel.querySelectorAll(".sticker-grid button").forEach(btn => {
           btn.setAttribute("aria-pressed", String(btn.dataset.asset === preview));
         });
-        previewEl.innerHTML = previewHtml(assetOf(preview));
+        previewEl.innerHTML = previewHtml(catalogAsset(preview));
       } else {
         renderPanel();
       }
@@ -326,8 +357,9 @@
     return r && Number.isFinite(scale) && scale>0 ? {before:copy(stroke),draft:copy(stroke),scale} : null;
   }
   const moveStroke=(stroke,dx,dy)=>({...stroke,points:stroke.points.map(([x,y])=>[x+dx,y+dy])});
-  function insert(id, x, y) {
-    const a=assetOf(id), b=nearest(y ?? window.innerHeight/2); if (!a || !b || innerWidth < 768) { PR.toast(PR.t("现在插入不了贴纸")); return; }
+  async function insert(id, x, y) {
+    let a=catalogAsset(id); const b=nearest(y ?? window.innerHeight/2); if (!a || !b || innerWidth < 768) { PR.toast(PR.t("现在插入不了贴纸")); return; }
+    if (!embedded && !assets.includes(a) && !a.customData && a.source !== "text") { a=await admit(a); if (!a) { PR.toast(PR.t("贴纸加载失败")); return; } }  // 研墨：面板里的素材插入前先备好（含 Lucide 变色用的文本）
     setMode(true); const image=new Image();
     image.onload=() => {
       if (innerWidth < 768 || !b.isConnected) return;
@@ -374,7 +406,7 @@
     for (const s of live().sort((a,b)=>a.z-b.z)) {
       if (window.innerWidth<768 && s.assetId!=="paperread-text-box") continue;
       if ((s.z < 0) !== (phase === "back")) continue;
-      const a=assetOf(s.assetId), p=transform(s,sr,host); if (!a || !p) continue;
+      const a=assetOf(s.assetId); if (!a) { want(s.assetId); continue; } const p=transform(s,sr,host); if (!p) continue;
       const w=s.width*p.scale,h=s.height*p.scale, g=el("g", { transform:`translate(${p.x} ${p.y}) rotate(${s.rotation} ${w/2} ${h/2})`,"data-sticker":s.id, tabindex: PR.stickerMode ? 0 : -1, role:"button", "aria-label":a.name || s.assetId, "aria-description":labels.k45 });
       if (a.source === "text") {
         g.setAttribute("data-text-object", "");
@@ -586,5 +618,5 @@
   new MutationObserver(() => PR.renderInk()).observe(document.documentElement, { attributes:true, attributeFilter:["data-theme"] });
   PR.on("reader", op=>{if(op?.op==="sticker"||op?.op==="sticker_del") PR.renderInk();});
   PR.on("remote", changed=>{ if (gesture && (changed.includes("reader") || changed.includes("paper"))) { gesture=null; PR.renderInk(); PR.toast(PR.t("贴纸已在别处改过，无法撤销")); } });
-  loadCatalog().catch(()=>{panel.textContent=PR.t("贴纸素材库加载失败");});
+  loadCatalog();
 })(window.PR);

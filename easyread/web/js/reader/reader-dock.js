@@ -2,7 +2,7 @@
 (function (PR) {
   "use strict";
   const dock = PR.$("#readerDock"), toggle = PR.$('[data-act="dock"]');
-  const names = { pages: "PDF", gallery: PR.t("图表"), notes: PR.t("笔记"), map: PR.t("思维导图"), chat: PR.t("问 AI"),
+  const names = { pages: PR.t("原页"), gallery: PR.t("图表"), notes: PR.t("笔记"), map: PR.t("思维导图"), chat: PR.t("问 AI"),
     analysis: PR.t("AI 剖析") };  // 研墨：AI 剖析面板（yanmo-analysis.js）
   const isResource = key => key === "map" || key === "gallery" || key === "analysis" || key.startsWith("fig:");
   const views = new Map([["pages", PR.$("#pageview")], ["notes", PR.$("#notespanel")], ["chat", PR.$("#chatpanel")]]);

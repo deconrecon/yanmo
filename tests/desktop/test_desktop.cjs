@@ -106,7 +106,12 @@ test("a renderer crash restores the tab shell and a repeated crash can reopen th
 
 test("macOS keeps native editing roles and offers input context actions", async () => {
   const d = await desktop();
-  assert.deepEqual(Array.from(d.app.menu.items, x => x.role), ["appMenu", "editMenu", "windowMenu"]);
+  assert.deepEqual(Array.from(d.app.menu.items, x => x.role), [undefined, undefined, "editMenu", "windowMenu"]);
+  // 研墨：“设置…”“导入论文…”交给标签外壳
+  const items = d.app.menu.items.flatMap(x => x.submenu || []);
+  assert.ok(items.some(x => x.role === "quit"));
+  items.find(x => x.accelerator === "CmdOrCtrl+O").click();
+  assert.match(d.scripts.at(-1), /easyreadTabs\.library\("import"\)/);
   d.windows[0].webContents.emit("context-menu", {}, { isEditable: true, selectionText: "", editFlags: { canPaste: true } });
   assert.ok(d.menus[0].some(x => x.role === "paste" && x.enabled));
   d.app.quit();

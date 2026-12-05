@@ -53,7 +53,7 @@
         "<li>" + PR.esc(PR.t("划在译文上的划线可能对不上新译文；笔记和划线本身都保留。")) + "</li>" +
         "<li>" + PR.esc(PR.t("术语表按新语言重新生成。")) + "</li></ul>" +
         PR.translationExtraHtml() + "</div>" +
-        '<div class="actions"><button class="btn" data-yr-cancel>' + PR.esc(PR.t("取消")) + '</button><button class="btn primary" data-yr-go>' + PR.esc(PR.t("开始翻译")) + "</button></div></div>");
+        '<div class="actions"><button class="btn" data-yr-cancel>' + PR.esc(PR.t("取消")) + '</button><button class="btn accent" data-yr-go>' + PR.esc(PR.t("开始翻译")) + "</button></div></div>");
       document.body.appendChild(box);
       const $ = (sel) => box.querySelector(sel);
       const converting = () => canConvert && ZH.includes($("[data-yr-target]").value) && ($('input[name="yrMode"]:checked') || {}).value === "convert";

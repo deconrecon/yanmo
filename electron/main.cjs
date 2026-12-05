@@ -236,6 +236,14 @@ function stopBackend() {
   }
 }
 
+function libraryAction(action) {  // 研墨：菜单“设置…”“导入论文…”
+  if (!mainWindow || windowOpening || !backendUrl) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  desktopTabs.openLibrary(mainWindow, action).catch(() => {});
+}
+
 // 窗口还在启动时先记下，后端就绪后 createWindow 直接打开这篇
 function openLink(target) {
   if (!target) return;
@@ -364,15 +372,15 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   if (process.platform === "win32") crashReporter.start({ uploadToServer: false });
-  Menu.setApplicationMenu(process.platform === "darwin"
-    ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }])
-    : null);
+  if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   // macOS 用 open-url 传链接，可能早于 ready
   app.on("open-url", (event, link) => {
     event.preventDefault();
     openLink(deepLink.openPath(link));
   });
   app.whenReady().then(() => {
+    // 研墨：语言要等 ready 后才读得准；“设置…”“导入论文…”交给标签外壳，切到文献库标签打开
+    if (process.platform === "darwin") Menu.setApplicationMenu(Menu.buildFromTemplate(desktopTabs.macMenu(app.getLocale(), app.name || "YanMo", libraryAction)));
     registerExports({ app, ipcMain, dialog, getWindow: () => mainWindow, trustedWindow });
     registerWebLogin({ electron: require("electron"), ipcMain, trustedWindow, getBackendUrl: () => backendUrl,
       openPaper: id => openLink("/read/" + encodeURIComponent(id)) });  // 研墨

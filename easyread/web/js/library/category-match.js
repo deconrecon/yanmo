@@ -53,7 +53,7 @@
   function start(focus, hint, retry) {
     return send("", {focus, note: hint, retry, folders: L.cats()}, () => {
       dialog.close();
-      PR.toast(PR.t("已开始查找，可在「智能分类」查看"));
+      PR.toast(PR.t("已开始查找，可在「按相似论文归类」查看"));  // 研墨：原“智能分类”改名
     });
   }
   form.onsubmit = e => {
@@ -194,12 +194,10 @@
     return record;
   }
 
-  L.smartCategoryLabel = () => tasks.length ? PR.t("智能分类（{n}）", {n: tasks.length}) : PR.t("智能分类");
+  L.smartCategoryLabel = () => tasks.length ? PR.t("按相似论文归类（{n}）", {n: tasks.length}) : PR.t("按相似论文归类");  // 研墨：原“智能分类”改名
 
   function paint() {
     entry.textContent = L.smartCategoryLabel();
-    const sidebarLabel = PR.$("[data-category-match] .t");
-    if (sidebarLabel) sidebarLabel.textContent = entry.textContent;
     if (!dialog.open || busy) return;
     results.parentElement.hidden = !tasks.length;
     let previous = null;

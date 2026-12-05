@@ -61,7 +61,7 @@ test("task section lists cards, keeps the choice and saves on change", () => {
   let saved = 0;
   PR.saveModelSettings = () => { saved++; };
   const s = state({ chat: { default: "a", tasks: { organize: "b" },
-    task_list: [{ id: "organize", name: "整理文献库", desc: "智能分类" }],
+    task_list: [{ id: "organize", name: "整理文献库", desc: "按相似论文归类" }],
     models: [{ id: "a", engine: "claude", label: "Opus" }, { id: "b", engine: "codex", label: "GPT" }] } });
   const html = PR.taskModelsHtml(s);
   assert.match(html, /data-task-model="organize"/);
@@ -96,13 +96,74 @@ test("fallback order keeps picks in order, drops blanks and offers one more slot
   assert.equal(saved, 1);
 });
 
-test("agy quota shows the tightest window per pool", async () => {
+test("agy quota shows the tightest window per pool and renders below the model heading", () => {
   const PR = load();
+  const noAgy = state({ chat: { default: "a", task_list: [], tasks: {}, models: [{ id: "a", engine: "claude", label: "Opus" }] } });
+  assert.equal(PR.agyUsageSlotHtml(noAgy), "");
   const s = state({ chat: { default: "a", task_list: [], tasks: {}, models: [{ id: "a", engine: "agy" }] },
     agyUsage: { pools: [
       { pool: "Gemini Models", window: "weekly", remaining: 80 }, { pool: "Gemini Models", window: "5h", remaining: 40 },
       { pool: "Claude and GPT models", window: "weekly", remaining: 6 }] } });
-  const html = PR.taskModelsHtml(s);
-  assert.match(html, /Gemini 剩 40%（5 小时）/);
-  assert.match(html, /class="agy-pool bad">Claude \/ GPT 剩 6%（本周）/);
+  assert.doesNotMatch(PR.taskModelsHtml(s), /agy-usage-slot/, "quota moved out of task-models");
+  const slot = PR.agyUsageSlotHtml(s);
+  assert.match(slot, /Gemini 剩 40%（5 小时）/);
+  assert.match(slot, /class="agy-pool bad">Claude \/ GPT 剩 6%（本周）/);
+});
+
+test("model card optional display_name is shown in list, task selects, and falls back to autoName when cleared", () => {
+  const inputs = {};
+  let saved = 0;
+  const PR = {
+    settingsTabs: {}, esc: (s) => String(s == null ? "" : s), icon: () => "",
+    $: (sel) => (sel === "#settingsDlg" ? { addEventListener() {} } : inputs[sel] || null),
+    $$: () => [],
+    t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]),
+    opt: (list, val) => list.map(([v, l]) => '<option value="' + v + '"' + (String(v) === String(val) ? " selected" : "") + ">" + l + "</option>").join(""),
+    saveModelSettings: () => { saved++; },
+    translationSettingsHtml: () => "",
+    toast: () => {},
+  };
+  const ctx = { window: { PR } };
+  for (const name of ["settings-models.js", "yanmo-models.js", "settings-chat.js"]) {
+    vm.runInNewContext(fs.readFileSync("easyread/web/js/common/" + name, "utf8"), ctx);
+  }
+  const s = {
+    transChecked: true,
+    presets: [],
+    sources: [{ id: "agy", name: "Antigravity CLI", installed: true }],
+    models: { agy: { families: FAMILIES } },
+    cfg: { engine: "agy", agy: { model: "gemini-4-neon-low" }, claude: {}, codex: {}, openai: {} },
+    chat: {
+      default: "c1", tasks: {}, task_list: [{ id: "organize", name: "整理文献库", desc: "" }],
+      models: [{ id: "c1", engine: "agy", model: "gemini-4-neon-low", name: "Neon 快译", label: "Neon 快译", display_name: "Neon 快译", source: "Antigravity CLI" }],
+    },
+    agyUsage: { pools: [{ pool: "Gemini Models", window: "5h", remaining: 75 }] },
+  };
+  const listHtml = PR.settingsTabs.chat.render(s);
+  assert.match(listHtml, /<b>Neon 快译<\/b>/);
+  assert.match(listHtml, /Neon 快译 · Antigravity CLI/);
+  const headingIdx = listHtml.indexOf("model-heading");
+  const usageIdx = listHtml.indexOf("agy-usage-slot");
+  const cardsIdx = listHtml.indexOf("mc-cards model-list");
+  assert.ok(headingIdx >= 0 && usageIdx > headingIdx && cardsIdx > usageIdx, "quota slot sits between heading and model list");
+
+  // Edit existing card: form pre-fills display_name; clearing it restores autoName
+  s.editing = "c1";
+  s.form = { kind: "agy", model: "gemini-4-neon-low", preset: "", base_url: "", api: "", vision: false, name: "Neon 快译", key: "", reasoning_effort: "", service_tier: "" };
+  const editHtml = PR.settingsTabs.chat.render(s);
+  assert.match(editHtml, /id="cmName"[^>]*value="Neon 快译"/);
+
+  inputs["#cmName"] = { value: "  快译主力  " };
+  inputs["#cmAgyFamily"] = { value: "gemini-4-neon" };
+  inputs["#cmAgyEffort"] = { value: "low" };
+  PR.settingsTabs.chat.change({ target: { id: "cmName", dataset: {}, matches: () => false } }, s);
+  assert.equal(s.chat.models[0].display_name, "快译主力");
+  assert.equal(s.chat.models[0].name, "快译主力");
+  assert.equal(saved, 1);
+
+  inputs["#cmName"] = { value: "   " };
+  PR.settingsTabs.chat.change({ target: { id: "cmName", dataset: {}, matches: () => false } }, s);
+  assert.equal("display_name" in s.chat.models[0], false);
+  assert.equal(s.chat.models[0].name, "Gemini 4 Neon · Low");
+  assert.equal(saved, 2);
 });

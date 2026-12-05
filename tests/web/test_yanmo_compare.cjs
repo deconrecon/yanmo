@@ -5,22 +5,54 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 
-function load(stored) {
-  const calls = [];
+function makeDom() {
+  const els = {};
+  const listeners = {};
+  const makeEl = (id) => {
+    let html = "";
+    const node = {
+      id: id || "", hidden: false, textContent: "", value: "", checked: false, disabled: false, title: "", dataset: {},
+      focus() {}, scrollIntoView() {}, closest: () => null,
+      get innerHTML() { return html; },
+      set innerHTML(v) {
+        html = String(v);
+        for (const m of html.matchAll(/\bid="([^"]+)"/g)) {
+          const cid = "#" + m[1];
+          if (!els[cid]) els[cid] = makeEl(m[1]);
+        }
+      },
+    };
+    return node;
+  };
+  els["#ybPaneCompare"] = makeEl("ybPaneCompare");
+  const document = {
+    querySelector: (s) => els[s] || null,
+    querySelectorAll: () => [],
+    addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
+    activeElement: null,
+  };
+  const emit = async (ev, event) => { for (const fn of listeners[ev] || []) await fn(event); };
+  return { els, document, emit };
+}
+
+function load(stored, apiFn) {
+  const calls = [], toasts = [];
+  const dom = apiFn ? makeDom() : null;
   const PR = {
     t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
     esc: (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     icon: () => "",
-    api: (p) => { calls.push(p); return Promise.resolve({}); },
+    toast: (m) => { toasts.push(m); },
+    api: (p, o) => { calls.push({ p, o }); return Promise.resolve(apiFn ? apiFn(p, o) : {}); },
     ls: { get: (k, d) => (stored && k in stored ? stored[k] : d), set() {} },
   };
   const sandbox = {
     window: { PR, addEventListener() {} }, PR,
-    document: { querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null },
-    setTimeout, clearTimeout, Map, Set,
+    document: dom ? dom.document : { querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, activeElement: null },
+    setTimeout: () => 0, clearTimeout() {}, Map, Set,
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/research/yanmo-compare.js"), "utf8"), sandbox);
-  return { PR, calls, C: PR.yanmoCompare.state };
+  return { PR, calls, toasts, C: PR.yanmoCompare.state, els: dom && dom.els, emit: dom && dom.emit };
 }
 
 const PAPERS = [
@@ -106,4 +138,64 @@ test("running shows the step and a cancel button; failure offers to continue", (
 test("empty state explains what the tab does", () => {
   const { PR } = load();
   assert.match(PR.yanmoCompare.bodyHtml(), /选 2 到 5 篇论文和几个比较维度/);
+});
+
+test("form expands when there is no history, collapses when history exists, preserves input across toggles, and collapses on start or #compare/<id>", async () => {
+  const list = [{ id: "x", title: DONE.title, state: "done", count: 2, created: DONE.created }];
+  const second = Object.assign({}, DONE, { id: "x2", title: "Second Compare" });
+  const running = Object.assign({}, DONE, { id: "x3", title: "New Run", state: "running", stage: "正在摘第 1/2 篇", done: 0, total: 3, markdown: "" });
+  const empty = load(null, (p) => {
+    if (p === "/api/yanmo/compare/papers") return { papers: PAPERS };
+    if (p === "/api/chat/models") return { models: [{ id: "m1", label: "M1", source: "api", ready: true }], default: "m1" };
+    return { comparisons: [] };
+  });
+  await empty.PR.yanmoCompare.show();
+  assert.equal(empty.els["#ycForm"].hidden, false, "no history: form starts expanded");
+  assert.equal(empty.els["#ycBar"].innerHTML, "");
+  assert.ok(empty.els["#ybPaneCompare"].innerHTML.indexOf('id="ycBar"') < empty.els["#ybPaneCompare"].innerHTML.indexOf('id="ycForm"'));
+  assert.ok(empty.els["#ybPaneCompare"].innerHTML.indexOf('id="ycForm"') < empty.els["#ybPaneCompare"].innerHTML.indexOf('id="ycBody"'));
+
+  const withHist = load(null, (p, o) => {
+    if (p === "/api/yanmo/compare/papers") return { papers: PAPERS };
+    if (p === "/api/chat/models") return { models: [{ id: "m1", label: "M1", source: "api", ready: true }], default: "m1" };
+    if (p === "/api/yanmo/compare" && o && o.method === "POST") {
+      list.unshift({ id: "x3", title: "New Run", state: "running", count: 2, created: DONE.created });
+      return { id: "x3" };
+    }
+    if (p === "/api/yanmo/compare") return { comparisons: list.slice() };
+    if (p === "/api/yanmo/compare?id=x") return DONE;
+    if (p === "/api/yanmo/compare?id=x2") return second;
+    if (p === "/api/yanmo/compare?id=x3") return running;
+    return {};
+  });
+  await withHist.PR.yanmoCompare.show("x");
+  assert.equal(withHist.els["#ycForm"].hidden, true, "with history: form starts collapsed");
+  assert.match(withHist.els["#ycBar"].innerHTML, /data-yc="toggle-form"[^>]*aria-expanded="false"[^>]*>新建比较/);
+  assert.match(withHist.els["#ycBody"].innerHTML, /ViT &lt;vs&gt; Swin/);
+
+  const toggleBtn = { dataset: { yc: "toggle-form" }, closest: (s) => (s === "#ybPaneCompare" || s === "[data-yc]" ? toggleBtn : null) };
+  await withHist.emit("click", { target: toggleBtn });
+  assert.equal(withHist.els["#ycForm"].hidden, false);
+  assert.match(withHist.els["#ycBar"].innerHTML, /aria-expanded="true"[^>]*>收起/);
+  const formRef = withHist.els["#ycForm"];
+  withHist.els["#ycFocus"].value = "小样本";
+  withHist.els["#ycQ"].value = "Swin";
+  await withHist.emit("click", { target: toggleBtn });
+  assert.equal(withHist.els["#ycForm"].hidden, true);
+  await withHist.emit("click", { target: toggleBtn });
+  assert.equal(withHist.els["#ycForm"], formRef, "form is rendered once");
+  assert.equal(withHist.els["#ycFocus"].value, "小样本", "focus input survives collapse");
+  assert.equal(withHist.els["#ycQ"].value, "Swin", "search input survives collapse");
+
+  await withHist.PR.yanmoCompare.show("x2");
+  assert.equal(withHist.els["#ycForm"].hidden, true, "opening #compare/<id> collapses form to show the report");
+  assert.match(withHist.els["#ycBody"].innerHTML, /Second Compare/);
+
+  await withHist.emit("click", { target: toggleBtn });
+  withHist.C.sel = ["a", "b"];
+  withHist.els["#ycModel"].value = "m1";
+  await withHist.emit("submit", { target: withHist.els["#ycForm"], preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(withHist.els["#ycForm"].hidden, true, "starting a new comparison collapses the form");
+  assert.match(withHist.els["#ycBody"].innerHTML, /yp-running[\s\S]*正在摘第 1\/2 篇/);
 });

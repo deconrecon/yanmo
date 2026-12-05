@@ -95,6 +95,9 @@
         if (e.target.dataset.yo === "vault") check(s);
         return false;
       },
+      dirty(s) {
+        return !!(s.yo && s.yo.form && s.yo.cfg === s.cfg && JSON.stringify(s.yo.form) !== s.yo.orig);
+      },
     };
 
     /* settings.js 的 save() 一开头调用：只在改过时存；存不进去（路径不对、属性写错）就回到这一页再报错 */
@@ -160,7 +163,7 @@
 
     if (!st.ready) {
       dialog.innerHTML = head + '<p class="hint">' + esc(st.problem || PR.t("还没有填 Vault 的位置")) + "</p>" +
-        '<div class="actions"><button class="btn" data-yo-x="close">' + esc(PR.t("取消")) + '</button><button class="btn primary" data-yo-x="settings">' + esc(PR.t("去设置")) + "</button></div>";
+        '<div class="actions"><button class="btn" data-yo-x="close">' + esc(PR.t("取消")) + '</button><button class="btn accent" data-yo-x="settings">' + esc(PR.t("去设置")) + "</button></div>";
     } else {
       const check = (k, label, on) => '<label class="yo-check"><input type="checkbox" data-yo-kind="' + k + '"' + (on ? " checked" : "") + ">" + esc(label) + "</label>";
       dialog.innerHTML = head + '<p class="hint yo-vault">' + esc(PR.t("Vault：{path}", { path: st.vault })) + "</p>" +
@@ -169,7 +172,7 @@
           check("deep", PR.t("深度剖析"), saved.deep !== false) + check("map", PR.t("AI 导图"), saved.map !== false) + "</div>" : "") +
         '<div class="yo-preview" aria-live="polite"><p class="hint">' + esc(PR.t("正在查看会写哪些笔记…")) + "</p></div>" +
         '<div class="actions"><button class="btn" data-yo-x="settings">' + esc(PR.t("设置…")) + '</button><span class="grow"></span><button class="btn" data-yo-x="close">' + esc(PR.t("取消")) +
-        '</button><button class="btn primary" data-yo-x="go" disabled>' + esc(PR.t("导出")) + "</button></div>";
+        '</button><button class="btn accent" data-yo-x="go" disabled>' + esc(PR.t("导出")) + "</button></div>";
     }
     const $ = (sel) => dialog.querySelector(sel);
     const body = (dry) => {
@@ -209,7 +212,7 @@
         const first = ok.find((i) => i.kind === "compare") || ok[0];  // 导出比较时打开比较报告，否则打开第一篇的论文笔记
         dialog.innerHTML = head + '<p class="yo-sum done">' + esc(summary(r, true) || PR.t("没有要导出的内容。")) + "</p>" + itemsHtml(r, kind, action) +
           '<div class="actions">' + (first ? '<button class="btn" data-yo-x="open" data-path="' + esc(first.path) + '">' + esc(PR.t("在 Obsidian 中打开")) + "</button>" : "") +
-          '<span class="grow"></span><button class="btn primary" data-yo-x="close">' + esc(PR.t("完成")) + "</button></div>";
+          '<span class="grow"></span><button class="btn accent" data-yo-x="close">' + esc(PR.t("完成")) + "</button></div>";
       } catch (err) {
         busy = false;
         PR.$$("button, input", dialog).forEach((el) => { el.disabled = false; });

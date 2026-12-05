@@ -80,9 +80,125 @@
     return '<div class="ya-meta">' + esc(bits.join(" · ")) + (rep.focus ? '<span class="ya-focus">' + esc(PR.t("关注：{focus}", { focus: rep.focus })) + "</span>" : "") + "</div>";
   }
 
+  /* ---------- 报告出处可点（块标签、#b- 锚点、纯页码） ---------- */
+  const VOID_TAG = /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/;
+  const SKIP_TAG = /^(?:a|code|pre|script|style)$/;
+  const BLOCK_TOKEN = /^([A-Za-z][\w-]{0,63})(?:\s*,?\s*(?:pp?\.?\s*(?:\d+(?:\s*[-–—]\s*\d+)?|\?)|第\s*\d+(?:\s*[-–—]\s*\d+)?\s*页))?$/i;
+  const BLOCK_IN_TEXT = /(?<![A-Za-z0-9_-])([A-Za-z][\w-]{0,63})\s*,?\s*(?:pp?\.?\s*(?:\d+(?:\s*[-–—]\s*\d+)?|\?)|第\s*\d+(?:\s*[-–—]\s*\d+)?\s*页)/gi;
+  const PAGE_RE = /第\s*(\d+)(?:\s*[-–—]\s*\d+)?\s*页|(?<![A-Za-z0-9_.])(?:pp?\.|Pages?)\s*(\d+)(?:\s*[-–—]\s*\d+)?(?![A-Za-z0-9_]|\.\d)/gi;
+  const hasBlock = (id) => !!(PR.blockById && Object.prototype.hasOwnProperty.call(PR.blockById, id));
+
+  function maxPages() {
+    const meta = (PR.state && PR.state.paper && PR.state.paper.meta) || {};
+    if (meta.source_type === "web" || typeof PR.openPage !== "function") return 0;
+    if (PR.feature && !PR.feature("pages")) return 0;
+    return Array.isArray(meta.pages) ? meta.pages.length : 0;
+  }
+
+  function blockLink(id, label) {
+    const b = PR.blockById[id];
+    const tip = b && b.page ? PR.t("跳到正文核对（第 {page} 页）", { page: b.page }) : PR.t("跳到正文核对");
+    return '<a class="ya-src" href="#b-' + esc(id) + '" data-ya-block="' + esc(id) + '" title="' + esc(tip) + '">' + label + "</a>";
+  }
+
+  function pageLink(n, label) {
+    return '<a class="ya-page" href="#page-' + n + '" data-ya-page="' + n + '" title="' + esc(PR.t("查看 PDF 第 {page} 页", { page: n })) + '">' + label + "</a>";
+  }
+
+  function linkifyPages(text, pages) {
+    if (!pages) return text;
+    return text.replace(PAGE_RE, (raw, zh, en) => {
+      const n = Number(zh || en);
+      return n >= 1 && n <= pages ? pageLink(n, raw) : raw;
+    });
+  }
+
+  function linkifyPlain(text, pages) {
+    let out = "", last = 0, m;
+    BLOCK_IN_TEXT.lastIndex = 0;
+    while ((m = BLOCK_IN_TEXT.exec(text))) {
+      if (!hasBlock(m[1])) continue;
+      if (m.index > last) out += linkifyPages(text.slice(last, m.index), pages);
+      out += blockLink(m[1], m[0]);
+      last = BLOCK_IN_TEXT.lastIndex;
+    }
+    if (last < text.length) out += linkifyPages(text.slice(last), pages);
+    return out;
+  }
+
+  function parseBlockBracket(inner) {
+    const pieces = inner.split(/\s*[,，;；、]\s*/);
+    const merged = [];
+    for (const raw of pieces) {
+      const p = raw.trim();
+      if (!p) return null;
+      if (merged.length && /^(?:pp?\.?\s*(?:\d+(?:\s*[-–—]\s*\d+)?|\?)|第\s*\d+(?:\s*[-–—]\s*\d+)?\s*页)$/i.test(p)) {
+        merged[merged.length - 1] += ", " + p;
+      } else {
+        merged.push(p);
+      }
+    }
+    const items = [];
+    for (const seg of merged) {
+      const m = seg.match(BLOCK_TOKEN);
+      if (!m || !hasBlock(m[1])) return null;
+      items.push({ id: m[1], text: seg });
+    }
+    return items.length ? items : null;
+  }
+
+  function linkifyText(text, pages) {
+    const bracketRe = /\[([^\]\n]{1,160})\]/g;
+    let out = "", last = 0, m;
+    while ((m = bracketRe.exec(text))) {
+      if (m.index > last) out += linkifyPlain(text.slice(last, m.index), pages);
+      const inner = m[1];
+      const items = parseBlockBracket(inner);
+      out += items ? items.map((it) => blockLink(it.id, it.text)).join(" ") : "[" + linkifyPlain(inner, pages) + "]";
+      last = bracketRe.lastIndex;
+    }
+    if (last < text.length) out += linkifyPlain(text.slice(last), pages);
+    return out;
+  }
+
+  function linkifySources(html) {
+    const pages = maxPages();
+    const hasBlocks = !!(PR.blockById && Object.keys(PR.blockById).length);
+    if (!pages && !hasBlocks) return html;
+    const tagRe = /<\/?([A-Za-z][A-Za-z0-9-]*)\b[^>]*>/g;
+    const stack = [];
+    let out = "", last = 0, skipDepth = 0, m;
+    while ((m = tagRe.exec(html))) {
+      if (m.index > last) {
+        const text = html.slice(last, m.index);
+        out += skipDepth ? text : linkifyText(text, pages);
+      }
+      const raw = m[0], tag = m[1].toLowerCase();
+      if (raw.startsWith("</")) {
+        for (let i = stack.length - 1; i >= 0; i--) {
+          if (stack[i].tag === tag) {
+            for (let j = stack.length - 1; j >= i; j--) if (stack.pop().skip) skipDepth--;
+            break;
+          }
+        }
+      } else if (!raw.endsWith("/>") && !VOID_TAG.test(tag)) {
+        const skip = SKIP_TAG.test(tag) || /\bclass\s*=\s*(?:"[^"]*\b(?:katex|eq)\b[^"]*"|'[^']*\b(?:katex|eq)\b[^']*')/i.test(raw);
+        stack.push({ tag, skip });
+        if (skip) skipDepth++;
+      }
+      out += raw;
+      last = tagRe.lastIndex;
+    }
+    if (last < html.length) {
+      const tail = html.slice(last);
+      out += skipDepth ? tail : linkifyText(tail, pages);
+    }
+    return out;
+  }
+
   function reportHtml(rep) {
-    return '<article class="ya-report">' + metaHtml(rep) +
-      '<div class="ya-body md">' + (PR.mdBlocks ? PR.mdBlocks(rep.markdown) : "<pre>" + esc(rep.markdown) + "</pre>") + "</div></article>";
+    const body = PR.mdBlocks ? linkifySources(PR.mdBlocks(rep.markdown, { blockLabel: false })) : "<pre>" + esc(rep.markdown) + "</pre>";
+    return '<article class="ya-report">' + metaHtml(rep) + '<div class="ya-body md">' + body + "</div></article>";
   }
 
   function mapHtml(rep) {
@@ -246,10 +362,20 @@
     start(e.target);
   });
   document.addEventListener("click", (e) => {
+    if (!A.node || !A.node.contains(e.target)) return;
     const v = e.target.closest && e.target.closest("[data-ya-view]");
-    if (v && A.node && A.node.contains(v)) return show(v.dataset.yaView);
+    if (v) return show(v.dataset.yaView);
     const b = e.target.closest && e.target.closest("[data-ya]");
-    if (b && A.node && A.node.contains(b)) act(b.dataset.ya, b);
+    if (b) return act(b.dataset.ya, b);
+    const src = e.target.closest && e.target.closest('a[data-ya-block], a[data-ya-page], .ya-body a[href^="#b-"]');
+    if (!src) return;
+    if (e.preventDefault) e.preventDefault();
+    if (src.dataset && src.dataset.yaBlock) { if (PR.jumpTo) PR.jumpTo("b-" + src.dataset.yaBlock); }
+    else if (src.dataset && src.dataset.yaPage) { if (PR.openPage) PR.openPage(Number(src.dataset.yaPage)); }
+    else {
+      const href = src.getAttribute ? src.getAttribute("href") : src.href;
+      if (href && /^#b-[\w-]+$/.test(href) && PR.jumpTo) PR.jumpTo(href.slice(1));
+    }
   });
   document.addEventListener("visibilitychange", () => { if (visible() && OWN.some(running)) load(); });
 
@@ -275,6 +401,7 @@
       if (VIEWS.includes(view) && view !== A.view) { A.view = view; if (A.node) { render(); settle(view); } }
       if (PR.openSide) PR.openSide("analysis");
     },
+    _linkifySources: linkifySources,  // 给测试
   };
 
   // 任务按钮“查看”带着 ?panel=analysis（导图再带 &view=map）过来：阅读页画好后展开面板，再把参数去掉

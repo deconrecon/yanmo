@@ -155,15 +155,21 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 .st-result[aria-busy="true"]::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin: 0 7px 2px 0; background: var(--accent); }
 .st-actions { margin-top: 0; justify-content: flex-end; }
 .st-actions:has([data-st-copy]:disabled):not(:has([data-st-retry]:not([hidden]))) { display: none; }
-.st-speech { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; flex-shrink: 0; font-size: 12px; }
-.st-speech .btn { padding: 3px 7px; min-height: 28px; font-size: 12px; }
-.st-voice-options { margin-left: auto; min-width: 0; max-width: 100%; }
-.st-voice-options summary { color: var(--ink-3); cursor: pointer; padding: 4px 0; }
-.st-voice-options[open] { flex-basis: 100%; }
-.st-voice-options[open] .st-voice { margin-top: 5px; width: 100%; max-width: 100%; }
-.st-speech-status { flex-basis: 100%; color: var(--ink-3); }
+/* 研墨：喇叭键 + ▾ 在左，重试、复制在右；慢速、口音、音色收在 ▾ 里 */
+.st-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+.st-speech { display: flex; align-items: center; gap: 2px; margin: 0; font-size: 12px; }
+.st-speech .btn, .st-more .btn { padding: 3px 7px; min-height: 28px; font-size: 12px; }
+.st-speaker { display: grid; place-items: center; width: 32px; padding: 3px 0; }
+.st-speaker svg { width: 16px; height: 16px; grid-area: 1 / 1; }
+.st-speaker .st-ico-stop, .st-speaker[aria-pressed="true"] .st-ico-play { display: none; }
+.st-speaker[aria-pressed="true"] .st-ico-stop { display: block; }
+.st-speaker[aria-pressed="true"] { background: var(--accent-soft); }
+.st-more-toggle { padding: 3px 5px; color: var(--ink-3); }
+.st-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; }
+.st-more[hidden] { display: none; }
+.st-more .st-voice { flex-basis: 100%; max-width: 100%; }
+.st-speech-status { color: var(--ink-3); font-size: 11px; }
 .st-speech-status:empty { display: none; }
-.st-speech .hint { font-size: 11px; }
 .st-accent, .st-voice { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
 .st-voice { min-width: 0; max-width: min(220px, 100%); }
 #selbar { max-width: calc(100vw - 16px); flex-wrap: wrap; }

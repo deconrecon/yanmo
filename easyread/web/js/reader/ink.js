@@ -245,6 +245,7 @@
     document.getElementById("inkToggle").setAttribute("aria-pressed", String(active));
     if (!active) { finish(); setEraser(false); PR.setLassoMode?.(false); textMode = false; tools.querySelector("[data-ink-text]")?.setAttribute("aria-pressed", "false"); PR.closeStickerPanel?.(); }
   });
+  PR.inkActive = () => active;  // 研墨：快捷键 X、S 只在手写开着时生效（keys.js）
   PR.toggleInk = () => document.getElementById("inkToggle")?.click();
   PR.toggleInkEraser = () => {
     if (!active) PR.toggleInk();

@@ -10,3 +10,43 @@
 .yanmo-web .yw-state { min-height: 1.4em; margin: 4px 0 10px; }
 .yanmo-web .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .switch-row.yw-off { opacity: .55; cursor: default; }  /* 连同评论：FxTwitter 关着时不起作用 */
+
+/* 研墨：导入对话框渐进呈现（摘要行、按需展开选项、原位错误条、底部次要入口） */
+#importDlg .dropzone .big { font-weight: 500; color: var(--ink); }
+#importDlg .or { margin: 14px 0; }
+#importDlg .imp-ref { margin-bottom: 0; }
+#importDlg .imp-err {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+}
+#importDlg .imp-err-msg { margin: 0; font-size: 0.8125rem; line-height: 1.6; color: var(--ink); }
+#importDlg .imp-err-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+#importDlg .imp-err-acts .btn { background: var(--surface); color: var(--ink); }
+#importDlg .imp-err-acts .btn:hover { background: var(--accent-soft); color: var(--ink); }
+#importDlg .imp-summary {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding: 8px 12px; border-radius: 9px; background: var(--surface-2);
+  font-size: 0.8125rem; line-height: 1.5;
+}
+#importDlg .imp-summary-text { color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+#importDlg .imp-toggle { flex: none; margin: 0; font-size: 0.8125rem; color: var(--accent); }
+#importDlg .imp-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+#importDlg .imp-more {
+  margin-top: 10px; padding: 14px 14px 10px; border-radius: 10px;
+  border: 1px solid var(--rule); background: var(--bg);
+}
+#importDlg .imp-more > .imp-opts:first-child { margin-top: 0; }
+#importDlg .imp-more .imp-kind { margin: 14px 0 0; }
+#importDlg .imp-more .imp-kind .hint { margin-top: 4px; }
+#importDlg .imp-more .zt-opt { margin: 12px 0 0; font-size: 0.8125rem; color: var(--ink-2); }
+#importDlg .imp-more .imp-pdf-export { margin-top: 14px; padding-top: 12px; }
+#importDlg .imp-more #impExtra { margin-top: 12px; }
+#importDlg .imp-more .translation-extra { margin: 0; }
+#importDlg .imp-more .translation-extra summary { color: var(--ink-2); font-size: 0.8125rem; }
+#importDlg .imp-bulk {
+  gap: 6px 16px; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--rule);
+}
+#importDlg .imp-bulk .linkish { color: var(--ink-3); font-size: 0.78125rem; }
+#importDlg .imp-bulk .linkish:hover { color: var(--ink); }
+#importDlg .actions { margin-top: 12px; }

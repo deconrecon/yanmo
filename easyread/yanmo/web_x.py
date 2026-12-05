@@ -28,6 +28,7 @@ from ..app.i18n import tr
 from ..library.store import DataReadError, read_json, write_json_atomic
 from ..pdf import sources
 from ..server import http
+from .web_sources import WebBlocked
 
 API = "https://api.fxtwitter.com/2/thread/{id}"
 CONVERSATION = "https://api.fxtwitter.com/2/conversation/{id}?ranking_mode=likes"
@@ -85,8 +86,8 @@ def special(url: str):
         raise ValueError(tr("X 只能导入单条帖子（链接里有 /status/ 的那种）。长文请打开它的帖子链接再导入。"))
     opts = settings()
     if not opts["fxtwitter"]:
-        raise ValueError(tr("X 的网页要登录才能看到内容。可以在“设置 → 网页文章”里打开“用 FxTwitter 导入 X 帖子”；"
-                            "也可以复制帖子内容，用“粘贴网页正文”导入；桌面版还可以用“登录后导入”。"))
+        raise WebBlocked(tr("X 的网页要登录才能看到内容。可以在“设置 → 网页文章”里打开“用 FxTwitter 导入 X 帖子”；"
+                            "也可以复制帖子内容，用“粘贴网页正文”导入；桌面版还可以用“登录后导入”。"), code="web_login")
     data = _get_thread(sid)
     return build(data, sid, _get_replies(sid) if opts["x_replies"] else None)
 
@@ -116,7 +117,7 @@ def _get_thread(sid: str, api: str = API) -> dict:
     if code == 404:
         raise ValueError(tr("找不到这条帖子：可能已经删除，或者账号不公开。"))
     if code == 401:
-        raise ValueError(tr("这条帖子的账号不公开，FxTwitter 读不到。可以在桌面版用“登录后导入”。"))
+        raise WebBlocked(tr("这条帖子的账号不公开，FxTwitter 读不到。可以在桌面版用“登录后导入”。"), code="web_login")
     raise ValueError(tr("FxTwitter 暂时没给出这条帖子（{code}）。请稍后再试，或用“粘贴网页正文”导入。", code=code))
 
 

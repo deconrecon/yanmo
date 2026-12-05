@@ -157,9 +157,10 @@
   }
   function composerHtml() {
     if (!PR.canChat()) {
-      const repo = (S.demo && S.demo.repo) || "https://github.com/Edwardxlai/easyread";
-      return '<div class="ch-compose ch-readonly"><b>' + PR.t("这是演示里的对话记录，这里不能提问") + "</b><span>" + PR.t("装到自己电脑上之后，边读边问 Claude、GPT 或免费模型；可以引用多段，问“我标红的那些”也能找到。") + "</span>" +
-        '<a class="btn sm accent" href="' + repo + '" target="_blank" rel="noopener">' + PR.t("去 GitHub 安装 ↗") + "</a></div>";
+      // 研墨：离线导出里不放上游仓库链接；只在显式提供 demo.repo 时显示链接
+      const repo = (S.demo && S.demo.repo) || "";
+      return '<div class="ch-compose ch-readonly"><b>' + PR.t("这是离线记录里的对话，这里不能提问") + "</b><span>" + PR.t("在研墨本地打开这篇论文后，可以继续边读边问 AI、引用多段或按划线颜色查找。") + "</span>" +
+        (repo ? '<a class="btn sm accent" href="' + PR.esc(repo) + '" target="_blank" rel="noopener">' + PR.t("了解更多 ↗") + "</a>" : "") + "</div>";
     }
     const m = modelOf(st.model);
     const chips = st.refs.map(refChip).join("");

@@ -362,7 +362,10 @@ class Handler(BaseHTTPRequestHandler):
             with self.app.location.request("POST", self.path):
                 self._post()
         except (ValueError, KeyError) as e:
-            self._json(400, {"error": str(e)})
+            body = {"error": str(e)}
+            if isinstance(getattr(e, "code", None), str):  # 研墨：透传错误码给前端（如网页被拦）
+                body["code"] = e.code
+            self._json(400, body)
         except Exception as e:  # noqa: BLE001
             log.exception("请求出错 %s", self.path)
             self._json(500, {"error": f"{type(e).__name__}: {e}"})

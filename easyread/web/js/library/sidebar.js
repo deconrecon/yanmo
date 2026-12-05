@@ -9,11 +9,18 @@
 (function (PR) {
   "use strict";
   const L = PR.lib;
-  const BUILTIN = [
+  const ALWAYS_STATUS = new Set(["reading", "unread", "done"]);  // 研墨：这三个状态照旧常显，其余状态有篇数才显示
+  const statusOf = (i) => (PR.yanmoStatus ? PR.yanmoStatus.of(i.status).id : (i.status || "unread"));
+  const isStatusView = (id) => (PR.yanmoStatus ? PR.yanmoStatus.list().some((s) => s.id === id) : ALWAYS_STATUS.has(id));
+  const statusLabel = (id) => (PR.yanmoStatus ? PR.yanmoStatus.label(id) : ({ reading: PR.t("在读"), unread: PR.t("未读"), done: PR.t("已读") })[id]);
+  const statusViews = () => (PR.yanmoStatus ? PR.yanmoStatus.list() : [
+    { id: "reading", label: PR.t("在读") },
+    { id: "unread", label: PR.t("未读") },
+    { id: "done", label: PR.t("已读") },
+  ]).map((s) => [s.id, s.label, s.id === "done" ? "check" : "book", (i) => statusOf(i) === s.id]);
+  const builtinViews = () => [
     ["all", PR.t("全部"), "book", () => true],
-    ["reading", PR.t("在读"), "book", (i) => i.status === "reading"],
-    ["unread", PR.t("未读"), "book", (i) => (i.status || "unread") === "unread"],
-    ["done", PR.t("已读"), "check", (i) => i.status === "done"],
+    ...statusViews(),
     ["starred", PR.t("星标"), "star", (i) => i.starred],
   ];
   const AUTO = [  // 有内容时才出现，不用管理
@@ -21,7 +28,16 @@
     ["translating", PR.t("翻译中"), "sparkle", (i) => i.job && ["queued", "running"].includes(i.job.state) && i.job.type !== "prepare"],  // 只准备原页（导入不翻译、Zotero 迁移）不算
     ["web", PR.t("网页文章"), "link", (i) => i.source_type === "web"],  // 研墨：博客、公众号、X 等网页导入的
   ];
-  L.VIEWS = BUILTIN.concat(AUTO);
+  // 研墨：状态视图按 PR.yanmoStatus.list() 现算，L.VIEWS 始终包含最新状态列与项目视图
+  const baseViews = () => builtinViews().concat(AUTO);
+  L.baseViews = baseViews;
+  let extraViews = [];
+  Object.defineProperty(L, "VIEWS", {
+    configurable: true,
+    enumerable: true,
+    get: () => baseViews().concat(extraViews),
+    set: (v) => { extraViews = Array.isArray(v) ? v.filter((x) => x && String(x[0]).startsWith("project-")) : []; },
+  });
   const RECENT_SHORT = 5, RECENT_MAX = 10;
   const ui = { adding: false, addUnder: "", renaming: null, recentOpen: false };
   const T = PR.catTree;
@@ -33,7 +49,8 @@
   /* “分类”这一组的行（内置分类和自建分类树）左边都留箭头槽，图标对齐；置顶、最近阅读不留 */
   function viewRow(v, pinnedRow) {
     const [k, label, icon, fn] = v;
-    return '<div class="srow' + (pinnedRow ? "" : " tree") + (L.view === k && !L.tag ? " on" : "") + '" data-view="' + k + '"' + (pinnedRow ? " data-pinrow" : "") + ">" + (pinnedRow ? "" : PR.foldSlot(false)) + PR.icon(icon, "sm") + "<span class=\"t\">" + label +
+    const statusAttr = isStatusView(k) ? " data-status-view" : "";  // 研墨：标记状态视图供拖拽高亮
+    return '<div class="srow' + (pinnedRow ? "" : " tree") + (L.view === k && !L.tag ? " on" : "") + '" data-view="' + PR.esc(k) + '"' + statusAttr + (pinnedRow ? " data-pinrow" : "") + ">" + (pinnedRow ? "" : PR.foldSlot(false)) + PR.icon(icon, "sm") + '<span class="t">' + PR.esc(label) +
       '</span><span class="n">' + count(fn) + "</span>" + (k === "all" && !pinnedRow ? "" : more) + "</div>";
   }
   const lvl = (d) => (d ? ' style="--lvl:' + d + '"' : "");
@@ -72,13 +89,19 @@
     }).join("");
     let h = pinned ? '<h3>' + PR.t("置顶") + '</h3><div class="sgroup">' + pinned + "</div>" : "";
     h += L.projectSidebar?.() || "";
+    // 研墨：在读/未读/已读与星标常显，其余看板状态有篇数才显示
+    const showBuiltin = ([k, , , fn]) => {
+      if (k === "all") return true;
+      if (L.side.hidden.includes(k) || isPinned("v:" + k)) return false;
+      return k === "starred" || ALWAYS_STATUS.has(k) || count(fn) > 0;
+    };
     h += '<h3>' + PR.t("分类") + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + "</button></h3><div class=\"sgroup\" data-drop-zone>" +
-      BUILTIN.filter(([k]) => k === "all" || (!L.side.hidden.includes(k) && !isPinned("v:" + k))).map((v) => viewRow(v)).join("") +
-      AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k)).map((v) => viewRow(v)).join("") +
+      builtinViews().filter(showBuiltin).map((v) => viewRow(v)).join("") +
+      AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k) && !isPinned("v:" + k)).map((v) => viewRow(v)).join("") +
       catTree(cats) +
       (ui.adding && !ui.addUnder ? addRow(0) : "") +
       (!ui.adding ? '<button class="srow tree hint-row" data-add>' + PR.foldSlot(false) + PR.icon("plus", "sm") + '<span class="t">' + (cats.length ? PR.t("新建分类") : PR.t("新建分类，把论文拖进来")) + "</span></button>" : "") +
-      (!ui.adding ? '<button class="srow tree hint-row" data-category-match' + (L.loadStatus === "ready" && L.items.length ? "" : " disabled") + ">" + PR.foldSlot(false) + PR.icon("sparkle", "sm") + '<span class="t">' + L.smartCategoryLabel() + "</span></button>" : "") + "</div>";
+      (!ui.adding && L.projectAddHint ? L.projectAddHint() : "") + "</div>";  // 研墨：移走侧栏智能分类入口，无项目文件夹时在此放低调入口
     const recent = L.items.filter((i) => i.last_opened && !isPinned("p:" + i.id)).sort((a, b) => String(b.last_opened).localeCompare(String(a.last_opened)));
     if (recent.length) {
       const shown = recent.slice(0, ui.recentOpen ? RECENT_MAX : RECENT_SHORT);
@@ -103,7 +126,7 @@
     if (row.dataset.view) {
       const k = row.dataset.view, key = "v:" + k;
       const items = [{ label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) }];
-      if (k !== "all") items.push({ label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden(k, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: row.textContent.trim().replace(/\d+$/, "") })); } });
+      if (k !== "all") items.push({ label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden(k, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: PR.esc(row.textContent.trim().replace(/\d+$/, "")) })); } });
       return PR.menu(where, items);
     }
     if (row.dataset.cat) {
@@ -150,7 +173,6 @@
     if (m && row) { e.preventDefault(); e.stopPropagation(); return rowMenu(row, m); }
     if (e.target.closest("[data-fold]") && row) return L.toggleFold(row.dataset.cat);
     if (e.target.closest("[data-add]")) return startAdd("");
-    if (e.target.closest("[data-category-match]")) return L.openCategoryMatch();
     if (e.target.closest("[data-recent]")) { ui.recentOpen = !ui.recentOpen; return L.render(); }
     if (!row) return;
     if (row.dataset.view) { L.view = row.dataset.view; L.tag = null; L.render(); }
@@ -209,9 +231,15 @@
   let dragId = null;
   document.addEventListener("dragstart", (e) => { const r = e.target.closest && e.target.closest(".row[data-id], .srow[data-leaf]"); if (r) { dragId = r.dataset.id || r.dataset.leaf; e.dataTransfer.setData("text/plain", dragId); e.dataTransfer.effectAllowed = "copy"; side.classList.add("dragging"); } });
   document.addEventListener("dragend", () => { dragId = null; side.classList.remove("dragging"); PR.$$(".srow.drop", side).forEach((x) => x.classList.remove("drop")); });
-  /* 能放的地方：自建分类、在读 / 未读 / 已读（改状态）、星标、“新建分类” */
-  const STATUS = { reading: PR.t("在读"), unread: PR.t("未读"), done: PR.t("已读") };
-  const dropTarget = (e) => dragId && e.target.closest(".srow[data-cat], .srow[data-view='starred'], .srow[data-view='reading'], .srow[data-view='unread'], .srow[data-view='done'], .srow[data-add]");
+  /* 能放的地方：自建分类、任意阅读状态（改状态）、星标、“新建分类” */
+  // 研墨：支持拖到任意动态状态视图，提示文字实时取 PR.yanmoStatus.label()
+  const dropTarget = (e) => {
+    if (!dragId) return null;
+    const row = e.target.closest(".srow[data-cat], .srow[data-view], .srow[data-add]");
+    if (!row) return null;
+    if (row.dataset.view && row.dataset.view !== "starred" && !isStatusView(row.dataset.view)) return null;
+    return row;
+  };
   side.addEventListener("dragover", (e) => {
     const row = dropTarget(e);
     PR.$$(".srow.drop", side).forEach((x) => x !== row && x.classList.remove("drop"));
@@ -228,7 +256,11 @@
     const its = (L.picking && L.picked.has(dragId) ? Array.from(L.picked) : [dragId]).map(L.byId).filter(Boolean);
     const v = row.dataset.view, c = row.dataset.cat, n = its.length;
     if (v === "starred") { L.patchMany(its.filter((i) => !i.starred).map((i) => [i.id, { starred: true }])); PR.toast(n > 1 ? PR.t("{n} 篇已加星标", { n }) : PR.t("已加星标")); }
-    else if (STATUS[v]) { L.patchMany(its.filter((i) => i.status !== v).map((i) => [i.id, { status: v }])); PR.toast(n > 1 ? PR.t("{n} 篇已标为{status}", { n, status: STATUS[v] }) : PR.t("已标为{status}", { status: STATUS[v] })); }
+    else if (isStatusView(v)) {
+      const label = PR.esc(statusLabel(v));
+      L.patchMany(its.filter((i) => i.status !== v).map((i) => [i.id, { status: v }]));
+      PR.toast(n > 1 ? PR.t("{n} 篇已标为{status}", { n, status: label }) : PR.t("已标为{status}", { status: label }));
+    }
     else {
       const add = its.filter((i) => !(i.tags || []).includes(c));
       const name = PR.esc(T.label(c));

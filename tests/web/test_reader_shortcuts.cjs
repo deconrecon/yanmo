@@ -89,3 +89,35 @@ test("shift-number does not introduce a new pen binding", () => {
   assert.equal(r.press({ code: "Digit1", shiftKey: true }).prevented, undefined);
   assert.equal(r.actions.length, 0);
 });
+
+// 研墨：X（橡皮擦）、S（贴纸库）是裸键，只在手写开着时生效；手写没开就什么都不做，也不吞按键
+test("X and S act only while ink is on, and otherwise leave the key alone", () => {
+  const r = reader(), calls = [];
+  let ink = false;
+  Object.assign(r.PR, {
+    inkActive: () => ink, toggleInkEraser: () => calls.push("eraser"), toggleStickerPanel: () => calls.push("stickers"),
+    toggleInk: () => calls.push("ink"), blockAction: () => false,
+    keyAction: k => ({ w: "inkToggle", x: "inkEraser", s: "stickerToggle" })[k] || null,
+  });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/keys.js"), "utf8"), { window: { PR: r.PR } });
+  for (const key of ["x", "s"]) assert.equal(r.press({ key, code: "", isComposing: false }).prevented, undefined);
+  assert.deepEqual(calls, [], "ink off: X and S do nothing and are not swallowed");
+  assert.equal(r.press({ key: "w", code: "", isComposing: false }).prevented, true);
+  assert.deepEqual(calls, ["ink"], "W still toggles ink");
+  ink = true;
+  assert.equal(r.press({ key: "x", code: "", isComposing: false }).prevented, true);
+  assert.equal(r.press({ key: "s", code: "", isComposing: false }).prevented, true);
+  assert.deepEqual(calls, ["ink", "eraser", "stickers"]);
+});
+
+test("a key the user remapped from X still runs its new action with ink off", () => {
+  const r = reader(), calls = [];
+  Object.assign(r.PR, {
+    inkActive: () => false, toggleInkEraser: () => calls.push("eraser"), toggleBlock: () => calls.push("other"),
+    blockAction: id => id === "copy" && (calls.push("copy"), true),
+    keyAction: k => ({ x: "copy" })[k] || null,
+  });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/keys.js"), "utf8"), { window: { PR: r.PR } });
+  assert.equal(r.press({ key: "x", code: "", isComposing: false }).prevented, true);
+  assert.deepEqual(calls, ["copy"]);
+});

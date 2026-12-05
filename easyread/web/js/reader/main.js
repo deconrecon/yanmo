@@ -137,8 +137,12 @@
   }
 
   /* ---------- 启动 ---------- */
+  function inTabShell() {  // 研墨：同源父页面是桌面版标签外壳（tabs.js）
+    try { return window.parent !== window && !!window.parent.easyreadTabs; } catch (_) { return false; }
+  }
   async function boot() {
     PR.libraryNav.readerBack(PR.pid);  // The return link must work even while a long paper is still loading.
+    if (inTabShell()) PR.$("#backBtn").style.display = "none";  // 研墨：桌面版标签外壳上方已有常驻“文献库”标签，不再重复返回按钮
     PR.applyPrefs();
     try { await PR.load(); } catch (e) {
       const back = PR.$("#backBtn").getAttribute("href") || "/";

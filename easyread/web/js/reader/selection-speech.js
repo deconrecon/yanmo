@@ -5,7 +5,7 @@
   PR.selectionSpeech = function (root, text) {
     const synth = window.speechSynthesis, Utterance = window.SpeechSynthesisUtterance;
     const normal = root.querySelector("[data-st-speak]"), slow = root.querySelector("[data-st-slow]");
-    const stop = root.querySelector("[data-st-stop]"), status = root.querySelector("[data-st-speech-status]");
+    const status = root.querySelector("[data-st-speech-status]");
     const accent = root.querySelector("[data-st-accent]");
     const voiceSelect = root.querySelector("[data-st-voice]");
     const language = /[\u3400-\u9fff]/u.test(text) ? "zh" : "en";
@@ -19,6 +19,12 @@
       return { dispose() {} };
     }
     let voice = null, utterance = null, disposed = false, available = [];
+    // 研墨：喇叭键兼作停止键；播放中按下去、提示改成“停止朗读”
+    const mark = playing => {
+      normal.setAttribute("aria-pressed", String(playing));
+      const label = playing ? PR.t("停止朗读") : PR.t("朗读原文");
+      normal.setAttribute("aria-label", label); normal.title = label;
+    };
     const voiceId = v => v.voiceURI || v.name;
     const voicePreference = () => "easyread-speech-voice-" + (language === "en" ? accent.value : "zh");
     const localStatus = () => PR.t("本地语音 · {n} 个音色", { n: available.length });
@@ -54,7 +60,7 @@
     function finish(current, error) {
       // A canceled utterance can report an error after the next one has started.
       if (disposed || utterance !== current) return;
-      utterance = null; stop.hidden = true;
+      utterance = null; mark(false);
       status.textContent = error ? PR.t("朗读失败，请重试或检查系统语音") : localStatus();
     }
     function cancel() {
@@ -62,7 +68,7 @@
         utterance = null;
         synth.cancel();
       }
-      stop.hidden = true;
+      mark(false);
     }
     function speak(rate) {
       if (disposed) return;
@@ -73,14 +79,13 @@
       current.voice = voice; current.lang = voice.lang; current.rate = rate;
       current.onend = () => finish(current, false);
       current.onerror = () => finish(current, true);
-      utterance = current; stop.hidden = false;
+      utterance = current; mark(true);
       status.textContent = PR.t("正在朗读…");
       try { synth.speak(current); }
       catch (_) { finish(current, true); }
     }
-    normal.onclick = () => speak(1);
+    normal.onclick = () => { if (utterance) { cancel(); refreshVoices(); } else speak(1); };
     slow.onclick = () => speak(0.75);
-    stop.onclick = () => { cancel(); refreshVoices(); };
     accent.onchange = () => {
       cancel();
       PR.ls.set(preferenceKey, accent.value);
@@ -97,7 +102,7 @@
       cancel();
       synth.removeEventListener("voiceschanged", refreshVoices);
       window.removeEventListener("pagehide", dispose);
-      normal.onclick = slow.onclick = stop.onclick = null;
+      normal.onclick = slow.onclick = null;
       accent.onchange = null;
       voiceSelect.onchange = null;
     }

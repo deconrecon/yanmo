@@ -11,7 +11,8 @@
         (options.body ? '<p class="hint">' + PR.esc(options.body) + '</p>' : '') +
         (editor ? '<textarea class="input translation-prompt-editor" data-translation-extra maxlength="12000" rows="10" aria-label="' + PR.t("翻译提示词") + '"></textarea>' : PR.translationExtraHtml()) +
         '<div class="actions">' + (editor ? '<button class="btn line" data-translation-reset>' + PR.t("恢复默认") + '</button><span class="grow"></span>' : '') +
-        '<button class="btn" data-translation-cancel>' + PR.t("取消") + '</button><button class="btn primary" data-translation-go>' + PR.esc(options.ok || PR.t("开始翻译")) + '</button></div></div>');
+        // 研墨：主按钮统一用 accent
+        '<button class="btn" data-translation-cancel>' + PR.t("取消") + '</button><button class="btn accent" data-translation-go>' + PR.esc(options.ok || PR.t("开始翻译")) + '</button></div></div>');
       document.body.appendChild(backdrop);
       const input = backdrop.querySelector('textarea'), go = backdrop.querySelector('[data-translation-go]');
       input.value = options.value || '';

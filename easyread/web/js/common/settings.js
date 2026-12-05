@@ -18,7 +18,8 @@
     if (!PR.token) PR.token = (await PR.api("/api/library")).token;
     Object.assign(st, { tab: typeof tab === "string" && tab !== "engine" ? tab : "chat", cfg: d.config, presets: d.presets, groups: d.groups || [], chat,
       fetchMsg: null, apiTyping: false, advOpen: false, ui: { features: Object.assign({}, PR.features), keys_on: PR.keysOn, keys: Object.assign({}, PR.keymap) },
-      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", recording: null, editing: null, form: null, chatKeys: null, type: null, transChecked: false });
+      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", lang: null, target: null, recording: null, editing: null, form: null, chatKeys: null, type: null, transChecked: false });
+    st.snap = takeSnapshot();  // 研墨：记下打开时的快照，判断要点保存的页有没有未保存改动
     render();
     dlg().classList.add("open");
     // 每次打开都问一次（后端有缓存，很快）：刚装好或更新了 Claude Code / Codex，版本号和模型名单马上跟上
@@ -47,6 +48,60 @@
     }, { once: true });
   }
 
+  // 研墨：比较打开时的快照，只对要点保存的页计未保存改动（模型、侧边栏、云文献库、主题立即生效）
+  const INSTANT_TABS = new Set(["chat", "library", "cloud"]);
+  function stableJson(v) {
+    if (Array.isArray(v)) return "[" + v.map(stableJson).join(",") + "]";
+    if (v && typeof v === "object") {
+      return "{" + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + stableJson(v[k])).join(",") + "}";
+    }
+    return JSON.stringify(v);
+  }
+  function normalizeType(t) {
+    const out = Object.assign({}, t);
+    out.mode = out.mode === "bi" ? "bi" : "zh";
+    out.lead = out.lead === "original" ? "original" : "translation";
+    delete out.view;
+    return out;
+  }
+  function typeSnapshot() {
+    if (!PR.TYPE_DEFAULTS) return null;
+    const saved = (PR.ls && PR.ls.get("easyread-prefs", {})) || {};
+    const t = Object.assign({}, PR.TYPE_DEFAULTS);
+    t.dockSide = PR.savedDockSide ? PR.savedDockSide(saved) : (saved.dockSide || "right");
+    for (const key of [...Object.keys(PR.TYPE_DEFAULTS), "mode", "lead", "biOrder"]) {
+      if (key in saved) t[key] = saved[key];
+    }
+    return stableJson(normalizeType(t));
+  }
+  function takeSnapshot() {
+    return {
+      features: stableJson((st.ui && st.ui.features) || {}),
+      keys_on: !!(st.ui && st.ui.keys_on),
+      keys: stableJson((st.ui && st.ui.keys) || {}),
+      type: typeSnapshot(),
+      lang: PR.langChoice || "auto",
+      target: PR.targetChoice || "",
+    };
+  }
+  function hasUnsaved() {
+    const snap = st.snap;
+    if (snap) {
+      const ui = st.ui || {};
+      if (stableJson(ui.features || {}) !== snap.features) return true;
+      if (!!ui.keys_on !== snap.keys_on) return true;
+      if (stableJson(ui.keys || {}) !== snap.keys) return true;
+      if (st.type && snap.type !== null && stableJson(normalizeType(st.type)) !== snap.type) return true;
+      if ((st.lang || snap.lang) !== snap.lang) return true;
+      if ((st.target || snap.target) !== snap.target) return true;
+    }
+    for (const [k, t] of Object.entries(PR.settingsTabs)) {
+      if (!INSTANT_TABS.has(k) && t && typeof t.dirty === "function" && t.dirty(st)) return true;
+    }
+    return false;
+  }
+  PR.settingsHasUnsaved = hasUnsaved;
+
   function sync() { const t = PR.settingsTabs[st.tab]; if (t && t.sync) t.sync(st, dlg()); }
   PR.settingsRender = render;
   function render() {
@@ -54,19 +109,36 @@
     const scroll = oldBody ? oldBody.scrollTop : 0;
     const t = PR.settingsTabs[st.tab];
     dlg().querySelector(".dialog").innerHTML =
-      '<div class="set-head"><h2>' + PR.t("设置") + '</h2><div class="set-tabs">' + tabs().map(([k, l]) => '<button data-set-tab="' + k + '" class="' + (st.tab === k ? "on" : "") + '">' + l + "</button>").join("") + "</div>" + (st.tab === "chat" ? saveStatusHtml() : "") + "</div>" +
+      '<div class="set-head"><h2>' + PR.t("设置") + '</h2><div class="set-tabs">' + tabs().map(([k, l]) => '<button data-set-tab="' + k + '" class="' + (st.tab === k ? "on" : "") + '">' + l + "</button>").join("") + "</div>" + (st.tab === "chat" ? saveStatusHtml() : "") +
+      '<button type="button" class="btn icon set-close" id="setClose" aria-label="' + PR.t("关闭") + '" title="' + PR.t("关闭") + '">' + (PR.icon ? PR.icon("x", "sm") : "×") + "</button></div>" +  // 研墨：右上角关闭按钮
       '<div class="set-body">' + (t ? t.render(st) : "") + "</div>" +
       footerHtml();
     dlg().querySelector(".set-body").scrollTop = scroll;
   }
 
-  function footerHtml() {
+  function footerInnerHtml() {
     if (st.tab === "chat" && st.editing) {
       const adding = st.editing === "new";
-      return '<div class="actions set-foot"><button class="btn" data-cm="cancel">' + (adding ? PR.t("取消") : PR.t("完成")) +
-        '</button>' + (adding ? '<button class="btn accent" data-cm="ok">' + PR.t("添加模型") + '</button>' : "") + '</div>';
+      return '<button class="btn" data-cm="cancel">' + (adding ? PR.t("取消") : PR.t("完成")) +
+        '</button>' + (adding ? '<button class="btn accent" data-cm="ok">' + PR.t("添加模型") + '</button>' : "");
     }
-    return '<div class="actions set-foot"><button class="linkish" id="showLog">' + PR.t("运行日志") + '</button><span class="grow"></span><button class="btn" id="setCancel">' + (st.tab === "chat" ? PR.t("关闭") : PR.t("取消")) + '</button>' + (st.tab === "chat" ? "" : '<button class="btn primary" id="setSave">' + PR.t("保存") + "</button>") + "</div>";
+    // 研墨：无未保存改动时只显示「完成」；有未保存改动时显示「放弃改动」+「保存」
+    const dirty = hasUnsaved();
+    return '<button class="linkish" id="showLog">' + PR.t("运行日志") + '</button><span class="grow"></span>' +
+      (dirty
+        ? '<button class="btn" id="setDiscard">' + PR.t("放弃改动") + '</button><button class="btn accent" id="setSave">' + PR.t("保存") + "</button>"
+        : '<button class="btn" id="setCancel">' + PR.t("完成") + "</button>");
+  }
+  function footerHtml() {
+    return '<div class="actions set-foot">' + footerInnerHtml() + "</div>";
+  }
+  function updateFooter() {
+    if (st.tab === "chat" && st.editing) return;
+    const foot = dlg().querySelector(".set-foot");
+    if (!foot) return;
+    const dirty = hasUnsaved();
+    if (Boolean(foot.querySelector && foot.querySelector("#setSave")) === dirty) return;
+    foot.innerHTML = footerInnerHtml();
   }
 
   function saveStatusHtml() {
@@ -124,10 +196,40 @@
       await PR.api("/api/prefs", { method: "POST", body: { ui: { lang: st.lang } } });
       return location.reload();
     }
-    dlg().classList.remove("open");
+    closeNow();
     PR.toast(PR.t("设置已保存"));
     PR.onSettingsSaved && PR.onSettingsSaved();
     PR.emit("settings-saved", st);
+  }
+
+  // 研墨：有未保存改动时，关闭前先问保存 / 不保存；取消询问留在设置里
+  function closeNow() {
+    st.recording = null;
+    st.editing = null;
+    st.form = null;
+    dlg().classList.remove("open");
+  }
+  let closing = false;
+  async function requestClose() {
+    if (closing || !dlg().classList.contains("open")) return;
+    sync();
+    if (!hasUnsaved()) return closeNow();
+    closing = true;
+    try {
+      const choice = await PR.confirm({
+        title: PR.t("有未保存的改动"),
+        body: PR.t("关闭前要保存设置吗？"),
+        ok: PR.t("保存"),
+        alt: PR.t("不保存"),
+      });
+      if (choice === true) {
+        try { await save(); } catch (err) { PR.toast(PR.t("保存失败：{msg}", { msg: PR.esc(err.message) })); updateFooter(); }
+      } else if (choice === "alt") {
+        closeNow();
+      }
+    } finally {
+      closing = false;
+    }
   }
 
   PR.showText = function (title, text) {
@@ -145,24 +247,32 @@
   dlg().addEventListener("click", async (e) => {
     const closeBackdrop = backdropPress && e.target === dlg();
     backdropPress = false;
-    if (closeBackdrop || e.target.closest("#setCancel")) { st.recording = null; return dlg().classList.remove("open"); }
+    if (e.target.closest("#setDiscard")) { return closeNow(); }
+    if (closeBackdrop || e.target.closest("#setCancel, #setClose")) { return requestClose(); }
     const tb = e.target.closest("[data-set-tab]");
     if (tb) { sync(); st.tab = tb.dataset.setTab; st.recording = null; st.editing = null; render(); return; }
     if (e.target.closest("#showLog")) { const r = await PR.api("/api/log"); PR.showText(PR.t("运行日志"), r.text + "\n\n" + PR.t("（完整日志：{path}）", { path: r.path })); return; }
-    if (e.target.closest("#setSave")) { try { await save(); } catch (err) { PR.toast(PR.t("保存失败：{msg}", { msg: PR.esc(err.message) })); } return; }
+    if (e.target.closest("#setSave")) { try { await save(); } catch (err) { PR.toast(PR.t("保存失败：{msg}", { msg: PR.esc(err.message) })); updateFooter(); } return; }
     const t = PR.settingsTabs[st.tab];
     if (t && t.click && (await t.click(e, st, dlg()))) render();
+    else updateFooter();
+  });
+  dlg().addEventListener("input", () => {  // 研墨：输入框打字时同步并刷新底栏
+    if (INSTANT_TABS.has(st.tab)) return;
+    sync();
+    updateFooter();
   });
   dlg().addEventListener("change", (e) => {
     const t = PR.settingsTabs[st.tab];
     if (t && t.change && t.change(e, st, dlg())) render();
+    else updateFooter();
   });
   document.addEventListener("keydown", (e) => {
     if (document.querySelector('.translation-dialog, dialog.confirm[open]')) return;
     if (!dlg().classList.contains("open")) return;
     const t = PR.settingsTabs[st.tab];
     if (st.recording && t && t.key) { e.preventDefault(); e.stopImmediatePropagation(); if (t.key(e, st)) render(); return; }
-    if (e.key === "Escape") dlg().classList.remove("open");
+    if (e.key === "Escape") { e.preventDefault(); requestClose(); }
   }, true);
 
   /* ---------- 翻译设置：存的时候从 cfg 取（页面在 settings-chat.js，改动随时写回 cfg） ---------- */

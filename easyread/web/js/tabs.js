@@ -29,8 +29,8 @@
   }
   function select(id) {
     if (!tabs.has(id)) return;
-    const previous = tabs.get(active);
-    if (previous && active !== id) previous.frame.contentWindow.PR?.captureProgress?.();
+    const previous = tabs.get(active), changed = active !== id;
+    if (previous && changed) previous.frame.contentWindow.PR?.captureProgress?.();
     active = id;
     for (const [key, tab] of tabs) {
       const selected = key === id;
@@ -46,6 +46,7 @@
     document.title = tab.button.textContent + " · " + PR.t("研墨");
     tab.node.scrollIntoView({ block: "nearest", inline: "nearest" });
     tab.frame.contentWindow.focus();
+    if (changed) tab.frame.contentWindow.PR?.yanmoTasks?.refresh();  // 研墨：只有当前标签取任务、弹提示，切过来的接着取
     rememberTabs();
   }
   async function save(tab) {
@@ -79,16 +80,36 @@
       e.preventDefault(); e.stopImmediatePropagation(); void close(active);
     }
   }
+  /* 研墨：文献库标签也会走到别的页面（科研看板），回文献库、导入、设置都在这里收口 */
+  const atHome = win => { try { return ["/", "/index.html"].includes(win.location.pathname); } catch (_) { return false; } };
+  function library(action, arg) {  // 研墨：切到文献库标签，打开导入框（action "import"）或设置（"settings"）
+    select("library");
+    const tab = tabs.get("library"), win = tab.frame.contentWindow;
+    const fn = action === "import" ? "openImport" : "openSettings";
+    const run = w => { if (w.PR?.[fn]) w.PR[fn](arg || undefined); };
+    if (atHome(win) && win.PR?.[fn]) return void run(win);
+    tab.pending = run;  // 文献库页加载好（bind）后再打开
+    if (!atHome(win)) win.location.href = "/";
+  }
+  function home(url) {
+    const p = url.searchParams;
+    if (p.get("import")) return library("import", p.get("import").slice(0, 2000));  // 研墨：yanmo://import 和看板“导入”的链接
+    if (p.get("settings")) return library("settings", p.get("settings").slice(0, 40));
+    select("library");
+    const win = tabs.get("library").frame.contentWindow;
+    if (!atHome(win)) win.location.href = url.pathname + url.search + url.hash;  // 在科研看板：回到文献库首页
+  }
+  function inLibrary(url) {  // 研墨：科研看板等文献库那一侧的页面，在文献库标签里打开
+    select("library");
+    const win = tabs.get("library").frame.contentWindow;
+    if (win.location.pathname === url.pathname && win.location.search === url.search) { if (url.hash) win.location.hash = url.hash; }
+    else win.location.href = url.pathname + url.search + url.hash;
+  }
   async function open(raw) {
     const url = new URL(raw, location.origin);
     if (url.origin !== location.origin) return;
-    if (url.pathname === "/" && url.searchParams.get("import")) {  // 研墨：yanmo://import 发来的链接，在文献库里打开导入框
-      select("library");
-      const lib = tabs.get("library")?.frame.contentWindow;
-      const ref = url.searchParams.get("import").slice(0, 2000);
-      if (lib?.PR?.openImport) lib.PR.openImport(ref); else if (lib) lib.location.href = "/?import=" + encodeURIComponent(ref);
-      return;
-    }
+    if (url.pathname === "/" || url.pathname === "/index.html") return home(url);
+    if (url.pathname === "/research") return inLibrary(url);
     if (url.pathname === "/open") {
       try {
         const response = await fetch(url.href);
@@ -113,6 +134,9 @@
       win.PR.citationNav.setup();
       if (url.searchParams.has("cite_return")) win.PR.citationNav.restore();
       else if (url.hash) win.PR.jumpTo(decodeURIComponent(url.hash.slice(1)), { noBack: true, instant: true });
+    } else if (url.searchParams.get("panel") === "analysis") {  // 研墨：任务“查看”剖析、导图、划线：已开的标签直接展开面板，不重载正文
+      if (win.PR?.yanmoAnalysis && win.PR.state?.paper) win.PR.yanmoAnalysis.open(url.searchParams.get("view") || "deep");
+      else frame.src = url.href;
     } else if (url.hash) {
       win.location.hash = url.hash;
       if (win.PR?.jumpTo) requestAnimationFrame(() => win.PR.jumpTo(url.hash.slice(1), { instant: true }));
@@ -121,7 +145,7 @@
   function bind(tab) {
     const win = tab.frame.contentWindow, doc = win.document;
     if (win.PR?.lib) win.PR.lib.openReader = id => open("/read/" + encodeURIComponent(id));
-    if (win.PR?.citationNav) win.PR.openPaperTab = open;
+    if (win.PR) win.PR.openPaperTab = win.PR.navigate = open;  // 研墨：看板卡片、任务“查看”也走标签，不把当前页换掉
     doc.addEventListener("click", e => {
       const link = e.target.closest("a[href]");
       if (!link || link.matches("[data-cite-paper], [data-cite-passage]")) return;
@@ -131,12 +155,13 @@
       if (url.pathname.startsWith("/read/")) {
         e.preventDefault(); e.stopImmediatePropagation(); open(url.href);
       } else if (url.pathname === "/" || url.pathname === "/index.html") {
-        e.preventDefault(); e.stopImmediatePropagation(); select("library");
+        e.preventDefault(); e.stopImmediatePropagation(); home(url);
       }
     }, true);
     doc.addEventListener("keydown", keyboard, true);
     const updateTitle = () => {
-      const title = tab.id === "library" ? t("文献库") : (doc.title.replace(/\s*[·|–-]\s*(?:研墨|YanMo).*$/i, "") || t("论文"));
+      const name = doc.title.replace(/\s*[·|–-]\s*(?:研墨|YanMo).*$/i, "");
+      const title = tab.id === "library" ? (atHome(win) ? t("文献库") : name || t("文献库")) : (name || t("论文"));  // 研墨：文献库标签走到科研看板时标题跟着变
       tab.button.textContent = title; tab.button.title = title;
       tab.frame.title = title;
       if (active === tab.id) document.title = title + " · " + PR.t("研墨");
@@ -149,6 +174,15 @@
     tab.themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     syncTheme(tab);
     updateTitle();
+    if (tab.pending && atHome(win)) {  // 研墨：菜单或看板要在文献库里开导入框/设置：等列表加载完再开（导入框要用模型设置）
+      const run = tab.pending; tab.pending = null;
+      let tries = 0;
+      (function wait() {
+        const status = win.PR?.lib?.loadStatus;
+        if (status === "ready" || status === "error" || ++tries > 100) return run(win);
+        setTimeout(wait, 100);
+      })();
+    }
   }
   function create(id, url, title) {
     const node = document.createElement("div"); node.className = "paper-tab";
@@ -177,7 +211,7 @@
   }
   document.addEventListener("keydown", keyboard, true);
   document.querySelector("#newTab").onclick = () => select("library");
-  window.easyreadTabs = { open, select, close, saveAll: () => Promise.all([...tabs.values()].map(save)), keyboard };
+  window.easyreadTabs = { open, select, close, library, saveAll: () => Promise.all([...tabs.values()].map(save)), keyboard };
   window.easyreadDesktop?.onBeforeQuit(() => window.easyreadTabs.saveAll());
   create("library", "/", t("文献库")); select("library");
   for (const id of new Set(saved.getAll("paper"))) {

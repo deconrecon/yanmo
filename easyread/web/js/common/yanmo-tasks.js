@@ -1,7 +1,7 @@
 /* 研墨：任务监控。文献库、阅读页、科研看板顶栏的“任务”按钮：有在跑或刚结束、还没看过的任务才出现。
    点开列出在跑的（阅读路径、跨论文比较、整篇翻译、深度剖析、AI 导图、智能划线）和最近结束的，能取消、能去看结果。离线版（页面里嵌着数据）没有本机服务，不启用。
    任务刚结束（10 分钟内）时提示一次；页面不在前台就发系统通知（桌面版默认允许）。
-   提示过、看过的记在 localStorage，几个页面共用，同一个任务不会每个页面都提示。数据来自 /api/yanmo/tasks（easyread/yanmo/tasks.py）。 */
+   提示过、看过的记在 localStorage，几个页面共用，同一个任务不会每个页面都提示。桌面版标签外壳里只有当前标签取数和提示。数据来自 /api/yanmo/tasks（easyread/yanmo/tasks.py）。 */
 (function (PR) {
   "use strict";
   if (document.getElementById && document.getElementById("pr-data")) return;  // 离线版
@@ -176,7 +176,8 @@
       renderButton();
       return;
     }
-    location.href = t.url;
+    if (PR.navigate) PR.navigate(t.url);  // 桌面版标签外壳：论文开在它自己的标签里，看板结果去文献库标签，不把当前页换掉
+    else location.href = t.url;
   }
 
   function message(t) {
@@ -205,7 +206,14 @@
   }
 
   /* ---------- 取数 ---------- */
+  // 桌面版标签外壳里每个标签是一个 iframe，藏起来的标签 visibilityState 仍是 visible：只让当前标签取数、弹提示，
+  // 不然先取到的隐藏标签把提示弹在看不见的地方，又记成“已提示”。切到哪个标签，tabs.js 就叫它 refresh
+  function backgroundTab() {
+    try { const f = window.frameElement; return !!(f && f.classList && f.classList.contains("inactive")); } catch (e) { return false; }
+  }
+
   async function poll() {
+    if (backgroundTab()) { clearTimeout(M.timer); return; }
     if (M.busy) { M.again = true; return; }
     M.busy = true;
     clearTimeout(M.timer);

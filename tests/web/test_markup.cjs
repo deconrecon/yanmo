@@ -365,3 +365,13 @@ test("markdown-it integration preserves HTML/URL XSS protection and fenced code 
   assert.ok(html.includes("<ol>"));
   assert.ok(html.includes("<pre><code>x = 1\n</code></pre>"));
 });
+
+test("blockLabel option can keep raw block tags for downstream source linking", () => {
+  const PR = markup();
+  PR.blockById = { "p4-5": { id: "p4-5", page: 3 }, eq7: { id: "eq7", type: "math", tag: "7", page: 4 } };
+  assert.ok(PR.mdBlocks("见 [p4-5] 和 [eq7]。").includes("（第 3 页）"));
+  assert.ok(PR.mdBlocks("见 [p4-5] 和 [eq7]。").includes("（式 7）"));
+  const kept = PR.mdBlocks("见 [p4-5] 和 [eq7]。", { blockLabel: false });
+  assert.ok(kept.includes("[p4-5]"));
+  assert.ok(kept.includes("[eq7]"));
+});

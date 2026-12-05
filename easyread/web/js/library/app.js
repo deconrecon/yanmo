@@ -94,10 +94,12 @@
     }
   };
   function apply(d, cached = false) {
+    const prevStatuses = PR.yanmoStatus ? JSON.stringify(PR.yanmoStatus.list()) : "";  // 研墨：看板状态变化时重绘侧栏
+    PR.yanmoStatus?.set(d.statuses);  // 研墨：阅读状态（科研看板的列）
     const changed = cached || L.loadStatus !== "ready" ||
+      (PR.yanmoStatus && JSON.stringify(PR.yanmoStatus.list()) !== prevStatuses) ||
       JSON.stringify([L.items, L.projects || [], L.engine, L.engineLabel, L.firstRun, L.version, L.trashCount]) !==
       JSON.stringify([d.items, d.projects || [], d.engine, d.engine_label, d.first_run, d.version, d.trash || 0]);
-    PR.yanmoStatus?.set(d.statuses);  // 研墨：阅读状态（科研看板的列）
     L.lastData = d;  // 切换界面语言前存一份，刷新后先拿它画列表，不闪空白（lang-toggle.js）
     L.loadStatus = cached ? "loading" : "ready"; L.loadError = "";
     if (!cached) PR.token = d.token;
@@ -108,6 +110,7 @@
     L.trashCount = d.trash || 0;
     L.items = d.items;
     L.useProjects?.(d.projects || []);
+    if (!cached && !L.VIEWS.some((v) => v[0] === L.view)) L.view = "all";  // 研墨：自定义状态列被删时回到全部
     if (!cached) {
       if (PR.libraryLocationNotice) PR.libraryLocationNotice(d);
       PR.libraryNav.rememberList(d);

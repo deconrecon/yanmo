@@ -24,9 +24,13 @@ async function load(reply, opts = {}) {
     t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
     esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     icon: (n) => "<svg data-icon=\"" + n + "\"></svg>",
-    mdBlocks: (t) => "<md>" + t + "</md>",
+    mdBlocks: opts.mdBlocks || ((t) => "<md>" + t + "</md>"),
+    blockById: opts.blockById || {},
+    jumpTo: (id) => posts.push(["jump", id]),
+    ...(opts.openPage === false ? {} : { openPage: (p) => posts.push(["page", p]) }),
+    ...(opts.feature ? { feature: opts.feature } : {}),
     toast: (html, action) => toasts.push(action ? html + " [" + action.label + "]" : html) && (PR.lastAction = action),
-    state: { paper: { meta: { short_zh: "注意力", title_en: "Attention" } }, reader: { paper_note: { body: opts.note || "" } } },
+    state: { paper: { meta: Object.assign({ short_zh: "注意力", title_en: "Attention" }, opts.meta || {}) }, reader: { paper_note: { body: opts.note || "" } } },
     commit: (op) => commits.push(op),
     noteLibraries: {
       createEditor: ({ content }) => ({ getJSON: () => ({ md: content }), destroy() {} }),
@@ -210,4 +214,56 @@ test("?panel=analysis&view=map opens the map view", async () => {
   timers.forEach((fn) => fn());
   assert.equal(PR.yanmoAnalysis.state.view, "map");
   assert.deepEqual(JSON.parse(JSON.stringify(posts)), [["open", "analysis"]]);
+});
+
+test("report block tags, #b- anchors and page numbers become clickable without affecting code, math or mind map", async () => {
+  const blockById = { "p4-5": { id: "p4-5", page: 3 }, "p4-6": { id: "p4-6", page: 4 }, eq1: { id: "eq1", page: 2 } };
+  const pages = Array.from({ length: 6 }, (_, i) => ({ n: i + 1 }));
+  const md = [
+    "<p>主结论见 [p4-5 p.3]，对照 [p4-5 p.3, p4-6 p.4] 与 [eq1]，另见 <a href=\"#b-eq1\">公式推导</a>。</p>",
+    "<p>详见 p.5、第 4 页、pp. 2-3，但 p.99 和 [nope p.3] 不应误指；exp.5 也不是页码。</p>",
+    "<p><code>[p4-5 p.3] p.5</code> 和 <span class=\"katex\"><span>p.5</span></span> 以及 <a class=\"xref\" data-kind=\"tab\" data-key=\"2\">表 2</a> 保持原样。</p>",
+  ].join("");
+  const { node, doc, posts, maps, PR } = await load(
+    { ...DATA, deep: { ...REPORT, markdown: md }, map: MAP },
+    { blockById, meta: { pages }, mdBlocks: (t) => t },
+  );
+  assert.match(node.innerHTML, /<a class="ya-src" href="#b-p4-5" data-ya-block="p4-5" title="跳到正文核对（第 3 页）">p4-5 p\.3<\/a>/);
+  assert.match(node.innerHTML, /<a class="ya-src" href="#b-p4-6" data-ya-block="p4-6" title="跳到正文核对（第 4 页）">p4-6 p\.4<\/a>/);
+  assert.match(node.innerHTML, /<a class="ya-src" href="#b-eq1" data-ya-block="eq1" title="跳到正文核对（第 2 页）">eq1<\/a>/);
+  assert.match(node.innerHTML, /<a class="ya-page" href="#page-5" data-ya-page="5" title="查看 PDF 第 5 页">p\.5<\/a>/);
+  assert.match(node.innerHTML, /<a class="ya-page" href="#page-4" data-ya-page="4" title="查看 PDF 第 4 页">第 4 页<\/a>/);
+  assert.match(node.innerHTML, /<a class="ya-page" href="#page-2" data-ya-page="2" title="查看 PDF 第 2 页">pp\. 2-3<\/a>/);
+  assert.doesNotMatch(node.innerHTML, /data-ya-page="99"/);
+  assert.doesNotMatch(node.innerHTML, /data-ya-block="nope"/);
+  assert.ok(node.innerHTML.includes("exp.5 也不是页码"));
+  assert.ok(node.innerHTML.includes("<code>[p4-5 p.3] p.5</code>"));
+  assert.ok(node.innerHTML.includes('<span class="katex"><span>p.5</span></span>'));
+  assert.ok(node.innerHTML.includes('<a class="xref" data-kind="tab" data-key="2">表 2</a>'));
+
+  const clickSrc = (el) => {
+    let prevented = false;
+    doc.click({ preventDefault() { prevented = true; }, target: { closest: (sel) => (sel.includes("data-ya-block") ? el : null) } });
+    return prevented;
+  };
+  assert.equal(clickSrc({ dataset: { yaBlock: "p4-5" } }), true);
+  assert.equal(clickSrc({ dataset: { yaPage: "5" } }), true);
+  assert.equal(clickSrc({ dataset: {}, getAttribute: (k) => (k === "href" ? "#b-eq1" : null) }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [["jump", "b-p4-5"], ["page", 5], ["jump", "b-eq1"]]);
+
+  // 切到 AI 导图视图不受影响
+  PR.yanmoAnalysis.open("map");
+  assert.equal(maps.length, 1);
+  assert.equal(maps[0].data.md, OUTLINE);
+});
+
+test("plain page numbers stay plain for web articles, disabled pages feature, or missing openPage", async () => {
+  const md = "<p>见 p.3 和 第 2 页。</p>";
+  const pages = [{ n: 1 }, { n: 2 }, { n: 3 }];
+  const web = await load({ ...DATA, deep: { ...REPORT, markdown: md } }, { meta: { source_type: "web", pages }, mdBlocks: (t) => t });
+  assert.doesNotMatch(web.node.innerHTML, /data-ya-page/);
+  const off = await load({ ...DATA, deep: { ...REPORT, markdown: md } }, { meta: { pages }, feature: () => false, mdBlocks: (t) => t });
+  assert.doesNotMatch(off.node.innerHTML, /data-ya-page/);
+  const noApi = await load({ ...DATA, deep: { ...REPORT, markdown: md } }, { meta: { pages }, openPage: false, mdBlocks: (t) => t });
+  assert.doesNotMatch(noApi.node.innerHTML, /data-ya-page/);
 });

@@ -14,7 +14,8 @@ function reader() {
     $: () => current,
     popover(_at, html, opts) {
       if (current) current.onClose();
-      const nodes = { '.st-result': { setAttribute(k, v) { this[k] = v; } }, '[data-st-retry]': {}, '[data-st-copy]': {} };
+      const nodes = { '.st-result': { setAttribute(k, v) { this[k] = v; } }, '[data-st-retry]': {}, '[data-st-copy]': {},
+        '.st-more': { hidden: true }, '[data-st-more]': { setAttribute(k, v) { this[k] = v; } } };
       current = { html, nodes, onClose: opts.onClose, querySelector: s => nodes[s], addEventListener: (_t, fn) => { current.click = fn; } };
       popups.push(current);
     },
@@ -59,6 +60,25 @@ test('a failed request can retry the same selection', async () => {
   assert.equal(popup.nodes['[data-st-retry]'].hidden, true);
   r.requests[1].resolve({ translation: '词' }); await retry;
   assert.equal(popup.nodes['.st-result'].textContent, '词');
+});
+
+test('the translation follows the quote; speech is one speaker button with the extra options folded away', async () => {
+  const r = reader();
+  const pending = r.PR.translateSelection({ anchor: 'p1', quote: 'attend to', rect: {} });
+  const popup = r.popups[0], at = marker => popup.html.indexOf(marker);
+  assert.ok(at('st-quote') < at('st-result') && at('st-result') < at('data-st-speak'), 'quote, translation, then speech');
+  assert.equal(popup.html.split('data-st-speak').length - 1, 1, 'a single speaker button');
+  assert.equal(popup.html.includes('data-st-stop'), false, 'the speaker button doubles as stop');
+  // 慢速、口音、音色都在默认收起的区域里
+  const more = popup.html.slice(at('class="st-more"'));
+  for (const marker of ['data-st-slow', 'data-st-accent', 'data-st-voice']) assert.ok(more.includes(marker), marker);
+  assert.match(popup.html, /class="st-more" hidden/);
+  await r.click(popup, '[data-st-more]');
+  assert.equal(popup.nodes['.st-more'].hidden, false);
+  assert.equal(popup.nodes['[data-st-more]']['aria-expanded'], 'true');
+  await r.click(popup, '[data-st-more]');
+  assert.equal(popup.nodes['.st-more'].hidden, true);
+  r.requests[0].resolve({ translation: '留意' }); await pending;
 });
 
 test('late answers never overwrite newer selections or reopen a closed popup', async () => {

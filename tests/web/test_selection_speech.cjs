@@ -8,9 +8,12 @@ const english = { name: 'Local English', lang: 'en-US', localService: true };
 const british = { name: 'Local British English', lang: 'en-GB', localService: true };
 const remote = { name: 'Cloud English', lang: 'en-US', localService: false, default: true };
 function player(voices = [remote, english], supported = true, text = 'attend to', prefs = {}) {
-  const nodes = Object.fromEntries(['speak', 'slow', 'stop', 'speech-status', 'accent', 'voice'].map(k => [k, {
-    disabled: k !== 'accent', hidden: k === 'stop', replaceChildren(...children) { this.children = children; },
+  const nodes = Object.fromEntries(['speak', 'slow', 'speech-status', 'accent', 'voice'].map(k => [k, {
+    disabled: k !== 'accent', replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this[name] = value; },
   }]));
+  // 研墨：喇叭键兼作停止键，播放状态看它的 aria-pressed
+  Object.defineProperty(nodes, 'playing', { get: () => nodes.speak['aria-pressed'] === 'true' });
   const events = {}, windowEvents = {}, said = [];
   let cancelCount = 0;
   const synth = {
@@ -42,10 +45,10 @@ test('normal and slow playback use only local voices, without any translation re
   assert.equal(p.cancels(), 1);
   assert.equal(p.said[1].rate, 0.75);
   p.said[0].onerror(); // Late cancellation cannot clear the new playback state.
-  assert.equal(p.nodes.stop.hidden, false);
+  assert.equal(p.nodes.playing, true);
   assert.equal(p.nodes['speech-status'].textContent, '正在朗读…');
   p.said[1].onend();
-  assert.equal(p.nodes.stop.hidden, true);
+  assert.equal(p.nodes.playing, false);
 });
 
 test('missing local voices stay disabled; asynchronously installed voices enable playback', () => {
@@ -64,9 +67,9 @@ test('missing local voices stay disabled; asynchronously installed voices enable
 test('stop, close, and page departure cancel speech and release listeners', () => {
   const p = player();
   p.nodes.speak.onclick();
-  p.nodes.stop.onclick();
+  p.nodes.speak.onclick(); // 播放中再点喇叭就是停止
   assert.equal(p.cancels(), 1);
-  assert.equal(p.nodes.stop.hidden, true);
+  assert.equal(p.nodes.playing, false);
   p.nodes.speak.onclick();
   p.api.dispose(); p.api.dispose();
   assert.equal(p.cancels(), 2);
@@ -82,7 +85,7 @@ test('playback failure is visible and retry remains available', () => {
   const p = player();
   p.nodes.speak.onclick(); p.said[0].onerror();
   assert.match(p.nodes['speech-status'].textContent, /失败/);
-  assert.equal(p.nodes.stop.hidden, true);
+  assert.equal(p.nodes.playing, false);
   p.nodes.speak.onclick();
   assert.equal(p.said.length, 2);
 });
@@ -106,7 +109,7 @@ test('accent changes stop playback, persist the choice, and wait for an explicit
   p.nodes.accent.value = 'en-GB'; p.nodes.accent.onchange();
   assert.equal(p.cancels(), 1);
   assert.equal(p.said.length, 1);
-  assert.equal(p.nodes.stop.hidden, true);
+  assert.equal(p.nodes.playing, false);
   p.said[0].onerror();
   assert.equal(p.nodes['speech-status'].textContent, '本地语音 · 1 个音色');
   p.nodes.slow.onclick();

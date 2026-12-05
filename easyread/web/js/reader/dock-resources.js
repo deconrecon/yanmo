@@ -2,19 +2,32 @@
 (function (PR) {
   "use strict";
   let map, lastBody;
+  // 研墨：论文笔记为空且非网页文章、剖析可用时显示“用 AI 生成导图”按钮
+  const canAiMap = () => PR.store?.mode === "server" && PR.state.paper?.meta?.source_type !== "web" && typeof PR.yanmoAnalysis?.open === "function";
   function drawMap(node) {
     const text = PR.paperNoteEditor.getBody() ?? PR.state.reader.paper_note?.body ?? "";
-    if (map && lastBody === text) return;
+    const empty = !text.trim();
+    if (map && lastBody === text) {
+      const btn = node.querySelector("[data-dock-ai-map]");
+      if (btn) btn.hidden = !(empty && canAiMap());
+      return;
+    }
     lastBody = text;
     if (!map) {
-      node.innerHTML = '<p class="hint"></p><svg class="dock-map" aria-label="' + PR.t("思维导图") + '"></svg>';
-      node.firstElementChild.textContent = PR.t("在论文笔记里写下标题和内容，思维导图会自动出现在这里。");
+      node.innerHTML = '<div class="dock-map-empty"><p class="hint"></p><button type="button" class="btn sm accent" data-dock-ai-map hidden></button></div><svg class="dock-map" aria-label="' + PR.t("思维导图") + '"></svg>';
+      node.querySelector("p").textContent = PR.t("在论文笔记里写下标题和内容，思维导图会自动出现在这里。");
+      // 研墨：空状态直达 AI 导图视图
+      const btn = node.querySelector("[data-dock-ai-map]");
+      btn.textContent = PR.t("用 AI 生成导图");
+      if (PR.icon) btn.insertAdjacentHTML("afterbegin", PR.icon("sparkle", "sm"));
+      btn.addEventListener("click", () => PR.yanmoAnalysis?.open("map"));
       map = PR.noteLibraries.Markmap.create(node.querySelector("svg"), { duration: 0, maxWidth: 220 });
       new ResizeObserver(() => { if (node.clientHeight && lastBody?.trim()) map.fit(); }).observe(node);
     }
-    node.querySelector("p").hidden = !!text.trim();
-    node.querySelector("svg").style.display = text.trim() ? "" : "none";
-    if (!text.trim()) return;
+    node.querySelector(".dock-map-empty").hidden = !empty;
+    node.querySelector("[data-dock-ai-map]").hidden = !(empty && canAiMap());
+    node.querySelector("svg").style.display = empty ? "none" : "";
+    if (empty) return;
     let doc = PR.paperNoteEditor.documentForMap(text);
     if (!doc) {
       const editor = PR.noteLibraries.createEditor({ element: document.createElement("div"), content: text,

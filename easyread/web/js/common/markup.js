@@ -284,7 +284,7 @@
 
   function renderPlainSegment(chunk, opts) {
     if (!chunk) return "";
-    let s = blockLabel(PR.esc(chunk));
+    let s = opts.blockLabel === false ? PR.esc(chunk) : blockLabel(PR.esc(chunk));  // 研墨：深度剖析保留块标签，渲染后再转成可点链接
     if (opts.xref !== false) s = legacyXrefs(s);
     if (opts.cite !== false) s = citeLinks(s);
     return s;

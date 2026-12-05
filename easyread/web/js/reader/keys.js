@@ -3,6 +3,8 @@
 (function (PR) {
   "use strict";
   PR.runAction = function (id) {
+    // 研墨：X（橡皮擦）、S（贴纸库）只在手写开着时生效；否则什么都不做，也不吞按键
+    if ((id === "inkEraser" || id === "stickerToggle") && !PR.inkActive?.()) return false;
     const g = {
       mode: () => PR.setPref("mode", PR.prefs.mode === "bi" ? "zh" : "bi"),
       toc: () => PR.toggleDrawer(null, "toc"),

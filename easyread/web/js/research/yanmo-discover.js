@@ -8,10 +8,12 @@
   const esc = PR.esc;
   const TABS = { board: "#ybPaneBoard", find: "#ybPaneFind", candidates: "#ybPaneCands", path: "#ybPanePath", compare: "#ybPaneCompare" };  // path：阅读路径（yanmo-path.js）；compare：跨论文比较（yanmo-compare.js）
   const SAVED = "yanmo-discover";
+  const PAPER_REF = /^(?:arxiv:\s*|https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/)?\d{4}\.\d{4,5}(?:v\d+)?(?:\.pdf)?$|^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/\S+$/i;
   const D = {
     tab: "board", sub: "", q: "", from: "", to: "", oa: false, sort: "relevance",
     results: [], total: 0, page: 0, source: "", notice: "", searched: false, loading: false, error: "", more: false,
-    key: { has_key: false, hint: "" }, why: "", cands: [], candsLoaded: false, candQ: "", hideImported: false, restorePages: 0,
+    key: { has_key: false, hint: "" }, why: "", cands: [], candsLoaded: false, candQ: "",
+    hideImported: PR.ls ? PR.ls.get("yanmo-cand-hide-imported", true) !== false : true, restorePages: 0,
   };
 
   /* ---------- 标签页 ---------- */
@@ -83,20 +85,18 @@
       '<select class="input" id="ydSort" aria-label="' + PR.t("排序") + '">' + opt("relevance", PR.t("最相关")) + opt("date", PR.t("最新发表")) + opt("cited", PR.t("引用最多")) + "</select>" +
       '<label class="yb-check"><input type="checkbox" id="ydOa"' + (D.oa ? " checked" : "") + "> " + PR.t("只要能免费下载的") + "</label>" +
       '<button class="btn accent" type="submit">' + PR.icon("search", "sm") + PR.t("搜索") + "</button></form>" +
-      '<div class="yd-source"><p class="yd-privacy">' + PR.t("搜索词会发给 OpenAlex（公开的论文数据库；用不了时改用 Crossref），文献库里的内容不会发出去。") + "</p>" +
-      '<div class="yd-keybox" id="ydKeyBox"></div></div>' +
+      '<div class="yd-source"><div class="yd-keybox" id="ydKeyBox"></div>' +
+      '<p class="yd-privacy">' + PR.t("搜索词会发给 OpenAlex（公开的论文数据库；用不了时改用 Crossref），文献库里的内容不会发出去。") + "</p></div>" +
       '<div id="ydResults" aria-live="polite"></div>';
   }
 
-  /* OpenAlex Key 的状态框：没填时用强调色提醒（不填会和同一网络的人抢每天的免费额度），填了显示末四位 */
+  /* OpenAlex Key 状态：平时是一行很淡的文字，避免没搜就制造焦虑；限流或 Key 失效时由 resultsHtml 里的提示条提醒 */
   function keyBoxHtml() {
     if (D.key.has_key) {
       return '<span class="yd-key-state ok">' + PR.icon("check", "sm") + PR.t("OpenAlex Key 已填（{hint}）", { hint: esc(D.key.hint) }) + "</span>" +
-        '<button class="btn sm line" type="button" data-yd="key" id="ydKey">' + PR.t("更换或删除") + "</button>";
+        ' · <button class="yd-key-link" type="button" data-yd="key" id="ydKey">' + PR.t("更换或删除") + "</button>";
     }
-    return '<span class="yd-key-state">' + PR.icon("lock", "sm") + '<span><b>' + PR.t("OpenAlex Key 未填") + "</b><small>" +
-      PR.t("不填也能搜，但和同一网络的人共用每天的免费额度，用完会改用 Crossref。") + "</small></span></span>" +
-      '<button class="btn sm accent" type="button" data-yd="key" id="ydKey">' + PR.t("填 Key") + "</button>";
+    return '<span class="yd-key-state">' + PR.t("数据源 OpenAlex") + ' · <button class="yd-key-link" type="button" data-yd="key" id="ydKey">' + PR.t("填专属 Key") + "</button></span>";
   }
 
   function renderKey() {
@@ -219,35 +219,40 @@
 
   function renderCands() {
     const pane = $("#ybPaneCands");
-    if (!$("#ycQ")) {
-      pane.innerHTML = '<div class="yb-tools"><input class="input yb-q" type="search" id="ycQ" placeholder="' + PR.t("筛选标题、作者、备注") + '" aria-label="' + PR.t("筛选标题、作者、备注") + '">' +
-        '<label class="yb-check"><input type="checkbox" id="ycHide"> ' + PR.t("隐藏已导入的") + "</label>" +
-        '<span class="grow"></span><span class="yd-count" id="ycCount"></span></div>' +
-        // 研墨：按链接加一篇网页文章（博客、公众号、X……），读的时候再导入
-        '<form class="yb-tools yc-url" id="ycUrlForm"><input class="input" id="ycUrl" type="url" maxlength="2000" placeholder="' + PR.t("贴一个网页文章的链接，先放进候选") + '" aria-label="' + PR.t("网页文章链接") + '">' +
+    if (!$("#ycaQ")) {
+      pane.innerHTML = '<div class="yb-tools"><input class="input yb-q" type="search" id="ycaQ" placeholder="' + PR.t("筛选标题、作者、备注") + '" aria-label="' + PR.t("筛选标题、作者、备注") + '">' +
+        '<label class="yb-check"><input type="checkbox" id="ycaHide"' + (D.hideImported ? " checked" : "") + "> " + PR.t("隐藏已导入的") + "</label>" +
+        '<span class="grow"></span><span class="yd-count" id="ycaCount"></span></div>' +
+        // 研墨：按网页链接、arXiv 编号或 DOI 加一篇进候选，读的时候再导入
+        '<form class="yb-tools yc-url" id="ycUrlForm"><input class="input" id="ycUrl" type="text" maxlength="2000" placeholder="' + PR.t("贴网页链接、arXiv 编号或 DOI，先放进候选") + '" aria-label="' + PR.t("网页链接、arXiv 编号或 DOI") + '">' +
         '<button class="btn sm line" type="submit">' + PR.icon("plus", "sm") + PR.t("加入候选") + "</button></form>" +
-        '<div id="ycList"></div>';
+        '<div id="ycaList"></div>';
     }
+    const hideBox = $("#ycaHide");
+    if (hideBox) hideBox.checked = !!D.hideImported;
     const imported = D.cands.filter((w) => w.in_library).length;
-    $("#ycCount").textContent = D.cands.length ? PR.t("{n} 篇候选，{m} 篇已导入", { n: D.cands.length, m: imported }) : "";
+    $("#ycaCount").textContent = D.cands.length ? PR.t("{n} 篇候选，{m} 篇已导入", { n: D.cands.length, m: imported }) : "";
     const focused = document.activeElement?.classList.contains("yd-note") ? document.activeElement.dataset.key : "";
     if (focused) return;  // 正在写备注时不重画，免得打断输入
     const list = candsVisible();
-    $("#ycList").innerHTML = !D.candsLoaded ? '<div class="yb-empty" role="status"><span class="spin"></span> ' + PR.t("正在加载…") + "</div>"
-      : !D.cands.length ? '<div class="yb-empty">' + PR.t("还没有候选。在“查找论文”里点“加入候选”，或在上面贴一个网页文章的链接，想读的先放在这里。") + "</div>"
+    $("#ycaList").innerHTML = !D.candsLoaded ? '<div class="yb-empty" role="status"><span class="spin"></span> ' + PR.t("正在加载…") + "</div>"
+      : !D.cands.length ? '<div class="yb-empty">' + PR.t("还没有候选。在“查找论文”里点“加入候选”，或在上面贴链接、arXiv 编号或 DOI，想读的先放在这里。") + "</div>"
       : !list.length ? '<div class="yb-empty">' + PR.t("没有符合筛选条件的候选。") + "</div>"
       : '<div class="yd-list">' + list.map((w) => workHtml(w, "cand")).join("") + "</div>";
   }
 
   async function candChange(body, okMsg) {
+    let ok = false;
     try {
       D.cands = (await PR.api("/api/yanmo/candidates", { method: "POST", body })).items || [];
       D.candsLoaded = true;
+      ok = true;
       if (okMsg) PR.toast(okMsg);
     } catch (e) {
       PR.toast(PR.t("保存失败：{msg}", { msg: esc(e.message) }));
     }
     syncCands();
+    return ok;
   }
 
   const findWork = (key) => D.results.find((w) => w.key === key) || D.cands.find((w) => w.key === key);
@@ -290,14 +295,32 @@
     showTab(names[(at + (e.key === "ArrowLeft" ? names.length - 1 : 1)) % names.length], true);
   });
   document.addEventListener("submit", async (e) => {
-    if (e.target.id === "ycUrlForm") {  // 研墨：按链接加一篇网页文章
+    if (e.target.id === "ycUrlForm") {  // 研墨：按网页链接、arXiv 编号或 DOI 加入候选
       e.preventDefault();
-      const input = $("#ycUrl"), url = input.value.trim();
-      if (!/^https?:\/\/\S+$/i.test(url)) { PR.toast(PR.t("要一个以 http:// 或 https:// 开头的网页链接。")); return; }
+      const input = $("#ycUrl"), raw = input.value.trim();
+      const isPaper = PAPER_REF.test(raw);
+      if (!isPaper && !/^https?:\/\/\S+$/i.test(raw)) {
+        PR.toast(PR.t("请输入网页链接（http/https）、arXiv 编号或 DOI。"));
+        return;
+      }
       const btn = e.target.querySelector("button");
       btn.disabled = true; input.disabled = true;
-      await candChange({ action: "add-url", url }, PR.t("已加入候选清单"));
-      btn.disabled = false; input.disabled = false; input.value = ""; input.focus();
+      let ok = false;
+      try {
+        if (isPaper) {
+          const d = await PR.api("/api/yanmo/discover?" + new URLSearchParams({ q: raw }));
+          const w = d.results && d.results[0];
+          if (!w) PR.toast(PR.t("没查到这篇论文，核对一下 arXiv 编号或 DOI 再试。"));
+          else ok = await candChange({ action: "add", work: w }, PR.t("已加入候选清单"));
+        } else {
+          ok = await candChange({ action: "add-url", url: raw }, PR.t("已加入候选清单"));
+        }
+      } catch (err) {
+        PR.toast(PR.t("搜索失败：{msg}", { msg: esc(err.message) }));
+      }
+      btn.disabled = false; input.disabled = false;
+      if (ok) input.value = "";
+      input.focus();
       return;
     }
     if (e.target.id !== "ydForm") return;
@@ -306,10 +329,10 @@
     search(1);
   });
   document.addEventListener("input", (e) => {
-    if (e.target.id === "ycQ") { D.candQ = e.target.value; renderCands(); }
+    if (e.target.id === "ycaQ") { D.candQ = e.target.value; renderCands(); }
   });
   document.addEventListener("change", (e) => {
-    if (e.target.id === "ycHide") { D.hideImported = e.target.checked; renderCands(); }
+    if (e.target.id === "ycaHide") { D.hideImported = e.target.checked; if (PR.ls) PR.ls.set("yanmo-cand-hide-imported", D.hideImported); renderCands(); }
     else if (e.target.classList?.contains("yd-note")) {
       const w = D.cands.find((x) => x.key === e.target.dataset.key);
       if (w && w.note !== e.target.value.trim()) { w.note = e.target.value.trim(); candChange({ action: "note", key: w.key, note: w.note }, PR.t("备注已保存")); }
@@ -319,7 +342,7 @@
   window.addEventListener("pageshow", (e) => { if (e.persisted) refreshMarks(); });
   window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 
-  PR.yanmoDiscover = { state: D, showTab, workHtml, ref, keyBoxHtml, resultsHtml };  // 给测试用
+  PR.yanmoDiscover = { state: D, showTab, workHtml, ref, keyBoxHtml, resultsHtml, renderCands, candsVisible };  // 给测试用
   PR.api("/api/yanmo/discover/key").then((k) => { D.key = k; renderKey(); }).catch(() => {});
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SAVED) || "null"); } catch (e) { saved = null; }

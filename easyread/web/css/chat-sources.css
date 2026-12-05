@@ -4,6 +4,7 @@
 }
 #chatSources::backdrop { background: rgba(25, 24, 22, .35); }
 #chatSources header, #chatSources footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#chatSources .source-acts { display: flex; gap: 8px; flex: none; }
 #chatSources h2 { font-size: 18px; margin: 0; }
 #chatSources [hidden] { display: none; }
 #chatSources footer, #chatSources section, .source-modes { margin-top: 14px; }

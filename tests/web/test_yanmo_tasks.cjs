@@ -28,9 +28,9 @@ async function load(reply, opts = {}) {
     },
   };
   const sandbox = {
-    window: { PR, addEventListener() {}, innerWidth: 1200, focus() {} }, PR,
+    window: { PR, addEventListener() {}, innerWidth: 1200, focus() {}, frameElement: opts.frame || null }, PR,
     document: { querySelector: () => null, addEventListener() {}, visibilityState: "visible", hasFocus: () => true, body: { appendChild() {} } },
-    location: { pathname: opts.pathname || "/", hash: "" },
+    location: opts.location || { pathname: opts.pathname || "/", hash: "" },
     localStorage: opts.storage || storage(),
     setTimeout: () => 0, clearTimeout() {}, Date, JSON, Set, Array, Math, isNaN, String, Object,
   };
@@ -160,4 +160,35 @@ test("smart highlights show the part being read and how many were suggested", as
   const done = await load({ tasks: [Object.assign({}, run, { state: "done", finished: ago(1), cancel: false })], running: 0 });
   assert.match(done.PR.yanmoTasks.panelHtml(), /提出 7 条，等你确认/);
   assert.match(done.toasts[0].html, /智能划线做完了：注意力/);
+});
+
+// 研墨：桌面版标签外壳。藏起来的标签（iframe 带 inactive）不取数、不弹提示，切过来再取；“查看”走标签外壳给的 PR.navigate
+test("a hidden desktop tab neither polls nor announces; it catches up once shown", async () => {
+  const shared = storage();
+  const classes = new Set(["paper-pane", "inactive"]);
+  const frame = { classList: { contains: (c) => classes.has(c) } };
+  let polled = 0;
+  const hidden = await load(() => { polled++; return { tasks: [PATH_DONE], running: 0 }; }, { storage: shared, frame });
+  assert.equal(polled, 0);
+  assert.equal(hidden.toasts.length, 0);
+  assert.equal(shared.getItem("yanmo-tasks-notified"), null, "nothing marked as announced");
+  classes.delete("inactive");
+  await hidden.PR.yanmoTasks.refresh();
+  assert.equal(polled, 1);
+  assert.equal(hidden.toasts.length, 1);
+});
+
+test("in the desktop tab shell, View opens the result through the shell instead of replacing this page", async () => {
+  const loc = { pathname: "/read/other", hash: "", href: "http://127.0.0.1:8765/read/other" };
+  const done = { kind: "mindmap", id: "x1", title: "", paper: { title_zh: "注意力" }, state: "done", finished: ago(1), url: "/read/x1?panel=analysis&view=map", cancel: false };
+  const went = [];
+  const a = await load({ tasks: [done], running: 0 }, { location: loc });
+  a.PR.navigate = (u) => went.push(u);
+  a.toasts[0].action.fn();
+  assert.deepEqual(went, ["/read/x1?panel=analysis&view=map"]);
+  assert.equal(loc.href, "http://127.0.0.1:8765/read/other");
+  const webLoc = Object.assign({}, loc);
+  const b = await load({ tasks: [done], running: 0 }, { location: webLoc });
+  b.toasts[0].action.fn();
+  assert.equal(webLoc.href, "/read/x1?panel=analysis&view=map", "the web version still navigates");
 });

@@ -100,6 +100,9 @@
         if (s.yw && s.yw.form) T.web.sync(s, dlg());
         return false;
       },
+      dirty(s) {
+        return !!(s.yw && s.yw.form && s.yw.cfg === s.cfg && JSON.stringify(s.yw.form) !== s.yw.orig);
+      },
     };
     const before = PR.yanmoSettingsSave;  // Obsidian 页的保存（yanmo-obsidian.js 先加载）
     PR.yanmoSettingsSave = async function (s) {
@@ -133,7 +136,7 @@
       '<label class="field"><span>' + esc(PR.t("原文链接（可不填）")) + '</span><input class="input" id="ywUrl" placeholder="https://…" spellcheck="false" autocomplete="off" value="' + esc(o.url || "") + '">' +
       '<span class="hint">' + esc(PR.t("填了以后能打开原网页；以后再从这个链接导入，不会重复。")) + "</span></label>" +
       '<label class="field"><span>' + esc(PR.t("标题（可不填）")) + '</span><input class="input" id="ywTitle" placeholder="' + esc(PR.t("不填就用第一行")) + '"></label>' +
-      '<div class="actions"><button class="btn" data-yw-x="close">' + esc(PR.t("取消")) + '</button><button class="btn primary" data-yw-x="go" disabled>' + esc(PR.t("导入")) + "</button></div>";
+      '<div class="actions"><button class="btn" data-yw-x="close">' + esc(PR.t("取消")) + '</button><button class="btn accent" data-yw-x="go" disabled>' + esc(PR.t("导入")) + "</button></div>";
     document.body.appendChild(box);
     const $ = (sel) => dialog.querySelector(sel);
     let html = "", pastedText = null, busy = false, downOnBackdrop = false;
@@ -206,17 +209,27 @@
     available, bookmarklet, describe,
     paste: pasteDialog,
     login: loginWindow,
-    /* 导入对话框 .imp-bulk 那一行后面加的两个入口（import.js 调用） */
+    /* 导入对话框底部次要入口（import.js 调用） */
     importLinks() {
       if (!available()) return "";
-      return '<button class="linkish" id="ywPasteGo" type="button">' + PR.icon("copy", "sm") + esc(PR.t("粘贴网页正文")) + "</button>" +
-        (desktop() ? '<button class="linkish" id="ywLoginGo" type="button" title="' + esc(PR.t("在研墨自己的浏览窗口里登录网站，再导入正在看的文章")) + '">' + PR.icon("link", "sm") + esc(PR.t("登录后导入…")) + "</button>" : "");
+      return '<button class="linkish" id="ywPasteGo" type="button">' + esc(PR.t("粘贴网页正文")) + "</button>" +
+        (desktop() ? '<button class="linkish" id="ywLoginGo" type="button" title="' + esc(PR.t("在研墨自己的浏览窗口里登录网站，再导入正在看的文章")) + '">' + esc(PR.t("登录后导入…")) + "</button>" : "");
     },
-    /* import.js 的点击处理先问这里；是这两个入口就关掉导入框再开 */
+    /* 网页抓取被拦时的原位替代按钮（import.js 调用） */
+    blockedActions(url) {
+      if (!available()) return "";
+      const safe = /^https?:\/\//i.test(url || "") ? url : "";
+      const attr = ' data-url="' + esc(safe) + '"';
+      return '<button class="btn sm line" type="button" data-yw-blocked="paste"' + attr + ">" + esc(PR.t("粘贴网页正文")) + "</button>" +
+        (desktop() ? '<button class="btn sm line" type="button" data-yw-blocked="login"' + attr + ">" + esc(PR.t("登录后导入")) + "</button>" : "");
+    },
+    /* import.js 的点击处理先问这里；是底部入口或被拦提示按钮就关掉导入框再开 */
     importClick(e, close, options) {
-      const paste = e.target.closest("#ywPasteGo"), login = e.target.closest("#ywLoginGo");
+      const blocked = e.target.closest("[data-yw-blocked]");
+      const paste = e.target.closest("#ywPasteGo") || (blocked && blocked.dataset.ywBlocked === "paste");
+      const login = e.target.closest("#ywLoginGo") || (blocked && blocked.dataset.ywBlocked === "login");
       if (!paste && !login) return false;
-      const ref = (PR.$("#arxivRef") && PR.$("#arxivRef").value.trim()) || "";
+      const ref = (blocked && blocked.dataset.url) || (PR.$("#arxivRef") && PR.$("#arxivRef").value.trim()) || "";
       const o = { url: /^https?:\/\//i.test(ref) ? ref : "", options: typeof options === "function" ? options() : options };
       close();
       (paste ? pasteDialog : loginWindow)(o);

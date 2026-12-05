@@ -20,8 +20,17 @@ function storage(init = {}) {
 }
 
 async function load(marks, opts = {}) {
-  const toasts = [], posts = [], commits = [], saved = [], handlers = {}, doc = {}, kept = opts.storage || storage();
-  const node = { innerHTML: "", hidden: false, isConnected: true, contains: () => true, querySelector: (sel) => (opts.nodeFields || {})[sel] || null, querySelectorAll: () => [] };
+  const toasts = [], posts = [], commits = [], saved = [], focused = [], handlers = {}, doc = {}, kept = opts.storage || storage();
+  const node = { innerHTML: "", hidden: false, isConnected: true, contains: (el) => !(el && el._outside),
+    querySelector: (sel) => {
+      if ((opts.nodeFields || {})[sel]) return opts.nodeFields[sel];
+      const m = sel.match(/^\.ym-item\[data-id="([^"]+)"\]$/);
+      if (m && node.innerHTML.includes('data-id="' + m[1] + '"')) {
+        return { dataset: { id: m[1] }, classList: { add() {}, remove() {} }, focus() { focused.push(m[1]); }, scrollIntoView() {} };
+      }
+      return null;
+    },
+    querySelectorAll: () => [] };
   let uid = 0;
   const PR = {
     pid: "attn0001",
@@ -65,7 +74,14 @@ async function load(marks, opts = {}) {
   const button = (attrs, item) => ({ dataset: attrs, disabled: false,
     closest: (sel) => (sel === "[data-ym]" ? button(attrs, item) : sel === ".ym-item" && item ? { dataset: { id: item } } : null) });
   const click = async (attrs, item) => { fire("click", button(attrs, item)); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
-  return { PR, M: PR.yanmoMarks.state, node, toasts, posts, commits, saved, click, fire, storage: kept };
+  const press = async (key, target, extra = {}) => {
+    const state = { prevented: false, stopped: false, immediate: false };
+    const ev = { key, target, ...extra, preventDefault() { state.prevented = true; }, stopPropagation() { state.stopped = true; }, stopImmediatePropagation() { state.immediate = true; } };
+    (doc.keydown || []).forEach((fn) => fn(ev));
+    for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+    return state;
+  };
+  return { PR, M: PR.yanmoMarks.state, node, toasts, posts, commits, saved, focused, click, press, fire, storage: kept };
 }
 
 const DATA = { run: null, items: [], counts: { pending: 0, accepted: 0, rejected: 0 }, plan: PLAN, levels: ["concise", "standard", "detailed"], web: false, models: MODELS, default: "neon", local_only: false };
@@ -166,4 +182,74 @@ test("when the filtered kind runs out the list goes back to all; empty kinds can
   assert.match(r.node.innerHTML, /data-id="m1"/);
   assert.match(r.node.innerHTML, /data-type="method" disabled/);
   assert.doesNotMatch(r.node.innerHTML, /data-type="key" disabled/);
+});
+
+test("keyboard review navigates with J/K and arrows, accepts with A/Enter, discards with R/X/Backspace, and advances focus", async () => {
+  const m3 = { id: "m3", key: "p3", anchor: "p3", page: 4, section: "IV 实验", quote: "在 WMT 上达到 28.4", prefix: "", suffix: "", type: "limit", why: "结果", model: "Neon" };
+  let remaining = [...ITEMS, m3];
+  const r = await load({ ...DATA, items: remaining }, {
+    post: (p, b) => {
+      if (/\/mark$/.test(p)) {
+        remaining = remaining.filter((x) => !b.ids.includes(x.id));
+        return { items: remaining, counts: { pending: remaining.length, accepted: 0, rejected: 0 } };
+      }
+      return {};
+    },
+  });
+  assert.match(r.node.innerHTML, /class="ym-kbd-hint"/);
+  assert.match(r.node.innerHTML, /<ol class="ym-list" tabindex="0">/);
+  assert.match(r.node.innerHTML, /data-id="m1" tabindex="-1"/);
+
+  const inList = (id, extra) => ({
+    closest: (sel) => {
+      if (sel === ".ym-list") return {};
+      if (sel === ".ym-item" && id) return { dataset: { id } };
+      if (extra && sel === extra) return {};
+      return null;
+    },
+  });
+
+  // 清单获焦后按 J 选中第一条并定位正文，阻断事件传播不触发阅读页全局 J/K
+  const s1 = await r.press("j", inList(""));
+  assert.deepEqual(s1, { prevented: true, stopped: true, immediate: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1))), ["jump", "b-p1"]);
+  assert.equal(r.focused.at(-1), "m1");
+
+  // ↓ 切到第二条，K 切回第一条
+  await r.press("ArrowDown", inList("m1"));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1))), ["jump", "b-p2"]);
+  assert.equal(r.focused.at(-1), "m2");
+  await r.press("k", inList("m2"));
+  assert.equal(r.focused.at(-1), "m1");
+
+  // A 接受 m1，焦点自动移到 m2 并定位正文
+  const sA = await r.press("a", inList("m1"));
+  assert.equal(sA.prevented, true);
+  assert.equal(r.saved.length, 1);
+  assert.equal(r.saved[0].anchor, "p1");
+  assert.equal(r.focused.at(-1), "m2");
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1))), ["jump", "b-p2"]);
+
+  // Backspace 不要 m2，焦点自动移到 m3
+  const sR = await r.press("Backspace", inList("m2"));
+  assert.equal(sR.prevented, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.find((p) => p[0] === "/mark" && p[1].status === "rejected")[1])), { ids: ["m2"], status: "rejected" });
+  assert.equal(r.focused.at(-1), "m3");
+
+  // 焦点在“不要”按钮上按 Enter 走不要而非接受
+  const sEnterReject = await r.press("Enter", inList("m3", '[data-ym="reject"]'));
+  assert.equal(sEnterReject.prevented, true);
+  assert.equal(r.saved.length, 1, "Enter on Discard button must not accept");
+  assert.equal(remaining.length, 0);
+});
+
+test("keyboard review stays inactive outside the list or inside inputs", async () => {
+  const r = await load({ ...DATA, items: ITEMS });
+  const outside = { _outside: true, closest: () => null };
+  const input = { closest: (sel) => (sel.includes("input") ? {} : sel === ".ym-list" ? {} : null) };
+  assert.equal((await r.press("j", outside)).prevented, false);
+  assert.equal((await r.press("a", input)).prevented, false);
+  assert.equal((await r.press("x", { closest: () => null })).prevented, false);
+  assert.equal(r.posts.length, 0);
+  assert.equal(r.saved.length, 0);
 });

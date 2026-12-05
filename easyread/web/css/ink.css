@@ -20,7 +20,7 @@
 #inkTools [data-ink-color="#d94b4b"] { --ink-color: #d94b4b; }
 #inkTools [data-ink-color="#2878c8"] { --ink-color: #2878c8; }
 #inkTools [data-ink-color="#27845b"] { --ink-color: #27845b; }
-#inkTools [aria-pressed="true"] { background: var(--accent-soft); }
+#inkTools [aria-pressed="true"], #inkTools #stickerToggle[aria-expanded="true"] { background: var(--accent-soft); }
 #inkTools .ink-custom { --ink-color: #6d5bd0; overflow: hidden; }
 #inkTools .ink-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 #inkTools .ink-width { position: relative; }

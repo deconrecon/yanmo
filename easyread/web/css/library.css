@@ -77,7 +77,10 @@
 .detail [contenteditable]:focus { box-shadow: 0 0 0 4px var(--accent-soft-2); background: var(--accent-soft-2); }
 .kv { display: grid; grid-template-columns: 58px 1fr; gap: 6px 10px; font-size: 0.8125rem; margin: 14px 0; }
 .kv > span:nth-child(odd) { color: var(--ink-3); }
-.kv [contenteditable] { outline: 0; border-radius: 3px; min-height: 1.4em; }
+.kv [contenteditable] { outline: 0; border-radius: 3px; min-height: 1.4em; cursor: text; }
+/* 研墨：空的可编辑元数据占位提示，深浅模式都看得清 */
+.kv [contenteditable][data-ph]:empty::before { content: attr(data-ph); color: var(--ink-3); pointer-events: none; }
+:root[data-theme="dark"] .kv [contenteditable][data-ph]:empty::before { color: color-mix(in srgb, var(--ink-3) 75%, var(--ink-2)); }
 .detail h4 { font-size: 0.71875rem; font-weight: 500; letter-spacing: .14em; color: var(--ink-3); margin: 20px 0 8px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tags input { border: 0; outline: 0; background: none; font-size: 0.78125rem; width: 90px; height: 22px; color: var(--ink); }
@@ -225,7 +228,9 @@
 .detail-inner { padding-top: 18px; }
 .detail .tags { margin: 2px 0 12px; }
 .detail .tags input { width: 120px; }
-.detail .seg { margin-bottom: 4px; }
+/* 研墨：详情栏状态多时允许换行，避免被右侧栏裁掉 */
+.detail .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; max-width: 100%; margin-bottom: 4px; }
+.detail .seg button { border-radius: 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .mine-line { font-size: 0.8125rem; color: var(--ink-2); margin: 10px 0 0; }
 
 /* 侧栏（sidebar.js）：置顶 / 分类 / 最近阅读 */
@@ -250,7 +255,8 @@
 .side .side-input { flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--ink); caret-color: var(--accent); }
 .side .hint-row, .side .toggle-more { color: var(--ink-3); font-size: 0.78125rem; }
 .side .toggle-more { height: 28px; }  /* 和上面的论文标题左对齐 */
-.side.dragging [data-drop-zone] .srow:is([data-cat], [data-view="starred"], [data-view="reading"], [data-view="unread"], [data-view="done"]) { outline: 1px dashed var(--rule-2); outline-offset: -1px; }
+/* 研墨：拖论文时高亮所有动态状态视图 */
+.side.dragging [data-drop-zone] .srow:is([data-cat], [data-view="starred"], [data-status-view]) { outline: 1px dashed var(--rule-2); outline-offset: -1px; }
 .side .srow.drop { background: var(--accent-soft-2); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--ink); }
 
 /* 列表行上的分类、详情里的分类开关 */
@@ -323,3 +329,22 @@ body.resizing { cursor: col-resize; user-select: none; }
 .detail .local-only-row .catchip { cursor: pointer; background: none; border: 0; }
 .detail .local-only-row .catchip:disabled { cursor: default; }
 .detail .local-only-row .hint { color: var(--ink-3); font-size: 0.75rem; }
+
+/* 研墨：详情栏已选分类芯片的移出按钮与多选分类选择器（js/library/yanmo-detail-cats.js） */
+.detail .catchip.on { padding-right: 4px; }
+.detail .catchip-x { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: inherit; opacity: .7; flex: none; }
+.detail .catchip-x:hover { opacity: 1; background: var(--accent-soft-2); color: var(--danger); }
+.detail .catchip-x svg { width: 11px; height: 11px; }
+.yanmo-cat-picker { width: 268px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; overflow: hidden; }
+.yanmo-cat-picker .ycp-head { padding: 8px 8px 6px; border-bottom: 1px solid var(--rule); }
+.yanmo-cat-picker .ycp-search { height: 30px; font-size: 0.8125rem; }
+.yanmo-cat-picker .ycp-list { min-width: 0; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.yanmo-cat-picker .ycp-item { gap: 8px; height: 30px; padding-left: calc(10px + var(--lvl, 0) * 14px); font-size: 0.8125rem; }
+.yanmo-cat-picker .ycp-item[aria-selected="true"] { color: var(--ink); font-weight: 500; }
+.yanmo-cat-picker .ycp-box { width: 14px; height: 14px; border-radius: 4px; flex: none; display: inline-grid; place-items: center; box-shadow: inset 0 0 0 1px var(--rule-2); color: #fff; }
+.yanmo-cat-picker .ycp-item[aria-selected="true"] .ycp-box { background: var(--accent); box-shadow: none; }
+:root[data-theme="dark"] .yanmo-cat-picker .ycp-item[aria-selected="true"] .ycp-box { color: #10201f; }
+.yanmo-cat-picker .ycp-box svg { width: 11px; height: 11px; stroke-width: 2.4; }
+.yanmo-cat-picker .ycp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yanmo-cat-picker .ycp-create { color: var(--accent); }
+.yanmo-cat-picker .ycp-empty { padding: 10px; font-size: 0.78125rem; color: var(--ink-3); text-align: center; }

@@ -152,7 +152,7 @@
     return "";
   }
   function itemHtml(i) {
-    return '<li class="ym-item c-' + (COLOR[i.type] || "yellow") + (i.id === focusId ? " on" : "") + '" data-id="' + esc(i.id) + '">' +
+    return '<li class="ym-item c-' + (COLOR[i.type] || "yellow") + (i.id === focusId ? " on" : "") + '" data-id="' + esc(i.id) + '" tabindex="-1">' +
       '<button type="button" class="ym-quote" data-ym="go" title="' + esc(PR.t("在正文里看")) + '"><span class="ym-tag">' + esc(typeName(i.type)) + "</span>" + esc(i.quote) + "</button>" +
       (i.why ? '<p class="ym-why">' + esc(i.why) + "</p>" : "") +
       '<div class="ym-acts"><button class="btn sm" type="button" data-ym="accept">' + esc(PR.t("接受")) + '</button><button class="btn sm line" type="button" data-ym="reject">' +
@@ -167,9 +167,10 @@
       TYPES.map(([t]) => chip(t, typeName(t), all.filter((i) => i.type === t).length)).join("") + "</div>" +
       '<div class="ym-bulk"><button class="btn sm accent" type="button" data-ym="accept-all">' + esc(M.filter ? PR.t("接受这一类 {n} 条", { n: list.length }) : PR.t("全部接受 {n} 条", { n: list.length })) + "</button>" +
       '<button class="btn sm line" type="button" data-ym="reject-all">' + esc(M.filter ? PR.t("这一类都不要") : PR.t("全部不要")) + "</button>" +
-      '<label class="ym-why-opt"><input type="checkbox" id="ymWhy"' + (recall(KEY.why) === "1" ? " checked" : "") + ">" + esc(PR.t("接受时把理由写进划线的笔记")) + "</label></div>";
+      '<label class="ym-why-opt"><input type="checkbox" id="ymWhy"' + (recall(KEY.why) === "1" ? " checked" : "") + ">" + esc(PR.t("接受时把理由写进划线的笔记")) + "</label></div>" +
+      '<p class="ym-kbd-hint">' + esc(PR.t("键盘审阅：J/K 或 ↑/↓ 切换 · A/Enter 接受 · R/X/Backspace 不要")) + "</p>";
     let section = null;
-    html += '<ol class="ym-list">';
+    html += '<ol class="ym-list" tabindex="0">';
     for (const i of list) {
       if (i.section !== section) { section = i.section; html += '<li class="ym-sec">' + esc(section || PR.t("论文开头")) + "</li>"; }
       html += itemHtml(i);
@@ -245,8 +246,8 @@
     redraw();
   }
 
-  function accept(items) {
-    if (!items.length) return;
+  function accept(items, opts) {
+    if (!items.length) return Promise.resolve();
     if (PR.finishPaperChunks) PR.finishPaperChunks();  // 正文是分批排的：先排完，才找得到每一段
     const why = !!(PR.$("#ymWhy") && PR.$("#ymWhy").checked);
     const notes = {}, made = [];
@@ -261,24 +262,26 @@
       made.push(note);
     }
     const ids = items.map((i) => i.id);
-    mark(ids, "accepted", notes).catch((e) => PR.toast(esc(e.message)));
+    const p = mark(ids, "accepted", notes).then(() => { if (opts && opts.after) opts.after(); }).catch((e) => PR.toast(esc(e.message)));
     PR.toast(esc(items.length > 1 ? PR.t("已接受 {n} 条划线", { n: items.length }) : PR.t("已划线")), { label: PR.t("撤销"), fn: () => {
       made.forEach((n) => PR.commit({ op: "note_del", id: n.id }));
       mark(ids, "pending").catch((e) => PR.toast(esc(e.message)));
     } }, undoMs(items));
+    return p;
   }
 
   const undoMs = (items) => (items.length > 1 ? 8000 : 0);  // 一次处理多条时，撤销提示留久一点
 
-  function reject(items) {
-    if (!items.length) return;
+  function reject(items, opts) {
+    if (!items.length) return Promise.resolve();
     const ids = items.map((i) => i.id);
-    mark(ids, "rejected").then(() => {
+    return mark(ids, "rejected").then(() => {
       PR.toast(esc(items.length > 1 ? PR.t("已去掉 {n} 条", { n: items.length }) : PR.t("已去掉这条")), { label: PR.t("撤销"), fn: () => mark(ids, "pending").catch((e) => PR.toast(esc(e.message))) }, undoMs(items));
+      if (opts && opts.after) opts.after();
     }).catch((e) => PR.toast(esc(e.message)));
   }
 
-  function go(item) {
+  function go(item, opts) {
     focusId = item.id;
     if (PR.finishPaperChunks) PR.finishPaperChunks();
     const at = locate(item), r = at && rangeOf(at);
@@ -286,8 +289,63 @@
     drawPreview();
     PR.$$(".ym-item.on", panel()).forEach((el) => el.classList.remove("on"));
     const li = panel() && panel().querySelector('.ym-item[data-id="' + CSS.escape(item.id) + '"]');
-    if (li) li.classList.add("on");
+    if (li) {
+      li.classList.add("on");
+      if (opts && opts.focus) {
+        if (li.focus) li.focus();
+        if (li.scrollIntoView) li.scrollIntoView({ block: "nearest" });
+      }
+    }
     if (!r) PR.toast(esc(PR.t("正文里没对上这句（那一段可能改过），接受后会尽量按原话找")));
+  }
+
+  /* 键盘审阅：焦点在清单内时接管 J/K/↑/↓/A/Enter/R/X/Backspace，避免触发阅读页全局快捷键 */
+  let reviewBusy = false;
+  function afterReview(nextId, prevIdx) {
+    const list = shown();
+    if (!list.length) { focusId = ""; return; }
+    const next = (nextId && list.find((i) => i.id === nextId)) || list[Math.min(prevIdx, list.length - 1)];
+    if (next) go(next, { focus: true });
+  }
+  function decide(action, item, list, idx) {
+    if (reviewBusy) return;
+    const nextId = (list[idx + 1] || list[idx - 1] || {}).id || "";
+    reviewBusy = true;
+    const after = () => afterReview(nextId, idx);
+    Promise.resolve(action === "accept" ? accept([item], { after }) : reject([item], { after })).finally(() => { reviewBusy = false; });
+  }
+  function onKeyDown(e) {
+    if (!visible() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const target = e.target;
+    if (!target || (target.closest && target.closest("textarea, input, select, [contenteditable]"))) return;
+    const n = panel();
+    if (!n || !n.contains(target) || !(target.closest && target.closest(".ym-list"))) return;
+    const list = shown();
+    if (!list.length) return;
+    const raw = e.key || "", k = raw.toLowerCase();
+    const move = k === "j" || raw === "ArrowDown" ? 1 : k === "k" || raw === "ArrowUp" ? -1 : 0;
+    const onRejectBtn = !!(target.closest && target.closest('[data-ym="reject"]'));
+    const wantAccept = k === "a" || (raw === "Enter" && !onRejectBtn);
+    const wantReject = k === "r" || k === "x" || raw === "Backspace" || (raw === "Enter" && onRejectBtn);
+    if (!move && !wantAccept && !wantReject) return;
+
+    const itemEl = target.closest && target.closest(".ym-item");
+    let idx = itemEl && itemEl.dataset && itemEl.dataset.id ? list.findIndex((i) => i.id === itemEl.dataset.id) : -1;
+    if (idx < 0 && focusId) idx = list.findIndex((i) => i.id === focusId);
+
+    if (move) {
+      e.preventDefault();
+      if (e.stopPropagation) e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      const nextIdx = idx < 0 ? 0 : Math.max(0, Math.min(list.length - 1, idx + move));
+      go(list[nextIdx], { focus: true });
+      return;
+    }
+    if (idx < 0) return;
+    e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    decide(wantAccept ? "accept" : "reject", list[idx], list, idx);
   }
 
   async function act(name, el) {
@@ -331,6 +389,7 @@
     const b = e.target.closest && e.target.closest("[data-ym]"), n = panel();
     if (b && n && n.contains(b)) act(b.dataset.ym, b);
   });
+  document.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("visibilitychange", () => { if (visible() && running()) load(); });
 
   /* yanmo-analysis.js 调这些 */

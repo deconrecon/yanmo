@@ -76,8 +76,15 @@ test("save only posts when something changed, and stays on the tab when it fails
   await tick();
   await env.PR.yanmoSettingsSave(s);
   assert.equal(env.calls.filter(([p, b]) => b).length, 0, "nothing changed");
+  const T = env.PR.settingsTabs.obsidian;
+  assert.equal(T.dirty(s), false, "just loaded: nothing unsaved");
   s.yo.form.properties = "reviewed: false\nstatus: new";
+  assert.equal(T.dirty(s), true, "edited: unsaved");
+  s.yo.cfg = {};  // 设置重开后 cfg 换了对象，旧表单不再算未保存
+  assert.equal(T.dirty(s), false);
+  s.yo.cfg = s.cfg;
   await env.PR.yanmoSettingsSave(s);
+  assert.equal(T.dirty(s), false, "saved: baseline moves");
   const posted = env.calls.filter(([, b]) => b);
   assert.equal(posted.length, 1);
   assert.equal(posted[0][1].properties, "reviewed: false\nstatus: new");

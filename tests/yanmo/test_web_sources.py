@@ -190,6 +190,8 @@ class WeChatTest(Base):
         with self.assertRaises(web_sources.VerifyPage) as cm:
             web_sources.check_blocked(soup(VERIFY), self.URL)
         self.assertIn("不会绕过", str(cm.exception))
+        self.assertEqual(cm.exception.code, "web_verify")
+        self.assertIsInstance(cm.exception, web_sources.WebBlocked)
         with self.assertRaises(web_sources.VerifyPage):
             web_sources.check_blocked(soup("<html><body>x</body></html>"),
                                       "https://mp.weixin.qq.com/mp/wappoc_appmsgcaptcha?poc_token=1")

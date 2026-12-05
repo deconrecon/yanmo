@@ -8,14 +8,15 @@ const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 
 function library(status, items) {
   const posts = [];
+  let renders = 0;
   const PR = { t, esc: String, icon: (n) => "[" + n + "]", toast: () => {},
     api: async (url, opts) => { if (opts) { posts.push(opts.body); return status; } return status; } };
-  PR.lib = { items, byId: (id) => items.find((i) => i.id === id), render: () => {}, load: () => {} };
+  PR.lib = { items, byId: (id) => items.find((i) => i.id === id), render: () => { renders++; }, load: () => {} };
   const ctx = { window: { PR } };
   vm.runInNewContext(fs.readFileSync("easyread/web/js/library/cat-tree.js", "utf8"), ctx);
   vm.runInNewContext(fs.readFileSync("easyread/web/js/library/yanmo-local.js", "utf8"), ctx);
   PR.lib.localOnly = status;
-  return { L: PR.lib, posts };
+  return { PR, L: PR.lib, posts, renders: () => renders };
 }
 
 test("a paper is local-only by its own flag or by a category above it", () => {
@@ -43,6 +44,33 @@ test("detail toggle explains where the mark comes from and which model answers",
   assert.match(L.localDetailHtml(items[1]), /打开后，这篇的内容只发给本地模型/);
   L.localOnly.model = "";
   assert.match(L.localDetailHtml(items[0]), /还没有本地模型/);
+  assert.equal(L.localDetailHtml(items[1]), "", "hidden when no local model and not enabled");
+});
+
+test("detail row hides until revealed from More menu when no local model is configured", () => {
+  const items = [{ id: "a", tags: ["LAB"] }, { id: "b", tags: [] }, { id: "c", local_only: true, tags: [] }];
+  const { PR, L, renders } = library({ categories: ["LAB"], papers: ["c"], model: "" }, items);
+  let detailRenders = 0;
+  PR.renderDetail = () => { detailRenders++; };
+
+  assert.equal(L.localDetailHtml(items[1]), "");
+  assert.match(L.localDetailHtml(items[0]), /随分类“LAB”/);
+  assert.match(L.localDetailHtml(items[2]), /还没有本地模型/);
+  assert.equal(L.localDetailMenu("a"), null);
+  assert.equal(L.localDetailMenu("c"), null);
+
+  const menu = L.localDetailMenu("b");
+  assert.equal(menu.label, "仅用本地模型…");
+  assert.equal(menu.icon, "lock");
+  menu.fn();
+  assert.equal(detailRenders, 1);
+  assert.equal(renders(), 0);
+  assert.match(L.localDetailHtml(items[1]), /打开后，这篇的内容只发给本地模型/);
+  assert.equal(L.localDetailMenu("b"), null, "menu entry disappears once the row is shown");
+
+  const withModel = library({ categories: [], papers: [], model: "Qwen" }, [{ id: "d", tags: [] }]);
+  assert.match(withModel.L.localDetailHtml({ id: "d", tags: [] }), /local-only-row/);
+  assert.equal(withModel.L.localDetailMenu("d"), null);
 });
 
 test("toggling and renaming send the change to the server", async () => {

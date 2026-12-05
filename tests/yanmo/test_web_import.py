@@ -66,8 +66,10 @@ class Base(unittest.TestCase):
 class XTest(Base):
     def test_off_by_default_and_saved_locally(self):
         self.assertEqual(web_x.settings(), {"fxtwitter": False, "x_replies": False})
-        with self.assertRaisesRegex(ValueError, "FxTwitter"):
+        with self.assertRaisesRegex(ValueError, "FxTwitter") as cm:
             web_x.special("https://x.com/ada/status/100")
+        self.assertIsInstance(cm.exception, web_sources.WebBlocked)
+        self.assertEqual(cm.exception.code, "web_login")
         self.assertEqual(web_x.save({"fxtwitter": True}), {"fxtwitter": True, "x_replies": False})
         self.assertTrue(json.loads((Path(self.tmp.name) / "yanmo-web.json").read_text())["fxtwitter"])
         self.assertEqual(web_x.save({"x_replies": True}), {"fxtwitter": True, "x_replies": True}, "one key at a time")
@@ -193,6 +195,12 @@ class XTest(Base):
         with patch.object(web_x.http, "urlopen", side_effect=err):
             with self.assertRaisesRegex(ValueError, "删除"):
                 snapshot.fetch("https://x.com/ada/status/100")
+        err401 = urllib.error.HTTPError("u", 401, "unauth", {}, io.BytesIO(b'{"code": 401}'))
+        self.addCleanup(err401.close)
+        with patch.object(web_x.http, "urlopen", side_effect=err401):
+            with self.assertRaises(web_sources.WebBlocked) as cm:
+                snapshot.fetch("https://x.com/ada/status/100")
+            self.assertEqual(cm.exception.code, "web_login")
         with patch.object(web_x.http, "urlopen", side_effect=OSError("offline")):
             with self.assertRaisesRegex(ValueError, "offline"):
                 snapshot.fetch("https://x.com/ada/status/100")
@@ -358,3 +366,17 @@ class RouteTest(Base):
         self.assertIn("没有粘贴", r["error"])
         code, r = self.call("/api/yanmo/web/page", [1])
         self.assertEqual(code, 400)
+
+    def test_import_url_returns_blocked_error_codes(self):
+        code, r = self.call("/api/import-url", {"ref": "https://x.com/ada/status/100", "kind": "web"})
+        self.assertEqual((code, r.get("code")), (400, "web_login"))
+        self.assertIn("FxTwitter", r["error"])
+
+        verify = BeautifulSoup("<html><body><h2>环境异常</h2><p>请完成验证后继续访问</p></body></html>", "html.parser")
+        with patch.object(snapshot, "_read_page", return_value=(verify, "https://mp.weixin.qq.com/s/abc")):
+            code, r = self.call("/api/import-url", {"ref": "https://mp.weixin.qq.com/s/abc", "kind": "web"})
+        self.assertEqual((code, r.get("code")), (400, "web_verify"))
+
+        code, r = self.call("/api/import-url", {"ref": "https://example.com/post", "kind": "bogus"})
+        self.assertEqual(code, 400)
+        self.assertNotIn("code", r)

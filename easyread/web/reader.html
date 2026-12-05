@@ -53,10 +53,9 @@
     <button data-view="both"></button>
     <button class="order-caret" data-order-menu aria-haspopup="menu" aria-expanded="false"></button>
   </div>
-  <!-- 研墨：顶栏直达原页、手写、贴纸、笔记、问 AI（yanmo-topbar.js 填图标和快捷键） -->
+  <!-- 研墨：顶栏直达原页、手写、笔记、问 AI（yanmo-topbar.js 填图标和快捷键） -->
   <button class="btn yanmo-bar" data-yanmo-act="pages" type="button"></button>
   <button class="btn ink-toggle" id="inkToggle" type="button" aria-pressed="false"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.8 3.2l3 3-8.7 8.7-3.8.8.8-3.8zM3.5 17h13"></path></svg><span>手写</span></button>
-  <button class="btn" id="stickerToggle" type="button" aria-expanded="false" aria-controls="stickerPanel"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5h12v9l-4 4H4zM12 16.5v-4h4"></path></svg><span>贴纸</span></button>
   <button class="btn yanmo-bar" data-yanmo-act="notes" type="button"></button>
   <button class="btn yanmo-bar" data-yanmo-act="chat" type="button"></button>
   <button class="btn yanmo-bar" data-yanmo-act="analysis" type="button"></button>
@@ -99,6 +98,7 @@
   <div class="ink-width ink-eraser"><button type="button" class="ink-action" data-ink-erase aria-pressed="false" aria-expanded="false" aria-controls="eraserSize" title="橡皮擦（X）"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.1 4.1l8.8 8.8-3.5 3.5H6.8l-3.1-3.1zM3.7 13.4h9.1"></path></svg><span>橡皮擦</span></button><label id="eraserSize" data-eraser-size hidden><span>橡皮擦大小</span><input type="range" data-eraser-width min="8" max="80" step="2" value="24" aria-label="橡皮擦大小"></label></div>
   <button type="button" class="ink-action" data-ink-lasso aria-pressed="false" title="套索选择"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5.5c2.8-2.8 8.5-2.7 10.2.4 1.5 2.7-.8 6.6-4.7 7.5-3.8.9-7.2-1.2-6.6-4.6.4-2.6 3.7-3.3 5.5-1.8 1.4 1.2.5 3.2-1.1 3.1M8.3 10.2l-2.7 4.3"></path></svg><span>套索选择</span></button>
   <button type="button" class="ink-action" data-ink-text aria-pressed="false" title="插入文字框"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5V3h14v2M10 3v14M7 17h6"></path></svg><span>插入文字框</span></button>
+  <button type="button" class="ink-action" id="stickerToggle" aria-expanded="false" aria-controls="stickerPanel" title="贴纸素材库"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5h12v9l-4 4H4zM12 16.5v-4h4"></path></svg><span>贴纸</span></button>
   <button type="button" class="ink-action" data-ink-undo title="撤销（Ctrl/⌘ + Z）"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L3.5 8.5 7 12M4 8.5h7a4.5 4.5 0 1 1 0 9"></path></svg><span>撤销</span></button>
   <button type="button" class="ink-action" data-ink-redo title="重做（Ctrl/⌘ + Shift + Z）"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M13 5l3.5 3.5L13 12m3.5-3.5h-7a4.5 4.5 0 1 0 0 9"></path></svg><span>重做</span></button>
   <button type="button" class="ink-action" data-ink-hide aria-pressed="false" title="隐藏笔迹"><svg class="i sm" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 10s2.7-4.5 7.5-4.5S17.5 10 17.5 10 14.8 14.5 10 14.5 2.5 10 2.5 10zM10 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"></path></svg><span data-ink-hide-label>隐藏笔迹</span></button>
@@ -151,7 +151,7 @@
   <p role="alert" hidden></p>
 </dialog>
 <dialog id="chatSources" aria-labelledby="chatSourcesTitle">
-  <header><h2 id="chatSourcesTitle">参考范围</h2><button type="button" class="btn sm" data-cancel>取消</button></header>
+  <header><h2 id="chatSourcesTitle">参考范围</h2></header>
   <div class="source-modes" role="radiogroup" aria-labelledby="chatSourcesTitle">
     <label><input type="radio" name="source-mode" value="paper" checked>当前论文</label>
     <label><input type="radio" name="source-mode" value="manual">手动选择</label>
@@ -162,7 +162,8 @@
     <div class="source-list"></div>
     <span class="hint" data-count></span>
   </section>
-  <footer><span class="hint" role="status"></span><button class="btn accent" type="button" data-apply>使用此范围</button></footer>
+  <!-- 研墨：取消放在底栏“使用此范围”左边，与其他对话框一致 -->
+  <footer><span class="hint" role="status"></span><span class="source-acts"><button class="btn sm" type="button" data-cancel>取消</button><button class="btn sm accent" type="button" data-apply>使用此范围</button></span></footer>
 </dialog>
 <div class="dialog-backdrop" id="settingsDlg"><div class="dialog" role="dialog" aria-label="设置"></div></div>
 <div class="dialog-backdrop" id="textDlg"><div class="dialog wide" role="dialog"></div></div>

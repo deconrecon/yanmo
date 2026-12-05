@@ -13,7 +13,7 @@
     [t("数据集"), true], [t("评价指标"), true], [t("实验条件"), false], [t("主要结果"), true], [t("计算成本"), false], [t("局限"), true]];
   const saved = PR.ls ? PR.ls.get("yanmo-compare-dims", null) : null;
   const C = {
-    list: [], cur: null, curId: "", papers: [], models: [], model: "", sel: [], q: "", drawn: false, timer: 0, wasRunning: false,
+    list: [], cur: null, curId: "", papers: [], models: [], model: "", sel: [], q: "", drawn: false, loading: false, formOpen: false, timer: 0, wasRunning: false,
     on: new Set(saved && Array.isArray(saved.on) ? saved.on : DIMS.filter((d) => d[1]).map((d) => d[0])),
     custom: saved && Array.isArray(saved.custom) ? saved.custom.filter((d) => d && typeof d.text === "string") : [],
     reuse: PR.ls ? PR.ls.get("yanmo-compare-reuse", true) !== false : true, cards: false,
@@ -120,7 +120,8 @@
 
   /* ---------- 表单 ---------- */
   function formHtml() {
-    return '<form class="yp-form yc-form" id="ycForm">' +
+    return '<div class="yp-bar" id="ycBar"></div>' +
+      '<form class="yp-form yc-form" id="ycForm">' +
       '<section class="yc-sec" aria-labelledby="ycPapersH"><div class="yc-sec-h"><b id="ycPapersH">' + PR.t("要比较的论文") + '</b><span class="yp-n" id="ycSelN"></span></div>' +
       '<div class="yc-chosen" id="ycChosen"></div>' +
       '<input class="input yc-q" id="ycQ" placeholder="' + PR.t("在文献库里找：标题、作者、分类") + '" aria-label="' + PR.t("找论文") + '">' +
@@ -135,7 +136,7 @@
       '<span class="grow"></span><span class="yp-n" id="ycCalls"></span>' +
       '<button class="btn accent" type="submit" id="ycGo">' + PR.icon("sparkle", "sm") + PR.t("开始比较") + "</button></div>" +
       '<p class="yd-privacy" id="ycPrivacy"></p></form>' +
-      '<div class="yp-bar" id="ycBar"></div><div id="ycBody" aria-live="polite"></div>';
+      '<div id="ycBody" aria-live="polite"></div>';
   }
 
   function fillModels() {
@@ -171,10 +172,13 @@
   function barHtml() {
     if (!C.list.length) return "";
     const state = (r) => r.state === "running" ? " · " + PR.t("比较中") : r.state === "error" ? " · " + PR.t("没成功") : r.state === "cancelled" ? " · " + PR.t("已取消") : " · " + PR.t("{n} 篇", { n: r.count || 0 });
+    const toggle = '<button class="btn sm line' + (C.formOpen ? " on" : "") + '" type="button" data-yc="toggle-form" aria-expanded="' + C.formOpen + '">' +
+      (C.formOpen ? PR.t("收起") : PR.icon("plus", "sm") + PR.t("新建比较")) + "</button>";
     return '<label class="yp-pick"><span class="yp-lbl">' + PR.t("已有的比较") + '</span><select class="input" id="ycList">' +
       C.list.map((r) => '<option value="' + esc(r.id) + '"' + (r.id === C.curId ? " selected" : "") + ">" + esc(r.title) + " · " + esc((r.created || "").slice(0, 10)) + state(r) + "</option>").join("") + "</select></label>" +
       (C.cur ? '<button class="btn sm line" type="button" data-yc="rename">' + PR.icon("edit", "sm") + PR.t("改名") + "</button>" +
-        '<button class="btn sm line" type="button" data-yc="delete">' + PR.icon("trash", "sm") + PR.t("删除") + "</button>" : "");
+        '<button class="btn sm line" type="button" data-yc="delete">' + PR.icon("trash", "sm") + PR.t("删除") + "</button>" : "") +
+      '<span class="grow"></span>' + toggle;
   }
 
   /* ---------- 结果 ---------- */
@@ -199,6 +203,7 @@
 
   function bodyHtml() {
     const c = C.cur;
+    if (C.loading && !c) return '<div class="yb-empty" role="status"><span class="spin"></span> ' + PR.t("正在加载…") + "</div>";
     if (!c) return '<div class="yb-empty">' + PR.t("选 2 到 5 篇论文和几个比较维度，研墨会让模型每篇摘一张资料卡，再写一份比较报告：对照表、主要异同、局限和值得研究的问题。") + "</div>";
     const head = '<div><h2 class="yp-title">' + esc(c.title) + "</h2>" +
       (c.focus ? '<div class="yp-goal-line">' + PR.t("焦点：{focus}", { focus: esc(c.focus) }) + "</div>" : "") +
@@ -234,6 +239,8 @@
     const pane = $("#ybPaneCompare");
     if (!pane) return;
     if (!C.drawn) { pane.innerHTML = formHtml(); C.drawn = true; }
+    const form = $("#ycForm");
+    if (form) form.hidden = C.loading || (C.list.length > 0 && !C.formOpen);
     fillForm();  // 表单只画一次，搜索框、焦点框里打的字不会丢
     $("#ycBar").innerHTML = barHtml();
     $("#ycBody").innerHTML = bodyHtml();
@@ -243,13 +250,18 @@
   async function show(want) {  // want：地址是 #compare/<id> 时（任务按钮“查看”）打开那一份
     if (!started) {
       started = true;
+      C.loading = true;
       render();
       await Promise.all([loadSide(), loadList()]);
+      C.loading = false;
       const running = C.list.find((r) => r.state === "running");
       return open(want && C.list.some((r) => r.id === want) ? want : running ? running.id : C.list[0] ? C.list[0].id : "");
     }
     await loadSide();  // 回到这一页：可能新导入了论文、做了深度剖析
-    if (want && want !== C.curId) { await loadList(); return open(want); }
+    if (want) {
+      C.formOpen = false;
+      if (want !== C.curId) { await loadList(); return open(want); }
+    }
     render();
   }
 
@@ -259,6 +271,7 @@
       const row = await PR.api("/api/yanmo/compare", { method: "POST", body });
       if (PR.ls && body.model) PR.ls.set("yanmo-compare-model", body.model);
       await loadList();
+      C.formOpen = false;
       C.wasRunning = true;
       C.cards = false;
       await open(row.id);
@@ -287,6 +300,7 @@
     C.custom.forEach((x) => { if (!(c.dims || []).includes(x.text)) x.on = false; });
     saveDims();
     $("#ycFocus").value = c.focus || "";
+    C.formOpen = true;
     render();
     $("#ycForm").scrollIntoView({ behavior: "smooth", block: "start" });
     $("#ycGo").focus({ preventScroll: true });
@@ -311,7 +325,8 @@
     const a = e.target.closest("[data-yc]");
     if (!a) return;
     const act = a.dataset.yc;
-    if (act === "unpick") { C.sel = C.sel.filter((id) => id !== a.dataset.id); render(); }
+    if (act === "toggle-form") { C.formOpen = !C.formOpen; render(); if (C.formOpen) $("#ycQ")?.focus(); }
+    else if (act === "unpick") { C.sel = C.sel.filter((id) => id !== a.dataset.id); render(); }
     else if (act === "dim-add") {
       const text = $("#ycDimAdd").value.replace(/\s+/g, " ").trim().slice(0, 40);
       if (!text) return $("#ycDimAdd").focus();
@@ -360,6 +375,6 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && started && !$("#ybPaneCompare").hidden) show(); });
 
-  PR.yanmoCompare = { state: C, show, bodyHtml, dims, pickHtml };  // yanmo-discover.js 切到这个标签页时调 show；测试也用
+  PR.yanmoCompare = { state: C, show, render, barHtml, bodyHtml, dims, pickHtml };  // yanmo-discover.js 切到这个标签页时调 show；测试也用
   if (PR.yanmoDiscover && PR.yanmoDiscover.state.tab === "compare") show(PR.yanmoDiscover.state.sub);  // 打开时地址就是 #compare 或 #compare/<id>
 })(window.PR);

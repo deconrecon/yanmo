@@ -67,7 +67,7 @@
       <button class="btn sm line danger" id="stopAllBtn" hidden></button>
       <button class="btn sm line" id="pickBtn" disabled></button>
       <button class="btn sm line" id="categoryQueueBtn" hidden>分类建议</button>
-      <button class="btn sm line" id="smartCategoryBtn">智能分类</button>
+      <button class="btn sm line" id="smartCategoryBtn">按相似论文归类</button><!-- 研墨：原“智能分类”改名 -->
       <div class="batch-bar" id="batchBar"></div>
       <label class="sort">排序
         <select id="sort" class="input">
@@ -91,7 +91,7 @@
   <div class="review-list"></div><p class="hint" role="status"></p>
 </dialog>
 <dialog class="lib-ai-dialog" id="categoryMatch" aria-labelledby="categoryMatchTitle">
-  <header><h2 id="categoryMatchTitle">智能分类</h2><button type="button" class="btn icon" data-close aria-label="关闭"></button></header>
+  <header><h2 id="categoryMatchTitle">按相似论文归类</h2><button type="button" class="btn icon" data-close aria-label="关闭"></button></header><!-- 研墨：原“智能分类”改名 -->
   <form data-setup>
     <label for="similarSeed">主论文</label>
     <div class="match-picker">
@@ -148,6 +148,7 @@
 <script src="/web/js/library/categories.js"></script>
 <script src="/web/js/library/sidebar-tree.js"></script>
 <script src="/web/js/library/sidebar.js"></script>
+<script src="/web/js/library/yanmo-detail-cats.js"></script><!-- 研墨：详情栏分类选择器 -->
 <script src="/web/js/library/detail.js"></script>
 <script src="/web/js/library/yanmo-local.js"></script>
 <script src="/web/js/library/pdf-export.js"></script>

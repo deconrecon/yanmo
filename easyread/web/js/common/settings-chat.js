@@ -72,9 +72,10 @@
     const list = s.chat.models, ti = transIndex(s);
     const rows = list.map((m, i) => {
       const follows = !m.model && PR.isCli(m.engine);
-      const primary = follows ? (PR.modelDefault(s, m.engine) || m.source || PR.cliName(m.engine))
+      const auto = follows ? (PR.modelDefault(s, m.engine) || m.source || PR.cliName(m.engine))
         : s.models && (m.engine === "claude" || m.engine === "agy") ? autoName(s, {kind: m.engine, model: m.model}) : m.label || m.name;
-      const detail = follows ? [primary !== m.source ? m.source : "", PR.modelDefault(s, m.engine) ? PR.t("跟随默认") : PR.modelDefaultLabelText(s, m.engine)].filter(Boolean).join(" · ") :
+      const primary = m.display_name || auto;  // 研墨：优先显示自定义显示名
+      const detail = follows ? [primary !== m.source ? m.source : "", PR.modelDefault(s, m.engine) ? (m.display_name ? auto + " · " + PR.t("跟随默认") : PR.t("跟随默认")) : PR.modelDefaultLabelText(s, m.engine)].filter(Boolean).join(" · ") :
         [m.source, m.model && m.model !== primary ? m.model : "", m.local ? PR.t("本地模型") : ""].filter(Boolean).join(" · ");  // 研墨：本地模型
       const menu = ' data-cm="more" data-i="' + i + '" aria-haspopup="menu"';
       const status = m.ready === false ? '<small class="bad">' + PR.t("不可用") + '</small>' : '';
@@ -85,7 +86,9 @@
         '<button type="button" class="btn icon" aria-label="' + PR.esc(PR.t("管理模型") + ' · ' + primary) + '"' + menu + '>' + PR.icon("more", "sm") + '</button></div>';
     });
     return '<div class="model-heading"><h4 class="set-h">' + PR.t("已配置的模型") + '</h4><button class="btn sm line" data-cm="add">' +
-      PR.icon("plus", "sm") + PR.t("添加模型") + '</button></div><div class="mc-cards model-list">' + rows.join("") + '</div>';
+      PR.icon("plus", "sm") + PR.t("添加模型") + '</button></div>' +
+      (PR.agyUsageSlotHtml ? PR.agyUsageSlotHtml(s) : "") +  // 研墨：有 agy 卡片时在列表标题下显示额度
+      '<div class="mc-cards model-list">' + rows.join("") + '</div>';
   }
 
   function formHtml(s) {
@@ -115,8 +118,11 @@
     } else if (!isApi(f.kind)) {
       modelField = '<label class="field"><span>' + PR.t("模型") + '</span>' + PR.cliModelSelect(s, f.kind, f.model, 'id="cmModel"') + '</label>';
     }
+    const nameField = '<label class="field"><span>' + PR.t("显示名（选填）") +
+      '</span><input class="input" id="cmName" maxlength="40" value="' + PR.esc(f.name || "") +
+      '" placeholder="' + PR.esc(PR.t("如：Neon 快译，留空自动命名")) + '"></label>';  // 研墨：可选显示名
     const fields = '<div class="model-fields">' + source + modelField + '</div>' +
-      (isApi(f.kind) ? PR.apiForm.html(s, f, {keyProp: "key", vision: false}) + (PR.apiCardExtrasHtml?.(s, f) || "") : "") + PR.modelReasoningFields(s, f);  // 研墨：本地模型
+      (isApi(f.kind) ? PR.apiForm.html(s, f, {keyProp: "key", vision: false}) + (PR.apiCardExtrasHtml?.(s, f) || "") : "") + PR.modelReasoningFields(s, f) + nameField;  // 研墨：本地模型、可选显示名
     return '<section class="model-editor"><div class="model-heading"><h3>' + (s.editing === "new" ? PR.t("添加模型") : PR.t("编辑模型")) +
       '</h3><button class="linkish" data-rescan>' + PR.t("重新检测") + '</button></div>' +
       (status ? '<p class="hint" role="status">' + status + '</p>' : "") + fields + guides + '</section>';
@@ -132,9 +138,10 @@
     return f.model ? PR.apiModelName(s, f.preset, f.model) : p ? p.name : "模型";  // i18n-ok 存进模型名单的名字
   }
   function toModel(s, f, p) {
-    const api = isApi(f.kind), name = autoName(s, f);
+    const api = isApi(f.kind), custom = String(f.name || "").trim().slice(0, 40), name = custom || autoName(s, f);  // 研墨：可选显示名，留空自动命名
     return { engine: api ? "openai" : f.kind, preset: api ? f.preset : "",
       base_url: api && (!p || f.base_url !== p.base_url) ? f.base_url : "", api: api && (!p || f.api !== (p.api || "chat")) ? f.api : "", model: f.model, name, label: name,
+      ...(custom ? { display_name: custom } : {}),
       source: api ? (p ? p.name : (PR.customApis.find(s, f.base_url) || {}).name || PR.t("自定义地址")) :  // i18n-ok 存进模型名单的来源名
       PR.cliName(f.kind),
       reasoning_effort: f.reasoning_effort || "", service_tier: f.kind === "claude" || PR.isAgentCli(f.kind) ? "" : f.service_tier || "",
@@ -144,6 +151,8 @@
     const f = s.form;
     if (!f) return;
     const v = (id) => { const el = PR.$("#" + id); return el ? el.value.trim() : null; };
+    const customName = v("cmName");  // 研墨：可选显示名（放 agy 早返回之前）
+    if (customName !== null) f.name = customName.slice(0, 40);
     const agy = f.kind === "agy" && PR.agy ? PR.agy.read(s, root()) : null;  // 研墨：强度写在模型 ID 里
     if (agy !== null) { f.model = agy; f.reasoning_effort = ""; return; }
     if (isApi(f.kind)) PR.apiForm.read(root(), f, "key");
@@ -160,7 +169,7 @@
   function startForm(s, m) {
     const p = m && preset(s, m.preset);
     s.form = m ? { kind: kindOf(m), model: m.model || "", preset: m.preset || "", base_url: m.base_url || (p ? p.base_url : ""), api: m.api || (p && p.api) || "chat", vision: false,
-      name: "", key: "" }
+      name: m.display_name || "", key: "" }  // 研墨：回填自定义显示名
       : { kind: "claude", model: "opus", preset: "", base_url: "", api: "", name: "", key: "" };
     if (!m) {
       const cli = (s.sources || []).find(source => source.installed);
@@ -202,6 +211,7 @@
     else {
       const old = list.find((x) => x.id === s.editing), wasTr = sameAsTranslation(s, old);
       Object.assign(old, m);
+      if (!m.display_name) delete old.display_name;  // 研墨：清空自定义显示名时删掉旧字段
       if (wasTr) useForTranslation(s, old);  // 改的是翻译用的那张：翻译跟着改
     }
     return true;
@@ -222,6 +232,7 @@
     sync(s) { readForm(s); readTranslation(s); },
     change(e, s) {
       if (PR.taskModelsChange?.(e, s)) return false;  // 研墨：按任务选模型
+      if (e.target.id === "cmName" && s.form) { readForm(s); autoSaveForm(s); return false; }  // 研墨：可选显示名
       if ((e.target.id === "cmAgyFamily" || e.target.id === "cmAgyEffort" || e.target.id === "cmLocal" || e.target.id === "cmNoThink") && s.form) { readForm(s); autoSaveForm(s); return true; }
       if (e.target.matches("[data-figure-output]")) {
         readTranslation(s);
@@ -235,7 +246,7 @@
         readForm(s);
         const f = s.form, kind = source.value;
         if (kind === f.kind) return false;
-        Object.assign(f, { kind, model: "", name: "", key: "", base_url: "", api: "", reasoning_effort: "", service_tier: "" });
+        Object.assign(f, { kind, model: "", key: "", base_url: "", api: "", reasoning_effort: "", service_tier: "" });  // 研墨：换来源保留已填显示名
         s.fetchMsg = null; s.apiTyping = false;
         if (isApi(kind)) {  // 先给一家：翻译那边用的 API，没有就 DeepSeek
           const o = s.cfg.openai;
@@ -314,7 +325,7 @@
           "-",
           { label: PR.t("删除"), icon: "trash", disabled: tr, fn: async () => {
             if (list.length <= 1) return PR.toast(PR.t("至少留一个模型"));
-            if (!(await PR.confirm({ title: PR.t("删除“{name}”？", { name: m.label || m.name }), body: PR.t("已有的对话不受影响。"), ok: PR.t("删除"), danger: true }))) return;
+            if (!(await PR.confirm({ title: PR.t("删除“{name}”？", { name: m.display_name || m.label || m.name }), body: PR.t("已有的对话不受影响。"), ok: PR.t("删除"), danger: true }))) return;
             const at = list.indexOf(m); if (at >= 0) list.splice(at, 1);
             if (s.chat.default === m.id) s.chat.default = list[0].id;
             if (s.editing === m.id) { s.editing = null; s.form = null; }
@@ -324,7 +335,14 @@
         return false;
       }
       if (act === "add") { readForm(s); s.editing = "new"; startForm(s); }
-      if (act === "cancel") { s.editing = null; s.form = null; }
+      if (act === "cancel") {
+        if (s.editing && s.editing !== "new" && s.form) {  // 研墨：编辑已有卡片点“完成”前补存未失焦的显示名
+          const old = list.find((x) => x.id === s.editing);
+          readForm(s);
+          if (old && (s.form.name || "") !== (old.display_name || "")) autoSaveForm(s);
+        }
+        s.editing = null; s.form = null;
+      }
       if (act === "ok") {
         readForm(s);
         if (!commitForm(s)) return false;

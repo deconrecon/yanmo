@@ -49,6 +49,8 @@ label.check input { accent-color: var(--accent); width: 15px; height: 15px; marg
 .set-save-status[data-state="idle"] { opacity: 0; }
 .set-save-status[data-state="saved"]::before { content: "\2713"; color: var(--ink-3); }
 .set-save-status[data-state="error"] { color: var(--danger); }
+.set-close { margin-left: auto; align-self: center; flex: none; color: var(--ink-3); }  /* 研墨：设置弹窗右上角关闭按钮 */
+.set-save-status + .set-close { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { .set-save-status { transition: none; } }
 @media (max-width: 600px) { .set-head { flex-wrap: wrap; gap: 0 12px; } .set-head .set-tabs { order: 3; flex-basis: 100%; } }
 .set-foot .grow { flex: 1; }
@@ -187,6 +189,7 @@ label.check input { accent-color: var(--accent); width: 15px; height: 15px; marg
 /* 研墨：按任务选模型、Antigravity 额度（js/common/yanmo-models.js） */
 .task-model > span small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); opacity: .8; }
 .agy-usage { margin: 2px 0 12px; }
+.agy-usage-slot .hint { margin: -4px 0 10px; }  /* 研墨：挪到模型列表标题正下方 */
 .agy-pool { white-space: nowrap; }
 .agy-pool.bad { color: var(--danger); }
 /* 研墨：仅本地模型 */

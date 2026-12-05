@@ -206,7 +206,11 @@ window.PR = window.PR || {};
     if (opts.method && opts.method !== "GET") headers["X-Token"] = PR.token || "";
     const r = await fetch(path, { method: opts.method || "GET", headers, body, cache: "no-store" });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || PR.t("请求失败 {status}", { status: r.status }));
+    if (!r.ok) {
+      const err = new Error(data.error || PR.t("请求失败 {status}", { status: r.status }));
+      if (data.code) err.code = data.code;  // 研墨：透传服务端错误码（如网页被拦）
+      throw err;
+    }
     return data;
   };
 

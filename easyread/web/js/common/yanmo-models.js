@@ -66,9 +66,10 @@
   /* 下拉里卡片的名字：和卡片上的写法一致，后面带来源，免得几张同名卡片分不清 */
   function cardName(s, m) {
     const cli = PR.isCli ? PR.isCli(m.engine) : false;
+    const source = cli ? PR.cliName(m.engine) : m.source;
+    if (m.display_name) return source && source !== m.display_name ? m.display_name + " · " + source : m.display_name;
     if (cli && !m.model) return PR.cliName(m.engine) + " · " + PR.t("跟随默认");
     const name = m.engine === "agy" && families(s).length ? label(s, m.model) : m.label || m.name || m.model || PR.t("模型");
-    const source = cli ? PR.cliName(m.engine) : m.source;
     return source && source !== name ? name + " · " + source : name;
   }
 
@@ -118,11 +119,19 @@
     if (!cards.length) {
       return head + '<p class="hint">' + PR.t("还没有本地模型。添加 Ollama、LM Studio 或自建接口时勾选“本地模型”；在此之前，标为仅用本地模型的论文用 AI 功能会报错，不会发到云端。") + "</p>";
     }
-    return head + '<p class="hint">' + PR.t("在文献库里给分类或论文选“仅用本地模型”。这些论文的翻译、问 AI、智能分类都改用下面这个模型；全库问 AI 等多篇一起的任务用云端模型时跳过它们。") + "</p>" +
+    return head + '<p class="hint">' + PR.t("在文献库里给分类或论文选“仅用本地模型”。这些论文的翻译、问 AI、按相似论文归类都改用下面这个模型；全库问 AI 等多篇一起的任务用云端模型时跳过它们。") + "</p>" +
       '<label class="field"><span>' + PR.t("用哪个本地模型") + '</span><select class="input" data-local-model>' +
       PR.opt([["", PR.t("第一个本地模型（{name}）", { name: cardName(s, cards[0]) })], ...cards.map((m) => [m.id, cardName(s, m)])], s.chat.local_model || "") +
       "</select></label>";
   }
+
+  /* 挪到模型卡片列表标题正下方（settings-chat.js 调用），只在有 agy 卡片时显示 */
+  PR.agyUsageSlotHtml = function (s) {
+    const models = (s && s.chat && s.chat.models) || [];
+    if (!models.some((m) => m.engine === "agy")) return "";
+    if (!s.agyUsage && !s.agyUsageLoading) PR.loadAgyUsage(s, false);
+    return '<div class="agy-usage-slot">' + usageHtml(s) + "</div>";
+  };
 
   PR.taskModelsHtml = function (s) {
     if (!s.chat) return "";
@@ -134,14 +143,12 @@
     const rows = tasks.map((t) => '<label class="field task-model"><span>' + PR.esc(t.name) + "<small>" + PR.esc(t.desc) + "</small></span>" +
       '<select class="input" data-task-model="' + PR.esc(t.id) + '">' +
       PR.opt([["", followLabel], ...models.map((m) => [m.id, cardName(s, m)])], chosen[t.id] || "") + "</select></label>").join("");
-    const hasAgy = models.some((m) => m.engine === "agy");
-    if (hasAgy && !s.agyUsage && !s.agyUsageLoading) PR.loadAgyUsage(s, false);
     return '<div class="settings-sec task-models"><h4 class="set-h">' + PR.t("按任务选模型") + "</h4>" +
       '<p class="hint">' + PR.t("翻译和问 AI 用上面卡片标的默认模型；下面的任务可以单独指定，空着就跟问 AI 默认。") + "</p>" +
       rows + '<h4 class="set-h">' + PR.t("额度用完时依次改用") + "</h4>" +
       '<p class="hint">' + PR.t("当前模型报额度用完，或 Antigravity 额度池剩不到 5% 时，按顺序改用下面的模型。问 AI 用 Claude Code 或 API 逐字回答时不切换。") + "</p>" +
       '<div class="fallback-slot model-fields">' + fallbackHtml(s) + "</div>" +
-      (hasAgy ? '<div class="agy-usage-slot">' + usageHtml(s) + "</div>" : "") + localHtml(s) + "</div>";
+      localHtml(s) + "</div>";
   };
 
   PR.loadAgyUsage = async function (s, fresh) {

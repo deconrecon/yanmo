@@ -191,6 +191,8 @@
   }
 
   /* ---------- 事件 ---------- */
+  // 桌面版标签外壳给了 PR.navigate：论文开在新标签里，看板留在原处；网页版照旧跳转
+  const openPaper = (id) => { const url = "/read/" + encodeURIComponent(id); if (PR.navigate) PR.navigate(url); else location.href = url; };
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-act]");
     if (a) {
@@ -202,7 +204,7 @@
       return;
     }
     const card = e.target.closest(".yb-card");
-    if (card && !e.target.closest("a")) location.href = "/read/" + encodeURIComponent(card.dataset.id);
+    if (card && !e.target.closest("a")) openPaper(card.dataset.id);
   });
   document.addEventListener("input", (e) => { if (e.target.id === "ybQ") { S.q = e.target.value; render(); } });
   document.addEventListener("change", (e) => {
@@ -216,7 +218,7 @@
   document.addEventListener("keydown", (e) => {
     const card = e.target.closest?.(".yb-card");
     if (!card) return;
-    if (e.key === "Enter") { e.preventDefault(); location.href = "/read/" + encodeURIComponent(card.dataset.id); return; }
+    if (e.key === "Enter") { e.preventDefault(); openPaper(card.dataset.id); return; }
     if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
     const list = statuses(), i = S.items.find((x) => x.id === card.dataset.id);

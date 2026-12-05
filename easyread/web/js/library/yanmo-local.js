@@ -4,6 +4,7 @@
 (function (PR) {
   "use strict";
   const L = PR.lib, T = PR.catTree;
+  const revealed = new Set();  // 在详情栏“更多”菜单里点过“仅用本地模型…”后展开的论文
   L.localOnly = { categories: [], papers: [], model: "" };
 
   function use(data) {
@@ -73,8 +74,26 @@
     if (why && why !== "paper") return { label: PR.t("仅用本地模型（随分类“{name}”）", { name: T.label(why) }), icon: "lock", disabled: true, fn: () => {} };
     return { label: why ? PR.t("取消仅用本地模型") : PR.t("仅用本地模型"), icon: "lock", kbd: why ? "✓" : "", fn: () => L.toggleLocalPaper(id) };
   };
+  /* 详情栏里要不要直接画这一行：已配本地模型、这篇或分类已开启，或刚在更多菜单点过展开 */
+  L.localDetailVisible = function (i) {
+    if (!i) return false;
+    return !!(L.localOnly.model || L.localReason(i) || revealed.has(i.id));
+  };
+  /* 详情栏“更多”菜单：这一行隐藏时提供入口，点了再展开（含现有说明和引导） */
+  L.localDetailMenu = function (id) {
+    const i = L.byId(id);
+    if (!i || L.localDetailVisible(i)) return null;
+    return { label: PR.t("仅用本地模型…"), icon: "lock", fn: () => L.revealLocalDetail(id) };
+  };
+  L.revealLocalDetail = function (id) {
+    if (!id) return;
+    revealed.add(id);
+    if (PR.renderDetail) PR.renderDetail();
+    else L.render?.();
+  };
   /* 详情：分类下面一行 */
   L.localDetailHtml = function (i) {
+    if (!L.localDetailVisible(i)) return "";
     const why = L.localReason(i);
     const model = L.localOnly.model ? PR.t("AI 功能改用“{model}”", { model: PR.esc(L.localOnly.model) }) : PR.t("还没有本地模型，AI 功能会报错，不会发到云端");
     const note = !why ? PR.t("打开后，这篇的内容只发给本地模型") : why === "paper" ? model

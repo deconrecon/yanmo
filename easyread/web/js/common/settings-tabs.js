@@ -46,7 +46,17 @@
       if (t === "view") { s.type.mode = e.target.value === "both" ? "bi" : "zh"; if (e.target.value !== "both") s.type.lead = e.target.value; }  // 和阅读页顶栏一样：mode + lead
       else if (t) s.type[t] = t === "margin" ? e.target.value === "true" : ["fs", "measure", "lh"].includes(t) ? +e.target.value : e.target.value;
       if (e.target.dataset.feat) s.ui.features[e.target.dataset.feat] = e.target.checked;
-      if (e.target.id === "themeSel") { s.theme = e.target.value; PR.applyTheme(s.theme); }
+      if (e.target.id === "themeSel") {
+        s.theme = e.target.value;
+        // 研墨：主题改动立刻存盘，避免关闭设置后刷新又变回
+        if (PR.setPref && PR.prefs) PR.setPref("theme", s.theme);
+        else {
+          const prefs = Object.assign({}, PR.ls.get("easyread-prefs", {}), { theme: s.theme });
+          if (PR.ls.set) PR.ls.set("easyread-prefs", prefs);
+          PR.applyTheme(s.theme);
+          if (PR.savePrefs) PR.savePrefs("reader", { theme: s.theme });
+        }
+      }
       if (e.target.id === "langSel") s.lang = e.target.value;
       if (e.target.id === "targetSel") s.target = e.target.value;
       return false;
