@@ -111,13 +111,45 @@ def _problems(data: dict) -> list[str]:
     return problems + tex_problems(tex) + table_rows.problems(data["blocks"])
 
 
+def _is_matrix(value) -> bool:
+    return isinstance(value, list) and all(isinstance(row, list) for row in value)
+
+
+def _rows_shape_problem(key: str, orig, got) -> str | None:
+    """研墨：校验补译文返回的表格正文行数和每行格数是否与原文一致。"""
+    if isinstance(orig, str):
+        try:
+            orig = json.loads(orig)
+        except ValueError:
+            orig = None
+    if not (_is_matrix(orig) and _is_matrix(got)):
+        return None
+    if len(got) != len(orig):
+        return f"{key}：表格正文行数不对（应为 {len(orig)} 行，实际 {len(got)} 行），请保持行数和每行格数与原文一致"  # i18n-ok
+    bad = [f"第 {i} 行（应为 {len(o)} 格，实际 {len(r)} 格）" for i, (o, r) in enumerate(zip(orig, got), 1) if len(r) != len(o)]
+    if bad:
+        return f"{key}：表格正文格数不对：{'、'.join(bad[:8])}，请保持每行格数与原文一致"  # i18n-ok
+    return None
+
+
 def _fill_problems(zh: dict, source=None) -> list[str]:
-    # Fill responses use keys instead of blocks; table heads still need math checks.
-    blocks = [{"id": k, "type": "table", "head": v} if k.endswith("#head") else
-              {"id": k, "type": "para", "zh": v}
-              for k, v in zh.items() if isinstance(v, str) or k.endswith("#head")]
-    problems = _problems({"blocks": blocks})
+    # Fill responses use keys instead of blocks; table heads and rows still need math checks.
+    # 研墨：#rows 只做公式检查和形状检查，不走 table_rows.pad/problems 免得改数据或误报
+    blocks = []
+    for k, v in zh.items():
+        if k.endswith("#head"):
+            blocks.append({"id": k, "type": "table", "head": v})
+        elif k.endswith("#rows"):
+            blocks.append({"id": k, "type": "table", "rows": v})
+        elif isinstance(v, str):
+            blocks.append({"id": k, "type": "para", "zh": v})
+    problems, tex = block_problems(blocks)
+    problems = problems + tex_problems(tex)
     for key, value in (source or {}).items():
+        if key.endswith("#rows") and key in zh:
+            shape_err = _rows_shape_problem(key, value, zh[key])
+            if shape_err:
+                problems.append(shape_err)
         problems.extend(footnotes.missing(key, zh.get(key), footnotes.markers(value)))
     return problems
 

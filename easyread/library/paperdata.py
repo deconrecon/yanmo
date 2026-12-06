@@ -6,6 +6,7 @@ import json
 
 from ..translate import codeblocks, sentences
 from ..app.i18n import tr
+from ..app.log import log  # 研墨：记录形状不合的表格正文警告
 from .glossary import merge_glossary
 from .reference_entries import merge_references
 from .store import Workspace, now_iso
@@ -148,6 +149,17 @@ def fill_zh(ws: Workspace, data: dict, pages: list[int], keys: set[str], sents: 
                     raise ValueError(tr("{id}：译文 table.head 必须是二维数组", id=bid))
                 if len(zh) == len(b.get("head", [])):
                     b["head"] = zh
+            elif field == "rows":  # 研墨：校验表格正文形状后再替换，不合则保留英文并记警告
+                orig = b.get("rows")
+                if isinstance(orig, str):
+                    try:
+                        orig = json.loads(orig)
+                    except ValueError:
+                        orig = None
+                if _is_matrix(zh) and _is_matrix(orig) and len(zh) == len(orig) and all(len(r) == len(o) for r, o in zip(zh, orig)):
+                    b["rows"] = zh
+                else:
+                    log.warning("补译文忽略形状不合的表格正文 %s", key)
             elif field.isdigit() and int(field) < len(b.get("items", [])):
                 b["items"][int(field)]["zh"] = str(zh)
                 _set_sents(b["items"][int(field)], (sents or {}).get(key))
@@ -159,7 +171,7 @@ def fill_zh(ws: Workspace, data: dict, pages: list[int], keys: set[str], sents: 
             if (data.get("meta") or {}).get(k):
                 meta[k] = data["meta"][k]
         merge_glossary(paper, data.get("glossary"))
-        missing = [k for k in keys if k not in got and not k.endswith("#head")]  # 表头没译不算漏
+        missing = [k for k in keys if k not in got and not k.endswith(("#head", "#rows"))]  # 研墨：表头和表格正文没返回都不算漏
         left = {by_id[k.partition("#")[0]].get("page") for k in missing if k.partition("#")[0] in by_id}
         translation = paper.setdefault("translation", {})
         completed = set(pages) - left

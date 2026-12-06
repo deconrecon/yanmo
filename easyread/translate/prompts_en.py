@@ -4,11 +4,16 @@
 from __future__ import annotations
 
 import json
+import re
 
 from . import langs
 from .prompts import MATH_RULES, TABLE_NOTES, _context, _page_texts, peek_note, rules
+from .sentences import MATH_SPANS  # 研墨：过滤表格单元格里的公式
 from ..library.store import Workspace
 from ..pdf import links
+
+# 研墨：表格单元格里的引用/脚注编号（如 [12]、[1, 2]、[12-15]、[^1]）
+_TABLE_CITE_RE = re.compile(r"\[\^?\d+(?:\s*[,–\-]\s*\d+)*\]")
 
 RULES_EN = """整理要求（不翻译）：
 - 材料是用户提供的论文，本任务用于用户本人的学术阅读、学习与引用。按要求完整整理提供的内容并保留结构，不要用摘要或概述代替逐块原文。
@@ -58,8 +63,40 @@ def structure(ws: Workspace, pages: list[int], engine: str, next_head: str, skip
             f"{_context(ws, pages, skip_head=skip_head)}\n\n{RULES_EN}\n\n{SCHEMA_EN}\n\n" + _page_texts(ws, pages) + look)
 
 
+def _parse_rows(raw) -> list[list] | None:
+    """研墨：读取表格 rows（兼容字符串形式的 JSON），返回非空二维数组或 None。"""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    if isinstance(raw, list) and raw and all(isinstance(r, list) for r in raw):
+        return raw
+    return None
+
+
+def _cell_has_text(cell) -> bool:
+    """研墨：去掉公式、引用编号、数字和符号后，仍含至少两个连续字母的单元格才需要翻译。"""
+    if not isinstance(cell, str):
+        return False
+    plain = _TABLE_CITE_RE.sub(" ", MATH_SPANS.sub(" ", cell))
+    run = 0
+    for ch in plain:
+        if ch.isalpha():
+            run += 1
+            if run >= 2:
+                return True
+        else:
+            run = 0
+    return False
+
+
+def _rows_have_text(rows: list[list]) -> bool:
+    return any(_cell_has_text(cell) for row in rows for cell in row)
+
+
 def todo(blocks: list[dict]) -> dict[str, object]:
-    """这些块里还没有中文的地方：{键: 英文}。键同页面：块 id、id#caption、id#image（图内文字）、id#序号、id#head（表头）。"""
+    """这些块里还没有中文的地方：{键: 英文}。键同页面：块 id、id#caption、id#image（图内文字）、id#序号、id#head（表头）、id#rows（表格正文）。"""
     out: dict[str, object] = {}
     for b in blocks:
         t = b.get("type")
@@ -73,6 +110,10 @@ def todo(blocks: list[dict]) -> dict[str, object]:
             out[f"{b['id']}#caption"] = b["caption_en"]
             if t == "table" and b.get("head"):
                 out[f"{b['id']}#head"] = b["head"]
+            if t == "table":  # 研墨：含文字格的表格正文随表注、表头一起补译
+                rows = _parse_rows(b.get("rows"))
+                if rows and _rows_have_text(rows):
+                    out[f"{b['id']}#rows"] = rows
         if t == "figure" and b.get("image_en") and not b.get("image_zh"):
             out[f"{b['id']}#image"] = b["image_en"]
     return out
@@ -91,6 +132,8 @@ def fill(ws: Workspace, pages: list[int], items: dict[str, object]) -> str:
     return (f"你在把一篇学术论文译成{name}。原文已经整理成块，这次只翻译第 {', '.join(map(str, pages))} 页上下面这些键对应的文字。\n\n"
             f"{_context(ws, pages, new_blocks=False)}\n\n{rules(target)}\n"
             f"- 表头（键以 #head 结尾）是二维数组：保持行列数不变，把文字译成{name}，数字和符号原样。\n"
+            + (f"- 表格正文（键以 #rows 结尾）是二维数组：保持行数和每行格数不变；把文字格译成{name}；数字、符号、公式、引用编号、人名、模型名、数据集名原样；空格保持空。\n"
+               if any(k.endswith("#rows") for k in items) else "")  # 研墨：本批有表格正文时才加这条规则
             + (f"- 英文里的 ‖ 是句子分界：译文在对应的句子交界处也插 ‖，个数和这条英文的一样。两句英文在{name}里要合成一句时，也在合并后最接近的位置插上。\n"
                if any(isinstance(v, str) and "‖" in v for v in items.values()) else "") + "\n"
             "只输出紧凑 JSON，不加缩进。没有新术语或核对项时省略对应的可选数组。\n{\n" + meta +

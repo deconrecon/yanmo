@@ -11,6 +11,7 @@ import itertools
 import json
 import math
 import re
+import unicodedata
 import zipfile
 from html.parser import HTMLParser
 
@@ -48,6 +49,16 @@ _BR_TAG_RE = re.compile(r"<br\s*/?>", re.I)
 _LEAD_FOOT_SUP_RE = re.compile(r"^\s*<sup\b[^>]*>([^<]{1,16})</sup>\s*(.*)$", re.S | re.I)
 
 _DISCARD_TYPES = ("header", "footer", "page_number", "aside_text", "discarded")
+
+_EMAIL_RE = re.compile(r"(?:[A-Za-z0-9._%+\-]+|\{[^}\n]{1,200}\})@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+_CAP_START_RE = re.compile(r"^\s*(?:\*{0,2})(?:(?:Figure|Fig\.?|Table|Tab\.?)\s+|(?:图|圖|表)\s*)[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*\b", re.I)  # i18n-ok
+_CAP_MID_RE = re.compile(r"(?:^|\s)((?:\*{0,2})(?:(?:Figure|Fig\.?|Table|Tab\.?)\s+|(?:图|圖|表)\s*)[A-Za-z]?\d+(?:\.[A-Za-z0-9]+)*(?:\*{0,2})(?:\s*[.:：—–]|$))", re.I)  # i18n-ok
+_BULLET_PARA_RE = re.compile(r"^\s*(?:[•·▪◦]\s*|–\s+)(.+)$", re.S)
+_TRAIL_FOOT_RE = re.compile(r"(?:\[\^[^\]\s]{1,8}\]|[*⁰¹²³⁴⁵⁶⁷⁸⁹∗†‡§¶]+)\s*$")
+_TRAIL_WRAP_RE = re.compile(r"[\"'”’»」』)\]\}]+\s*$")
+_AUTHOR_SPLIT_RE = re.compile(r"(?:[,;，；、\n]|\s+and\s+|\s*&\s*)", re.I)
+_AUTHOR_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v", "phd", "md"}
+_FOOT_SYM_RE = re.compile(r"[∗†‡§¶⁰¹²³⁴⁵⁶⁷⁸⁹]+")
 
 
 class ParseFormatError(RuntimeError):
@@ -899,6 +910,380 @@ def _is_appendix_heading(text: str) -> bool:
 
 # ---------- 统一条目 -> 研墨块 ----------
 
+def _fold_diacritics(text: str) -> str:
+    """去掉拉丁字母重音并折叠 Ł/ł，便于标题和作者名比对。"""
+    s = unicodedata.normalize("NFD", text)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return s.replace("Ł", "L").replace("ł", "l")
+
+
+def _norm_compact(text: str) -> str:
+    """只保留小写字母和十进制数字，忽略大小写、空白、标点与上标符号。"""
+    plain = _fold_diacritics(xrefs.plain(str(text or "")))
+    out: list[str] = []
+    for ch in plain:
+        cat = unicodedata.category(ch)
+        if cat.startswith("L") or cat == "Nd":
+            out.append(ch.lower())
+    return "".join(out)
+
+
+def _norm_words(text: str) -> str:
+    """只保留小写字母和十进制数字，其余分隔成单空格。"""
+    plain = _fold_diacritics(xrefs.plain(str(text or "")))
+    out: list[str] = []
+    prev_space = True
+    for ch in plain:
+        cat = unicodedata.category(ch)
+        if cat.startswith("L") or cat == "Nd":
+            out.append(ch.lower())
+            prev_space = False
+        elif not prev_space:
+            out.append(" ")
+            prev_space = True
+    return "".join(out).strip()
+
+
+def _word_count(text: str) -> int:
+    """统计含字母或数字的词数，忽略孤立标点符号。"""
+    return sum(1 for tok in str(text or "").split() if any(ch.isalnum() for ch in tok))
+
+
+def _author_match_terms(authors_raw: object) -> list[str]:
+    """从 meta.authors 提取用于第 1 页过滤的作者全名与 3 个字母以上的姓。"""
+    if not authors_raw:
+        return []
+    raw_list: list[str] = []
+    if isinstance(authors_raw, list):
+        for x in authors_raw:
+            s = str(x or "").strip()
+            if s:
+                raw_list.extend(_AUTHOR_SPLIT_RE.split(s))
+    else:
+        raw_list = _AUTHOR_SPLIT_RE.split(str(authors_raw))
+
+    terms: list[str] = []
+    seen: set[str] = set()
+    for part in raw_list:
+        name = re.sub(r"\bet\s+al\.?", "", part, flags=re.I)
+        name = _FOOT_SYM_RE.sub(" ", name)
+        name = " ".join(name.replace("*", " ").split()).strip(" .,:;()")
+        if not name:
+            continue
+        folded_full = " ".join(_fold_diacritics(name).lower().split())
+        if sum(1 for ch in folded_full if unicodedata.category(ch).startswith("L")) >= 2 and folded_full not in seen:
+            seen.add(folded_full)
+            terms.append(folded_full)
+        tokens = [t.strip(".,:;()\"'") for t in name.split() if t.strip(".,:;()\"'")]
+        while len(tokens) > 1 and _fold_diacritics(tokens[-1]).lower().rstrip(".") in _AUTHOR_SUFFIXES:
+            tokens.pop()
+        if len(tokens) >= 2:
+            surname = _fold_diacritics(tokens[-1]).lower()
+            if sum(1 for ch in surname if unicodedata.category(ch).startswith("L")) >= 3 and surname not in seen:
+                seen.add(surname)
+                terms.append(surname)
+    return terms
+
+
+def _matches_author(text: str, terms: list[str]) -> bool:
+    """判断段落文本是否包含任一作者全名或姓氏。"""
+    if not terms:
+        return False
+    plain = _fold_diacritics(xrefs.plain(text))
+    plain = _FOOT_SYM_RE.sub(" ", plain)
+    plain = " ".join(plain.replace("*", " ").split()).lower()
+    if not plain:
+        return False
+    for term in terms:
+        if any("a" <= ch <= "z" for ch in term):
+            if re.search(r"(?<![a-z])" + re.escape(term) + r"(?![a-z])", plain):
+                return True
+        elif term in plain:
+            return True
+    return False
+
+
+def _strip_page1_frontmatter(
+    page_blocks: list[dict],
+    paper_title: str,
+    authors_raw: object,
+) -> list[dict]:
+    """去掉第 1 页首个非标题章节之前的论文标题块以及作者、邮箱段落。"""
+    norm_title = _norm_compact(paper_title)
+    author_terms = _author_match_terms(authors_raw)
+    out: list[dict] = []
+    in_front = True
+
+    for blk in page_blocks:
+        if not in_front:
+            out.append(blk)
+            continue
+        btype = blk.get("type")
+        if btype == "references":
+            in_front = False
+            out.append(blk)
+            continue
+        if btype == "heading":
+            en = str(blk.get("en") or "")
+            num = str(blk.get("num") or "")
+            full = f"{num} {en}".strip()
+            if norm_title and (_norm_compact(en) == norm_title or _norm_compact(full) == norm_title):
+                continue
+            in_front = False
+            out.append(blk)
+            continue
+        if btype == "para" and not blk.get("role"):
+            en = str(blk.get("en") or "")
+            if _EMAIL_RE.search(en):
+                continue
+            if len(en) <= 300 and _matches_author(en, author_terms):
+                continue
+        out.append(blk)
+    return out
+
+
+def _split_caption_prefix(raw_caps) -> tuple[str, str]:
+    """从图、表题注里切出 Figure/Fig./Table N 之前的前缀和真正的题注正文。"""
+    if isinstance(raw_caps, list):
+        seq = raw_caps
+    elif raw_caps:
+        seq = [raw_caps]
+    else:
+        return "", ""
+
+    parts: list[str] = []
+    for x in seq:
+        if isinstance(x, dict):
+            s = str(x.get("content") or x.get("text") or "").strip()
+        else:
+            s = str(x or "").strip()
+        s = clean_inline_html(" ".join(s.split()).strip())
+        if s:
+            parts.append(s)
+    if not parts:
+        return "", ""
+    if _CAP_START_RE.match(parts[0]):
+        return "", " ".join(parts).strip()
+
+    for idx in range(1, len(parts)):
+        if _CAP_START_RE.match(parts[idx]):
+            return " ".join(parts[:idx]).strip(), " ".join(parts[idx:]).strip()
+
+    full = " ".join(parts).strip()
+    m = _CAP_MID_RE.search(full)
+    if m and m.start(1) > 0:
+        return full[:m.start(1)].strip(), full[m.start(1):].strip()
+    return "", full
+
+
+def _find_text_layer_heading(ws: Workspace, page_n: int, prefix: str) -> str | None:
+    """在 extract/page-NNN.txt 中找规范化后是题注前缀开头的标题行。"""
+    txt_file = ws.root / "extract" / f"page-{page_n:03d}.txt"
+    if not txt_file.is_file():
+        return None
+    norm_prefix = _norm_words(prefix)
+    compact_prefix = _norm_compact(prefix)
+    if not norm_prefix:
+        return None
+
+    best_word: tuple[int, str] | None = None
+    best_compact: tuple[int, str] | None = None
+    for raw_line in txt_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or len(line) > 80 or _word_count(line) < 2:
+            continue
+        norm_line = _norm_words(line)
+        if norm_line and norm_prefix.startswith(norm_line):
+            rest = norm_prefix[len(norm_line):]
+            last_word = norm_line.rsplit(" ", 1)[-1]
+            if not rest or rest.startswith(" ") or len(last_word) >= 3:
+                if best_word is None or len(norm_line) > best_word[0]:
+                    best_word = (len(norm_line), line)
+        compact_line = _norm_compact(line)
+        if len(compact_line) >= 8 and compact_prefix.startswith(compact_line):
+            if best_compact is None or len(compact_line) > best_compact[0]:
+                best_compact = (len(compact_line), line)
+    if best_word is not None:
+        return best_word[1]
+    if best_compact is not None:
+        return best_compact[1]
+    return None
+
+
+def _page_has_heading(page_blocks: list[dict], items: list[dict], title: str) -> bool:
+    """判断当前页是否已有同样文字的标题块或标题条目。"""
+    target = _norm_compact(title)
+    if not target:
+        return False
+    for b in page_blocks:
+        if b.get("type") != "heading":
+            continue
+        en = str(b.get("en") or "")
+        full = f"{b.get('num') or ''} {en}".strip()
+        if _norm_compact(en) == target or _norm_compact(full) == target:
+            return True
+    for it in items:
+        if not isinstance(it, dict) or str(it.get("type") or "").lower() != "text":
+            continue
+        try:
+            lvl = int(it.get("text_level") or 0)
+        except (TypeError, ValueError):
+            lvl = 0
+        if lvl <= 0:
+            continue
+        raw = clean_inline_html(" ".join(str(it.get("text") or "").split()).strip())
+        _, cleaned = _split_heading_num(raw)
+        if _norm_compact(raw) == target or _norm_compact(cleaned) == target:
+            return True
+    return False
+
+
+def _emit_caption_prefix(
+    ws: Workspace,
+    page_n: int,
+    prefix: str,
+    page_blocks: list[dict],
+    items: list[dict],
+    seq: dict[str, int],
+    taken: set[str],
+) -> None:
+    """把图、表题注前切出的前缀按文字层匹配结果插成标题块、普通段落或丢弃。"""
+    matched = _find_text_layer_heading(ws, page_n, prefix)
+    if matched:
+        if not _page_has_heading(page_blocks, items, matched):
+            seq["heading"] += 1
+            bid = _unique_id(f"s-p{page_n}-{seq['heading']}", taken)
+            page_blocks.append({"id": bid, "type": "heading", "page": page_n, "level": 1, "num": "", "en": matched})
+        return
+    if _word_count(prefix) >= 4:
+        seq["para"] += 1
+        bid = _unique_id(f"p{page_n}-{seq['para']}", taken)
+        page_blocks.append({"id": bid, "type": "para", "page": page_n, "en": prefix})
+
+
+def _merge_bullet_paras(
+    page_blocks: list[dict],
+    page_n: int,
+    seq: dict[str, int],
+    taken: set[str],
+) -> list[dict]:
+    """把同页连续多条以项目符号开头的普通段落合成一个无序列表块；只有一条时不合。"""
+    out: list[dict] = []
+    run: list[tuple[dict, str]] = []
+
+    def _flush() -> None:
+        if not run:
+            return
+        if len(run) >= 2:
+            seq["list"] += 1
+            bid = _unique_id(f"p{page_n}-l{seq['list']}", taken)
+            out.append({
+                "id": bid,
+                "type": "list",
+                "page": page_n,
+                "ordered": False,
+                "items": [{"en": body} for _, body in run],
+            })
+        else:
+            out.append(run[0][0])
+        run.clear()
+
+    for blk in page_blocks:
+        if blk.get("type") == "para" and not blk.get("role"):
+            en = str(blk.get("en") or "")
+            m = _BULLET_PARA_RE.match(en)
+            if m and m.group(1).strip():
+                run.append((blk, m.group(1).strip()))
+                continue
+        _flush()
+        out.append(blk)
+    _flush()
+    return out
+
+
+def _is_float_or_note(blk: dict) -> bool:
+    """判断块是否为图、表或脚注、表注（跨页段落拼接时跳过）。"""
+    btype = blk.get("type")
+    if btype in ("figure", "table"):
+        return True
+    return btype == "para" and blk.get("role") in ("footnote", "table_note")
+
+
+def _ends_sentence(text: str) -> bool:
+    """判断英文段尾去掉引号、括号、脚注标记后是否以句末标点结束。"""
+    s = text.rstrip()
+    while s:
+        nxt = _TRAIL_FOOT_RE.sub("", s).rstrip()
+        nxt = _TRAIL_WRAP_RE.sub("", nxt).rstrip()
+        if nxt == s:
+            break
+        s = nxt
+    if not s:
+        return True
+    return s[-1] in ".?!:。！？："
+
+
+def _starts_lowercase(text: str) -> bool:
+    """判断文本是否以小写字母开头。"""
+    s = text.lstrip()
+    return bool(s and s[0].islower())
+
+
+def _is_hyphen_break(text: str) -> bool:
+    """判断段尾是否为英文连字符断词。"""
+    return len(text) >= 2 and text[-1] in ("-", "\u00ad") and not text.endswith("--") and text[-2].isalpha()
+
+
+def _join_cross_page_paras(blocks: list[dict], ok_pages: list[int]) -> list[dict]:
+    """把本次处理的相邻页之间被分页、图或脚注隔断的续写段落拼回一段。"""
+    ok_set = set(ok_pages)
+    if len(ok_set) < 2:
+        return blocks
+    work = list(blocks)
+    for page_n in sorted(ok_set, reverse=True):
+        if (page_n + 1) not in ok_set:
+            continue
+        p_idx: int | None = None
+        for i in range(len(work) - 1, -1, -1):
+            if work[i].get("page") != page_n:
+                continue
+            if _is_float_or_note(work[i]):
+                continue
+            p_idx = i
+            break
+        c_idx: int | None = None
+        for i, blk in enumerate(work):
+            if blk.get("page") != page_n + 1:
+                continue
+            if _is_float_or_note(blk):
+                continue
+            c_idx = i
+            break
+        if p_idx is None or c_idx is None:
+            continue
+        p_blk, c_blk = work[p_idx], work[c_idx]
+        if p_blk.get("type") != "para" or c_blk.get("type") != "para":
+            continue
+        p_role = p_blk.get("role") or ""
+        c_role = c_blk.get("role") or ""
+        if p_role not in ("", "abstract") or p_role != c_role:
+            continue
+        p_en = str(p_blk.get("en") or "").rstrip()
+        c_en = str(c_blk.get("en") or "").lstrip()
+        if not p_en or not c_en:
+            continue
+        if p_en.endswith("```") or c_en.startswith("```"):
+            continue
+        if _ends_sentence(p_en) and not _starts_lowercase(c_en):
+            continue
+        if _is_hyphen_break(p_en) and _starts_lowercase(c_en):
+            p_blk["en"] = p_en[:-1] + c_en
+        else:
+            p_blk["en"] = p_en + " " + c_en
+        del work[c_idx]
+    return work
+
+
 def build_blocks(
     ws: Workspace,
     by_page: dict[int, list[dict]],
@@ -938,6 +1323,7 @@ def build_blocks(
         page_refs: list[dict] = []
         seq = {"para": 0, "heading": 0, "math": 0, "table": 0, "figure": 0, "list": 0}
         in_abstract = False
+        first_l1_title = ""
         has_ref_text = any(isinstance(it, dict) and str(it.get("type") or "").lower() == "ref_text" for it in items)
 
         for item in items:
@@ -987,8 +1373,11 @@ def build_blocks(
                         page_blocks.append({"id": bid, "type": "heading", "page": page_n, "level": 1, "num": "", "en": "Abstract"})
                         continue
                     in_abstract = False
-                    if page_n == 1 and text_level == 1 and not meta_out.get("title_en") and not num and len(title_clean) >= 8:
-                        meta_out["title_en"] = xrefs.plain(title_clean)
+                    if page_n == 1 and text_level == 1 and not num:
+                        if not first_l1_title:
+                            first_l1_title = xrefs.plain(title_clean)
+                        if not meta_out.get("title_en") and len(title_clean) >= 8:
+                            meta_out["title_en"] = xrefs.plain(title_clean)
                     is_app = _is_appendix_heading(raw_txt)
                     lvl = 1 if (text_level == 1 or is_app) else 2
                     seq["heading"] += 1
@@ -1065,11 +1454,13 @@ def build_blocks(
 
             elif itype == "table":
                 seq["table"] += 1
-                cap_en = clean_inline_html(_flatten_text_list(item.get("table_caption") or item.get("caption") or []))
+                prefix, cap_en = _split_caption_prefix(item.get("table_caption") or item.get("caption") or [])
                 num = _cap_num(cap_en)
                 body_str = str(item.get("table_body") or item.get("html") or "")
                 head, rows, align = _parse_table_body(body_str)
                 box = _normalize_bbox(item.get("bbox"), pw, ph)
+                if prefix and (head or rows or box):
+                    _emit_caption_prefix(ws, page_n, prefix, page_blocks, items, seq, taken)
                 if head or rows:
                     base = f"tab{num.replace('.', '-')}" if num else f"tab-p{page_n}-{seq['table']}"
                     bid = _unique_id(base, taken)
@@ -1111,7 +1502,11 @@ def build_blocks(
 
             elif itype in ("image", "figure"):
                 seq["figure"] += 1
-                cap_en = clean_inline_html(_flatten_text_list(item.get("image_caption") or item.get("img_caption") or item.get("caption") or []))
+                prefix, cap_en = _split_caption_prefix(
+                    item.get("image_caption") or item.get("img_caption") or item.get("caption") or []
+                )
+                if prefix:
+                    _emit_caption_prefix(ws, page_n, prefix, page_blocks, items, seq, taken)
                 num = _cap_num(cap_en)
                 box = _normalize_bbox(item.get("bbox"), pw, ph)
                 base = f"fig{num.replace('.', '-')}" if num else f"fig-p{page_n}-{seq['figure']}"
@@ -1178,6 +1573,12 @@ def build_blocks(
                     blk["num"] = rm.group(2)
                 page_blocks.append(blk)
 
+        if page_n == 1:
+            paper_meta = paper.get("meta") or {}
+            paper_title = str(paper_meta.get("title_en") or "").strip() or meta_out.get("title_en") or first_l1_title
+            page_blocks = _strip_page1_frontmatter(page_blocks, paper_title, paper_meta.get("authors"))
+        page_blocks = _merge_bullet_paras(page_blocks, page_n, seq, taken)
+
         if not page_blocks and not page_refs and _has_text_to_lose(ws, page_n):
             log.warning("MinerU 第 %s 页未产出有效块，留给内置流程处理", page_n)
             continue
@@ -1185,6 +1586,8 @@ def build_blocks(
         blocks.extend(page_blocks)
         references.extend(page_refs)
         ok_pages.append(page_n)
+
+    blocks = _join_cross_page_paras(blocks, ok_pages)
 
     out: dict = {"blocks": blocks, "references": references}
     if meta_out:

@@ -483,6 +483,256 @@ class MinerUTableAndBlocksTest(unittest.TestCase):
         self.assertEqual(para["en"], "First half, second half.")
         self.assertEqual(data["references"], [{"id": "12", "text": "Smith 2024. A paper.", "page": 1}])
 
+    def test_page1_strips_title_and_authors_keeps_copyright_footnote_and_page2(self):
+        tmp = tempfile.mkdtemp(prefix="yanmo-mineru-front-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ws = _make_paper_ws(Path(tmp), "p_front", 2)
+        ws.update("paper", lambda p: p["meta"].update({"authors": "Alice Example, Bob Sample, Carol Li"}))
+
+        p1 = [
+            {
+                "type": "text",
+                "text_level": 0,
+                "text": "Provided proper attribution is provided, Publisher grants permission to reproduce figures.",
+                "page_idx": 0,
+            },
+            {"type": "text", "text_level": 1, "text": "Fast Sequence Models", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "**Alice Example**∗ Example Lab alice@example.com", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "**Bob N. Sample**<sup>∗</sup> Example University", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "**Carol Li**<sup>∗</sup> Research Institute", "page_idx": 0},
+            {"type": "text", "text_level": 2, "text": "Abstract", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "We propose a simple sequence model.", "page_idx": 0},
+            {"type": "page_footnote", "text": "†Work performed at Example Lab.", "page_idx": 0},
+            {"type": "page_footnote", "text": "<sup>∗</sup>Equal contribution by Alice Example and Bob Sample.", "page_idx": 0},
+        ]
+        p2 = [
+            {
+                "type": "text",
+                "text_level": 0,
+                "text": "Following Alice Example, contact team@example.com for details.",
+                "page_idx": 1,
+            },
+        ]
+        ok, data = mineru_blocks.build_blocks(ws, {1: p1, 2: p2}, [1, 2])
+        self.assertEqual(ok, [1, 2])
+        self.assertEqual(data["meta"]["title_en"], "Fast Sequence Models")
+
+        p1_blocks = [b for b in data["blocks"] if b["page"] == 1]
+        p1_texts = [b.get("en") or "" for b in p1_blocks]
+        self.assertNotIn("Fast Sequence Models", p1_texts)
+        self.assertFalse(any("alice@example.com" in t for t in p1_texts))
+        self.assertFalse(any("Bob N. Sample" in t for t in p1_texts))
+        self.assertFalse(any("Carol Li" in t for t in p1_texts))
+        self.assertTrue(any("Provided proper attribution" in t for t in p1_texts))
+        self.assertTrue(any(b["type"] == "heading" and b["en"] == "Abstract" for b in p1_blocks))
+        self.assertEqual(sum(1 for b in p1_blocks if b.get("role") == "footnote"), 2)
+
+        p2_blocks = [b for b in data["blocks"] if b["page"] == 2]
+        self.assertEqual(len(p2_blocks), 1)
+        self.assertIn("Alice Example", p2_blocks[0]["en"])
+        self.assertIn("team@example.com", p2_blocks[0]["en"])
+
+        # meta.title_en 已有值且大小写/标点略异时也能匹配去掉标题块
+        ws.update("paper", lambda p: p["meta"].update({"title_en": "fast sequence models!"}))
+        _, data2 = mineru_blocks.build_blocks(ws, {1: p1}, [1])
+        self.assertFalse(any(b["type"] == "heading" and b["en"] == "Fast Sequence Models" for b in data2["blocks"]))
+
+    def test_cross_page_para_join_and_non_join_cases(self):
+        tmp = tempfile.mkdtemp(prefix="yanmo-mineru-join-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ws = _make_paper_ws(Path(tmp), "p_join", 4)
+        by_page = {
+            1: [
+                {"type": "text", "text_level": 0, "text": "Attention is computed as a weighted sum", "page_idx": 0},
+            ],
+            2: [
+                {
+                    "type": "image",
+                    "bbox": [0.2, 0.1, 0.8, 0.3],
+                    "image_caption": [{"content": "Figure 2: Attention diagram."}],
+                    "page_idx": 1,
+                },
+                {
+                    "type": "text",
+                    "text_level": 0,
+                    "text": "of the values, where each weight is learned.",
+                    "continues_prev": True,
+                    "page_idx": 1,
+                },
+                {
+                    "type": "text",
+                    "text_level": 0,
+                    "text": "We compute attention in parallel, yielding $d_v$-dimensional",
+                    "page_idx": 1,
+                },
+                {"type": "page_footnote", "text": "<sup>4</sup>Dot products grow with dimension.", "page_idx": 1},
+            ],
+            3: [
+                {"type": "text", "text_level": 0, "text": "output values. These are concatenated.", "page_idx": 2},
+                {"type": "text", "text_level": 0, "text": "We study multi-head atten-", "page_idx": 2},
+            ],
+            4: [
+                {"type": "text", "text_level": 0, "text": "tion layers in detail.", "page_idx": 3},
+            ],
+        }
+        ok, data = mineru_blocks.build_blocks(ws, by_page, [1, 2, 3, 4])
+        self.assertEqual(ok, [1, 2, 3, 4])
+        blks = data["blocks"]
+        self.assertEqual(len(blks), 5)
+        self.assertEqual(blks[0]["page"], 1)
+        self.assertEqual(blks[0]["en"], "Attention is computed as a weighted sum of the values, where each weight is learned.")
+        self.assertNotIn("cont", blks[0])
+        self.assertEqual(blks[1]["type"], "figure")
+        self.assertEqual(blks[1]["id"], "fig2")
+        self.assertEqual(blks[2]["page"], 2)
+        self.assertEqual(
+            blks[2]["en"],
+            "We compute attention in parallel, yielding $d_v$-dimensional output values. These are concatenated.",
+        )
+        # 脚注留在原地，排到拼好的段落后面
+        self.assertEqual(blks[3]["role"], "footnote")
+        self.assertEqual(blks[3]["num"], "4")
+        # 连字符断词去掉连字符直接拼接，第 4 页允许不剩块
+        self.assertEqual(blks[4]["page"], 3)
+        self.assertEqual(blks[4]["en"], "We study multi-head attention layers in detail.")
+        self.assertEqual([b for b in blks if b["page"] == 4], [])
+
+        # 反例：P 以句末标点+引号/脚注标记结尾且 C 大写开头不接；role 不同不接
+        ws2 = _make_paper_ws(Path(tmp), "p_nojoin", 3)
+        no_join = {
+            1: [
+                {"type": "text", "text_level": 2, "text": "Abstract", "page_idx": 0},
+                {"type": "text", "text_level": 0, "text": "This abstract does not end with a period", "page_idx": 0},
+            ],
+            2: [
+                {"type": "text", "text_level": 0, "text": "continuation with different role.", "page_idx": 1},
+                {"type": "text", "text_level": 0, "text": 'This sentence ends inside quotes."[^1]', "page_idx": 1},
+            ],
+            3: [
+                {"type": "text", "text_level": 0, "text": "Next paragraph starts uppercase.", "page_idx": 2},
+            ],
+        }
+        _, data2 = mineru_blocks.build_blocks(ws2, no_join, [1, 2, 3])
+        paras = [b for b in data2["blocks"] if b["type"] == "para"]
+        self.assertEqual(len(paras), 4)
+        self.assertEqual(paras[0]["role"], "abstract")
+        self.assertEqual(paras[0]["en"], "This abstract does not end with a period")
+        self.assertEqual(paras[1]["en"], "continuation with different role.")
+        self.assertEqual(paras[2]["en"], 'This sentence ends inside quotes."[^1]')
+        self.assertEqual(paras[3]["en"], "Next paragraph starts uppercase.")
+
+    def test_caption_prefix_extracts_heading_or_drops_short_noise(self):
+        tmp = tempfile.mkdtemp(prefix="yanmo-mineru-cap-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ws = _make_paper_ws(Path(tmp), "p_cap", 3)
+        (ws.root / "extract" / "page-001.txt").write_text(
+            "Attention Visualizations\nInput-Input Layer5\nFigure 3: An example of long-distance dependencies.\n13\n",
+            encoding="utf-8",
+        )
+        (ws.root / "extract" / "page-003.txt").write_text(
+            "Attention Visualizations\nFigure 5: Another view.\n",
+            encoding="utf-8",
+        )
+        by_page = {
+            1: [
+                {
+                    "type": "image",
+                    "bbox": [0.19, 0.12, 0.82, 0.38],
+                    "image_caption": [
+                        {"bbox": [0.17, 0.09, 0.38, 0.11], "content": "Attention Visualizationsp - p y"},
+                        {"bbox": [0.17, 0.39, 0.82, 0.45], "content": "Figure 3: An example of long-distance dependencies."},
+                    ],
+                    "image_footnote": [],
+                    "page_idx": 0,
+                },
+            ],
+            2: [
+                {
+                    "type": "table",
+                    "bbox": [0.20, 0.20, 0.80, 0.40],
+                    "table_caption": ["Noise x y Table 2: Summary metrics."],
+                    "table_body": "<table><tbody><tr><th>Model</th><th>Score</th></tr><tr><td>A</td><td>90.1</td></tr></tbody></table>",
+                    "page_idx": 1,
+                },
+                {
+                    "type": "image",
+                    "bbox": [0.20, 0.50, 0.80, 0.75],
+                    "image_caption": [
+                        "This introductory sentence explains the error curve below.",
+                        "Fig. 4: Error curve.",
+                    ],
+                    "page_idx": 1,
+                },
+            ],
+            3: [
+                {"type": "text", "text_level": 1, "text": "Attention Visualizations", "page_idx": 2},
+                {
+                    "type": "image",
+                    "bbox": [0.19, 0.12, 0.82, 0.38],
+                    "image_caption": ["Attention Visualizationsp - p y", "Figure 5: Another view."],
+                    "page_idx": 2,
+                },
+            ],
+        }
+        ok, data = mineru_blocks.build_blocks(ws, by_page, [1, 2, 3])
+        self.assertEqual(ok, [1, 2, 3])
+
+        p1_blocks = [b for b in data["blocks"] if b["page"] == 1]
+        self.assertEqual(len(p1_blocks), 2)
+        self.assertEqual(p1_blocks[0]["type"], "heading")
+        self.assertEqual(p1_blocks[0]["level"], 1)
+        self.assertEqual(p1_blocks[0]["num"], "")
+        self.assertEqual(p1_blocks[0]["en"], "Attention Visualizations")
+        self.assertEqual(p1_blocks[1]["type"], "figure")
+        self.assertEqual(p1_blocks[1]["id"], "fig3")
+        self.assertEqual(p1_blocks[1]["num"], "3")
+        self.assertEqual(p1_blocks[1]["caption_en"], "Figure 3: An example of long-distance dependencies.")
+
+        # 第 2 页文字层没有匹配行：短前缀丢掉；至少 4 个词的前缀保留为普通段落
+        p2_blocks = [b for b in data["blocks"] if b["page"] == 2]
+        self.assertEqual([b["type"] for b in p2_blocks], ["table", "para", "figure"])
+        self.assertEqual(p2_blocks[0]["id"], "tab2")
+        self.assertEqual(p2_blocks[0]["num"], "2")
+        self.assertEqual(p2_blocks[0]["caption_en"], "Table 2: Summary metrics.")
+        self.assertEqual(p2_blocks[1]["en"], "This introductory sentence explains the error curve below.")
+        self.assertEqual(p2_blocks[2]["id"], "fig4")
+        self.assertEqual(p2_blocks[2]["num"], "4")
+        self.assertEqual(p2_blocks[2]["caption_en"], "Fig. 4: Error curve.")
+
+        # 第 3 页已有同样文字的标题时不重复插入
+        p3_blocks = [b for b in data["blocks"] if b["page"] == 3]
+        self.assertEqual([b["type"] for b in p3_blocks], ["heading", "figure"])
+        self.assertEqual(p3_blocks[1]["id"], "fig5")
+        self.assertEqual(p3_blocks[1]["num"], "5")
+
+    def test_consecutive_bullet_texts_merge_into_unordered_list(self):
+        tmp = tempfile.mkdtemp(prefix="yanmo-mineru-bul-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ws = _make_paper_ws(Path(tmp), "p_bul", 1)
+        p1 = [
+            {"type": "text", "text_level": 0, "text": "The model uses attention in three ways:", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "• In encoder-decoder layers, queries come from the decoder.", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "• The encoder contains self-attention layers.", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "• Self-attention layers in the decoder are masked.", "page_idx": 0},
+            {"type": "text", "text_level": 2, "text": "3.3 Feed-Forward Networks", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "• Standalone bullet note should stay a paragraph.", "page_idx": 0},
+            {"type": "text", "text_level": 0, "text": "Normal closing paragraph.", "page_idx": 0},
+        ]
+        ok, data = mineru_blocks.build_blocks(ws, {1: p1}, [1])
+        self.assertEqual(ok, [1])
+        blks = data["blocks"]
+        self.assertEqual([b["type"] for b in blks], ["para", "list", "heading", "para", "para"])
+        self.assertFalse(blks[1]["ordered"])
+        self.assertEqual(
+            blks[1]["items"],
+            [
+                {"en": "In encoder-decoder layers, queries come from the decoder."},
+                {"en": "The encoder contains self-attention layers."},
+                {"en": "Self-attention layers in the decoder are masked."},
+            ],
+        )
+        self.assertEqual(blks[3]["en"], "• Standalone bullet note should stay a paragraph.")
+
 
 class MinerUSettingsAndProbeTest(unittest.TestCase):
     def setUp(self):
@@ -660,6 +910,8 @@ class MinerUPipelineTest(unittest.TestCase):
             for k, v in items.items():
                 if k.endswith("#head"):
                     zh[k] = [["模型", "分数", ""], ["", "英德", "英法"]]
+                elif k.endswith("#rows"):  # 表格正文也补译：行名译了，数字原样
+                    zh[k] = [["我们的", "28.4", "41.8"]]
                 else:
                     zh[k] = f"译：{k}"
             return json.dumps({"zh": zh, "meta": {"title_zh": "注意力测试", "short_zh": "注意力测试"}}, ensure_ascii=False)
@@ -678,6 +930,8 @@ class MinerUPipelineTest(unittest.TestCase):
         self.assertEqual(fig["caption_zh"], "译：fig1#caption")
         tab = next(b for b in paper["blocks"] if b["type"] == "table")
         self.assertEqual(tab["caption_zh"], "译：tab1#caption")
+        self.assertEqual(tab["rows"], [["我们的", "28.4", "41.8"]])
+        self.assertIn("tab1#rows", seen_keys)
 
     def test_legacy_file_parse_service(self):
         legacy = _FakeMinerULegacyServer().start()
