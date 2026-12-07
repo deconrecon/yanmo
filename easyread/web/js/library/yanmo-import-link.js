@@ -3,14 +3,14 @@
 (function (PR) {
   "use strict";
   const url = new URL(location.href);
+  if (!url.searchParams.has("import")) return;
   const ref = (url.searchParams.get("import") || "").trim().slice(0, 2000);
-  if (!ref) return;
   url.searchParams.delete("import");
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   let tries = 0;
   (function wait() {
     const L = PR.lib || {};
-    if (L.loadStatus === "ready" || L.loadStatus === "error" || ++tries > 100) return PR.openImport?.(ref);
+    if (L.loadStatus === "ready" || L.loadStatus === "error" || ++tries > 100) return PR.openImport?.(ref || undefined);
     setTimeout(wait, 100);
   })();
 })(window.PR);

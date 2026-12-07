@@ -142,6 +142,8 @@
   }
 
   function openPanel() {
+    if (!btn || !panel) mount();
+    if (!btn || !panel) return;
     M.open = true;
     panel.hidden = false;
     btn.setAttribute("aria-expanded", "true");
@@ -273,6 +275,8 @@
   PR.yanmoTasks = {
     state: M,
     refresh: poll,
+    open: openPanel,
+    close,
     // 结果已经摆在页面上：任务按钮别再提示。finished 是那次运行的结束时间。回答之前是不是已经提示过（页面自己就别再弹一次）
     seen(kind, id, fin) {
       const keys = M.tasks.filter((t) => t.kind === kind && t.id === id && finished(t)).map(runKey);

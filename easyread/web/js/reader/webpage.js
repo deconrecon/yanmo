@@ -35,7 +35,13 @@
     [data-easyread-editor] button { cursor:pointer; border:1px solid #bbb; padding:4px 12px; border-radius:5px; background:#fff; color:#262622 }
     [data-easyread-document]::highlight(reader-find) { background:#f8e6a1 }
     [data-easyread-document]::highlight(reader-find-active) { background:#efad5b }
+    [data-easyread-document]::highlight(ym-yellow) { background-color:rgba(248, 230, 161, .45); text-decoration:underline dashed #d4a52b }
+    [data-easyread-document]::highlight(ym-green) { background-color:rgba(200, 227, 181, .45); text-decoration:underline dashed #73a354 }
+    [data-easyread-document]::highlight(ym-blue) { background-color:rgba(190, 220, 242, .45); text-decoration:underline dashed #5c9dc5 }
+    [data-easyread-document]::highlight(ym-pink) { background-color:rgba(242, 200, 217, .45); text-decoration:underline dashed #c985a0 }
+    [data-easyread-document]::highlight(ym-focus) { background-color:rgba(248, 230, 161, .85) }
   `;
+  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮，底色与 mark.hl 四种一致，加虚线区分
 
   PR.webRect = function (el) {
     if (!loaded || el?.ownerDocument !== doc()) return null;
@@ -46,6 +52,16 @@
   PR.webClearCurrent = () => doc()?.querySelectorAll("[data-easyread-block].current").forEach(el => el.classList.remove("current"));
   PR.webClearSelection = () => selection()?.removeAllRanges();
   PR.webAnnotationRoots = (part, side) => nativeMode && loaded && isWeb() ? rootsFor(part.anchor, side) : null;
+  // 研墨：智能划线按块取 iframe 里的文字容器（未翻译时页面只显示 en，与手动划线保持同一边）
+  PR.webMarkRoots = id => {
+    if (!nativeMode || !loaded || !isWeb()) return null;
+    const b = PR.blockById[id];
+    if (!b) return null;
+    const translated = !!(PR.editOf(id) || b.zh || (b.web_runs || []).some(r => r.zh));
+    const side = translated ? "zh" : "en";
+    const roots = rootsFor(id, side);
+    return roots.length ? { roots, side } : null;
+  };
   PR.webClearMarks = onlyBlock => {
     if (!loaded) return;
     for (const b of S.paper.blocks || []) {
@@ -358,6 +374,7 @@
     if (PR.store.mode === "server") PR.savePrefs("reader", { [preference]: value });
     syncLayout();
     PR.applyReadingLanguage(); PR.applyMarks(); PR.renderMargin();
+    PR.emit?.("web-layout"); // 研墨：切排版后刷新智能划线预览
     if (nativeMode && !loaded) pendingPosition = position;
     else { alignPosition(position); requestAnimationFrame(() => alignPosition(position)); }
     PR.saveProgress();
@@ -381,6 +398,7 @@
       syncLayout();
       frame.addEventListener("load", () => {
         loaded = true; register(); bind(); updateText();
+        PR.emit?.("web-layout"); // 研墨：iframe 就绪后画出智能划线预览
         if (!nativeMode) return;
         if (pendingPosition) { alignPosition(pendingPosition); pendingPosition = null; }
         else if (location.hash.startsWith("#b-")) PR.jumpTo(location.hash.slice(1), { noBack: true, instant: true });

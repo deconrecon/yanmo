@@ -76,7 +76,9 @@
     }
     const ink = PR.$("#inkToggle"), sticker = PR.$("#stickerToggle");
     if (ink) {
-      const inkTip = hint(PR.t("手写"), "inkToggle");
+      const baseTip = hint(PR.t("手写"), "inkToggle");
+      const extraTip = PR.inkBadgeHint?.();
+      const inkTip = extraTip ? baseTip + " · " + extraTip : baseTip;
       ink.title = inkTip;
       ink.setAttribute("aria-label", inkTip);
     }

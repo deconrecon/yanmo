@@ -37,6 +37,26 @@ def blocks():
             {"id": "z1", "type": "para", "en": "SECRET REFERENCE TEXT that must never be sent.", "page": 5}]
 
 
+def web_blocks():
+    return [
+        {"id": "web-0001", "type": "heading", "level": 1, "en": "Why Context Matters", "zh": "为什么上下文重要",
+         "web_runs": [{"id": "web-0001-r1", "en": "Why Context Matters", "zh": "为什么上下文重要"}], "page": 1},
+        {"id": "web-0002", "type": "para",
+         "en": "Long-horizon agents spend most of their budget re-reading earlier context. Keeping working memory small improves both latency and accuracy.",
+         "zh": "长程智能体把大部分预算花在重读之前的上下文上。保持工作记忆精简可以同时提升响应速度和准确率，也能减少模型被过期细节带偏的情况。",
+         "web_runs": [
+             {"id": "web-0002-r1", "en": "Long-horizon agents spend most of their budget re-reading earlier context. ", "zh": "长程智能体把大部分预算花在重读之前的上下文上。"},
+             {"id": "web-0002-r2", "en": "Keeping working memory small improves both latency and accuracy.", "zh": "保持工作记忆精简可以同时提升响应速度和准确率，也能减少模型被过期细节带偏的情况。"},
+         ], "page": 1},
+        {"id": "web-0003", "type": "para",
+         "en": "```\ndef prune_context(messages, limit=8000):\n    return messages[-limit:]\n```", "page": 1},
+        {"id": "web-0004", "type": "para",
+         "en": "We measured a 38% drop in token usage across twenty real coding tasks without losing final pass rate, and recovery after tool errors became noticeably faster.",
+         "web_runs": [{"id": "web-0004-r1", "en": "We measured a 38% drop in token usage across twenty real coding tasks without losing final pass rate, and recovery after tool errors became noticeably faster."}], "page": 1},
+        {"id": "web-0005", "type": "figure", "src": "data:image/png;base64,AA==", "caption_en": "", "page": 1},
+    ]
+
+
 def answer(*marks_):
     return json.dumps({"marks": [dict(zip(("b", "quote", "type", "why"), m)) for m in marks_]})
 
@@ -58,6 +78,16 @@ class TextTest(unittest.TestCase):
         self.assertIn("See Table 2 and the [bold] text.", by["r1"]["text"], "a reverted edit falls back to the paper text")
         self.assertEqual((by["l1#0"]["anchor"], by["l1#0"]["section"]), ("l1", "1.1 Details"))
         self.assertNotIn("SECRET", json.dumps(srcs))
+
+    def test_web_sources_skip_code_blocks_and_use_edits(self):
+        paper = {"meta": {"source_type": "web", "title_en": "Context Engineering"}, "blocks": web_blocks()}
+        reader = {"edits": {"web-0004": {"zh": "我们在二十个真实编码任务上测得 token 用量下降了 38%，最终通过率没有下降。", "at": "x"}}}
+        srcs = marks.sources(paper, reader)
+        self.assertEqual([s["key"] for s in srcs], ["web-0002", "web-0004"], "code blocks and empty captions are skipped")
+        by = {s["key"]: s for s in srcs}
+        self.assertEqual((by["web-0002"]["anchor"], by["web-0002"]["section"]), ("web-0002", "为什么上下文重要"))
+        self.assertEqual(by["web-0004"]["text"], "我们在二十个真实编码任务上测得 token 用量下降了 38%，最终通过率没有下降。")
+        self.assertNotIn("prune_context", json.dumps(srcs))
 
     def test_sections_and_plan(self):
         paper = {"blocks": blocks()}
@@ -122,7 +152,7 @@ class RunTest(unittest.TestCase):
         self.lib = Library(Path(tmp.name) / "library")
         self.paper("attn0001", "Attention Is All You Need")
         self.paper("secret01", "Secret device measurements", tags=["保密项目/器件"])
-        self.paper("web00001", "A blog post", source_type="web")
+        self.paper("web00001", "A blog post", source_type="web", body=web_blocks())
         local_only.set_category(self.lib.root, "保密项目", True)
         self.prompts, self.answers, self.during = [], [], None
         for p in (mock.patch.object(marks, "threading", SimpleNamespace(Thread=SyncThread, Event=threading.Event)),
@@ -137,11 +167,11 @@ class RunTest(unittest.TestCase):
         for d in (marks._running, marks._info, marks._recent):
             self.addCleanup(d.clear)
 
-    def paper(self, pid, title, source_type="", **item):
+    def paper(self, pid, title, source_type="", body=None, **item):
         folder = self.lib.root / pid
         folder.mkdir(parents=True)
         meta = {"title_en": title, **({"source_type": source_type} if source_type else {})}
-        write_json_atomic(folder / "paper.json", {"meta": meta, "blocks": blocks()})
+        write_json_atomic(folder / "paper.json", {"meta": meta, "blocks": blocks() if body is None else body})
         write_json_atomic(folder / "item.json", item)
 
     def fake_run(self, cfg, prompt, cwd, images=None, cancel=None, meter=None):
@@ -231,8 +261,6 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.saved()["run"]["state"], "cancelled")
         self.during = None
 
-        with self.assertRaisesRegex(ValueError, "网页文章"):
-            marks.start(self.lib, "web00001", {})
         with self.assertRaises(ValueError):
             marks.start(self.lib, "attn0001", {"level": "huge"})
         with self.assertRaisesRegex(ValueError, "找不到这一章"):
@@ -254,6 +282,21 @@ class RunTest(unittest.TestCase):
         self.assertEqual([m["id"] for m in panel["models"]], ["ollama"])
         marks.start(self.lib, "secret01", {"model": "neon"})
         self.assertTrue(local_only.is_local(self.prompts[-1][0]), "a cloud pick is swapped for the local model")
+
+    def test_web_article_runs_and_empty_web_article_uses_web_error(self):
+        self.answers += [answer(("b1", "保持工作记忆精简可以同时提升响应速度和准确率", "key", "核心结论"))]
+        view = marks.start(self.lib, "web00001", {"level": "standard", "model": "neon"})
+        self.assertEqual([(i["key"], i["anchor"], i["quote"]) for i in view["items"]],
+                         [("web-0002", "web-0002", "保持工作记忆精简可以同时提升响应速度和准确率")])
+        self.assertNotIn("prune_context", self.prompts[-1][1], "code blocks are not sent to the model")
+        self.assertEqual(self.saved("web00001")["run"]["state"], "done")
+
+        self.paper("webempty", "Code only", source_type="web", body=[
+            {"id": "web-0001", "type": "para", "en": "```\nprint('hello')\n```", "page": 1},
+            {"id": "web-0002", "type": "para", "en": "Too short.", "web_runs": [{"id": "web-0002-r1", "en": "Too short."}], "page": 1},
+        ])
+        with self.assertRaisesRegex(ValueError, "这篇网页文章还没有可读的正文"):
+            marks.start(self.lib, "webempty", {})
 
     def test_panel(self):
         self.cfg["chat"]["tasks"] = {"smart_marks": "neon"}

@@ -56,17 +56,27 @@
     return null;
   }
   const holder = (key) => document.querySelector('#paper .zh[data-key="' + CSS.escape(key) + '"]');
-  /* 条目在正文里的位置：{el, start, end, text}；那一段还没排出来或找不到原话返回 null */
-  function locate(item) {
+  /* 网页排版里从 iframe 取这一块的文字容器和边（未翻译在 en）；论文和研墨风格排版走 #paper */
+  function targetOf(item) {
+    if (PR.webMarkRoots && PR.webContentWindow && PR.webContentWindow()) {
+      const web = PR.webMarkRoots(item.anchor || item.key);
+      return web && web.roots && web.roots.length ? { el: web.roots, side: web.side || "zh" } : null;
+    }
     const el = holder(item.key);
-    if (!el || !PR.fullText) return null;
-    const text = PR.fullText(el);
+    return el ? { el, side: "" } : null;
+  }
+  /* 条目在正文里的位置：{el, side, start, end, text}；那一段还没排出来或找不到原话返回 null */
+  function locate(item) {
+    const target = targetOf(item);
+    if (!target || !PR.fullText) return null;
+    const text = PR.fullText(target.el);
     const at = findIn(text, item.quote, item.prefix);
-    return at ? { el, start: at[0], end: at[1], text } : null;
+    return at ? { el: target.el, side: target.side, start: at[0], end: at[1], text } : null;
   }
   function rangeOf(at) {
     const nodes = PR.anchorTextNodes ? PR.anchorTextNodes(at.el) : [];
-    const r = document.createRange();
+    if (!nodes.length) return null;
+    const r = (nodes[0].ownerDocument || document).createRange();
     let pos = 0, started = false;
     for (const t of nodes) {
       const next = pos + t.data.length;
@@ -78,30 +88,48 @@
   }
 
   /* ---------- 正文里的预览（CSS 高亮，不动正文的 DOM） ---------- */
-  const canPreview = () => typeof Highlight === "function" && typeof CSS !== "undefined" && CSS.highlights;
-  let previewOn = false, focusId = "";
+  let previewOn = false, focusId = "", lastWebWin = null;
+  function previewTargets() {
+    const out = [{ doc: document, css: typeof CSS !== "undefined" ? CSS : null, Highlight: typeof Highlight === "function" ? Highlight : null }];
+    const w = PR.webContentWindow && PR.webContentWindow();
+    if (w && w.document !== document) out.push({ doc: w.document, css: w.CSS, Highlight: w.Highlight, win: w });
+    return out.filter((t) => t.css && t.css.highlights && typeof t.Highlight === "function");
+  }
+  function wipe(css) {
+    if (!css || !css.highlights) return;
+    TYPES.forEach(([, c]) => css.highlights.delete("ym-" + c));
+    css.highlights.delete("ym-focus");
+  }
   function clearPreview() {
-    if (!canPreview()) return;
-    TYPES.forEach(([, c]) => CSS.highlights.delete("ym-" + c));
-    CSS.highlights.delete("ym-focus");
+    for (const t of previewTargets()) wipe(t.css);
+    if (lastWebWin) { wipe(lastWebWin.CSS); lastWebWin = null; }
     previewOn = false;
   }
   function drawPreview() {
-    if (!canPreview()) return;
+    const targets = previewTargets();
     clearPreview();
-    const sets = Object.fromEntries(TYPES.map(([, c]) => [c, []])), focus = [];
+    if (!targets.length) return;
+    const ranges = [];
     for (const item of shown()) {
       const at = locate(item), r = at && rangeOf(at);
       if (!r) continue;
-      sets[COLOR[item.type] || "yellow"].push(r);
-      if (item.id === focusId) focus.push(r.cloneRange());
+      ranges.push({ item, r, doc: (r.startContainer && r.startContainer.ownerDocument) || document });
     }
-    TYPES.forEach(([, c]) => { if (sets[c].length) CSS.highlights.set("ym-" + c, new Highlight(...sets[c])); });
-    if (focus.length) CSS.highlights.set("ym-focus", new Highlight(...focus));
+    for (const t of targets) {
+      const sets = Object.fromEntries(TYPES.map(([, c]) => [c, []])), focus = [];
+      for (const { item, r, doc } of ranges) {
+        if (doc !== t.doc) continue;
+        sets[COLOR[item.type] || "yellow"].push(r);
+        if (item.id === focusId) focus.push(typeof r.cloneRange === "function" ? r.cloneRange() : r);
+      }
+      TYPES.forEach(([, c]) => { if (sets[c].length) t.css.highlights.set("ym-" + c, new t.Highlight(...sets[c])); });
+      if (focus.length) t.css.highlights.set("ym-focus", new t.Highlight(...focus));
+      if (t.win) lastWebWin = t.win;
+    }
     previewOn = true;
   }
   const refreshPreview = PR.debounce ? PR.debounce(() => { if (previewOn) drawPreview(); }, 120) : () => { if (previewOn) drawPreview(); };
-  ["reader", "rendered", "remote"].forEach((ev) => PR.on && PR.on(ev, refreshPreview));
+  ["reader", "rendered", "remote", "web-layout"].forEach((ev) => PR.on && PR.on(ev, refreshPreview));
 
   /* ---------- 画 ---------- */
   function savedModel(models) {
@@ -181,7 +209,6 @@
   }
   function body() {
     if (!M.data) return '<p class="hint">' + (M.error ? esc(M.error) : '<span class="spin"></span> ' + esc(PR.t("正在加载…"))) + "</p>";
-    if (M.data.web) return '<p class="hint">' + esc(PR.t("网页文章暂时不能智能划线。")) + "</p>";
     const busy = running(), items = pending().length;
     const counts = M.data.counts || {};
     const finished = !busy && !items && M.data.run && M.data.run.state === "done" && !M.again;
@@ -255,7 +282,10 @@
       const at = locate(i);
       const note = { id: PR.uid("n"), anchor: i.anchor, key: i.key, kind: "highlight", color: COLOR[i.type] || "yellow", body: why ? i.why || "" : "",
         created: PR.nowIso(), ai: { model: i.model || "", mark: i.id } };
-      if (at) Object.assign(note, { start: at.start, quote: at.text.slice(at.start, at.end), prefix: at.text.slice(Math.max(0, at.start - 32), at.start), suffix: at.text.slice(at.end, at.end + 32) });
+      if (at) {
+        Object.assign(note, { start: at.start, quote: at.text.slice(at.start, at.end), prefix: at.text.slice(Math.max(0, at.start - 32), at.start), suffix: at.text.slice(at.end, at.end + 32) });
+        if (at.side === "en") note.side = "en";
+      }
       else Object.assign(note, { start: 0, quote: i.quote, prefix: i.prefix || "", suffix: i.suffix || "" });
       PR.saveNote(note);
       notes[i.id] = note.id;
@@ -407,5 +437,7 @@
     hidden() { clearPreview(); focusId = ""; },
     settle,
     _findIn: findIn,  // 给测试
+    _locate: locate,
+    _rangeOf: rangeOf,
   };
 })(window.PR);

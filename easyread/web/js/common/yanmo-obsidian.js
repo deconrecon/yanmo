@@ -111,15 +111,6 @@
         throw err;
       }
     };
-
-    if (new URLSearchParams(location.search).get("settings") === "obsidian") {
-      window.addEventListener("load", () => {
-        const url = new URL(location.href);
-        url.searchParams.delete("settings");
-        history.replaceState(null, "", url.pathname + url.search + url.hash);
-        PR.openSettings("obsidian");
-      }, { once: true });
-    }
   }
 
   /* ---------- 导出对话框 ---------- */

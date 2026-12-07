@@ -44,6 +44,20 @@
   background: var(--accent-soft-2); color: var(--accent);
 }
 
+/* 研墨：手写按钮上的笔迹数量角标 */
+#bar #inkToggle { position: relative; }
+#bar #inkToggle .ink-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  font: 600 10.5px/16px var(--ui); font-style: normal;
+  font-variant-numeric: tabular-nums;
+  background: var(--accent-soft-2); color: var(--accent);
+  flex: none;
+}
+#bar #inkToggle[aria-pressed="true"] .ink-badge {
+  background: var(--accent); color: var(--surface);
+}
+
 /* 宽屏默认不显示“⋯”菜单按钮 */
 #bar .yanmo-more { display: none; padding: 0; }
 
@@ -59,6 +73,14 @@
   #bar #inkToggle > span {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap;
+  }
+  #bar #inkToggle .ink-badge {
+    position: absolute; top: 1px; right: -1px;
+    min-width: 14px; height: 14px; padding: 0 3px;
+    font-size: 9.5px; line-height: 14px;
+    background: var(--accent); color: var(--surface);
+    box-shadow: 0 0 0 1.5px var(--bg);
+    pointer-events: none;
   }
 }
 

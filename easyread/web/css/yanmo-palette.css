@@ -1,0 +1,118 @@
+/* 研墨：⌘K / Ctrl+K 命令面板（js/common/yanmo-palette.js） */
+.yp-backdrop {
+  z-index: 110;
+  align-items: start;
+  justify-items: center;
+  padding-top: 18vh;
+}
+.yp-dialog {
+  width: min(640px, 92vw);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+}
+.yp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.yp-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-3);
+  flex: none;
+}
+.yp-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 15px/1.5 var(--ui);
+}
+.yp-input::placeholder {
+  color: var(--ink-3);
+}
+.yp-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.yp-esc {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.yp-list {
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.yp-group {
+  padding: 8px 10px 4px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  letter-spacing: .04em;
+  user-select: none;
+}
+.yp-group:first-child {
+  padding-top: 4px;
+}
+.yp-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.yp-opt.active {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.yp-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yp-opt.active .yp-label {
+  font-weight: 500;
+}
+.yp-hint {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.yp-opt.active .yp-hint {
+  color: var(--ink-2);
+}
+.yp-empty {
+  padding: 24px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+@media (max-width: 540px) {
+  .yp-backdrop {
+    padding-top: 10vh;
+  }
+  .yp-list {
+    max-height: 68vh;
+  }
+}

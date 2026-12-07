@@ -73,13 +73,14 @@
     if (panel.hidden) returnFocus = document.activeElement;
     panel.hidden = false; search(); input.focus(); input.select();
   }
+  PR.openFind = open;  // 研墨：供命令面板调用
   input.oninput = () => { search(); move(1); };
   panel.querySelector("[data-prev]").onclick = () => move(-1);
   panel.querySelector("[data-next]").onclick = () => move(1);
   panel.querySelector("[data-close]").onclick = close;
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !document.querySelector(".dialog-backdrop.open")) { e.preventDefault(); open(); }
-    else if (!panel.hidden && (e.key === "Escape" || (e.key === "Enter" && panel.contains(e.target)))) {
+    else if (!panel.hidden && !document.querySelector(".dialog-backdrop.open") && (e.key === "Escape" || (e.key === "Enter" && panel.contains(e.target)))) {  // 研墨：有对话框打开时不抢 Esc
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.key === "Escape") close(); else move(e.shiftKey ? -1 : 1);
     }

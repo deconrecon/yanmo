@@ -52,14 +52,16 @@ async function load(marks, opts = {}) {
       if (/yanmo-marks$/.test(p)) return Promise.resolve(typeof marks === "function" ? marks() : marks);
       return Promise.resolve({ deep: null, deep_run: null, map: null, map_run: null, models: MODELS, default: "neon", defaults: { deep: "neon", map: "neon" }, local_only: false });
     },
+    ...(opts.pr || {}),
   };
   const sandbox = {
     window: { PR }, PR,
-    document: { addEventListener: (name, fn) => { (doc[name] = doc[name] || []).push(fn); }, visibilityState: "visible", createElement: () => ({}), querySelector: () => null },
+    document: { addEventListener: (name, fn) => { (doc[name] = doc[name] || []).push(fn); }, visibilityState: "visible", createElement: () => ({}), querySelector: () => null, ...(opts.doc || {}) },
     location: { search: opts.search || "", pathname: "/read/attn0001", hash: "" },
     history: { state: null, replaceState() {} },
     localStorage: kept,
-    CSS: { escape: (s) => s },
+    CSS: { escape: (s) => s, ...(opts.css || {}) },
+    ...(opts.Highlight ? { Highlight: opts.Highlight } : {}),
     URLSearchParams, setTimeout: () => 1, clearTimeout() {},
     Date, JSON, Object, Math, isNaN, String, Array, encodeURIComponent,
   };
@@ -81,7 +83,7 @@ async function load(marks, opts = {}) {
     for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
     return state;
   };
-  return { PR, M: PR.yanmoMarks.state, node, toasts, posts, commits, saved, focused, click, press, fire, storage: kept };
+  return { PR, M: PR.yanmoMarks.state, node, toasts, posts, commits, saved, focused, click, press, fire, handlers, storage: kept };
 }
 
 const DATA = { run: null, items: [], counts: { pending: 0, accepted: 0, rejected: 0 }, plan: PLAN, levels: ["concise", "standard", "detailed"], web: false, models: MODELS, default: "neon", local_only: false };
@@ -164,14 +166,117 @@ test("filtering narrows the bulk actions; discarding can be undone", async () =>
   assert.match(r.toasts.at(-1), /已去掉这条 \[撤销\]/);
 });
 
-test("a run in progress shows the part being read; web articles are not supported", async () => {
+test("a run in progress shows the part being read; web articles show the form", async () => {
   const r = await load({ ...DATA, run: { state: "running", done: 2, total: 6, found: 9, model: "Neon", started: "" } });
   assert.match(r.node.innerHTML, /正在划线…第 2\/6 段，已提出 9 条，用 Neon/);
   assert.match(r.node.innerHTML, /data-ym="cancel"/);
   assert.match(r.node.innerHTML, /data-ya-view="marks"[^>]*>智能划线 <span class="spin"/);
   const w = await load({ ...DATA, web: true });
-  assert.match(w.node.innerHTML, /网页文章暂时不能智能划线/);
-  assert.doesNotMatch(w.node.innerHTML, /ymForm/);
+  assert.match(w.node.innerHTML, /id="ymForm"/);
+  assert.doesNotMatch(w.node.innerHTML, /暂时不能智能划线/);
+});
+
+test("web articles locate across iframe runs, preview in iframe CSS.highlights, accept with matching note fields, and jump", async () => {
+  const makeRange = () => ({
+    startContainer: null, startOffset: 0, endContainer: null, endOffset: 0,
+    setStart(n, o) { this.startContainer = n; this.startOffset = o; },
+    setEnd(n, o) { this.endContainer = n; this.endOffset = o; },
+    cloneRange() { return { ...this }; },
+  });
+  class FakeHighlight { constructor(...ranges) { this.ranges = ranges; } }
+  const mainHighlights = new Map(), frameHighlights = new Map();
+  const frameDoc = { createRange: makeRange };
+  let frameWin = { document: frameDoc, CSS: { highlights: frameHighlights }, Highlight: FakeHighlight };
+  const n1 = { data: "长程智能体把大部分预算花在重读之前的上下文上。", ownerDocument: frameDoc };
+  const n2 = { data: "保持工作记忆精简可以同时提升延迟和准确率。", ownerDocument: frameDoc };
+  const enNode = { data: "We measured a 38% drop in token usage across twenty tasks.", ownerDocument: frameDoc };
+  const webRoots = {
+    "web-0002": { roots: [{ nodes: [n1] }, { nodes: [n2] }], side: "zh" },
+    "web-0004": { roots: [{ nodes: [enNode] }], side: "en" },
+  };
+  const webItems = [
+    { id: "wm1", key: "web-0002", anchor: "web-0002", page: 1, section: "为什么上下文重要", quote: "重读之前的上下文上。保持工作记忆精简", prefix: "预算花在", suffix: "可以同时提升", type: "key", why: "核心结论", model: "Neon" },
+    { id: "wm2", key: "web-0004", anchor: "web-0004", page: 1, section: "为什么上下文重要", quote: "38% drop in token usage", prefix: "We measured a ", suffix: " across", type: "method", why: "量化证据", model: "Neon" },
+  ];
+  let remaining = [...webItems];
+  const anchorTextNodes = (root) => (Array.isArray(root) ? root.flatMap((x) => x.nodes) : root.nodes);
+  const fullText = (root) => anchorTextNodes(root).map((t) => t.data).join("");
+  const r = await load({ ...DATA, web: true, items: remaining, counts: { pending: 2, accepted: 0, rejected: 0 } }, {
+    css: { highlights: mainHighlights },
+    Highlight: FakeHighlight,
+    doc: { createRange: makeRange },
+    pr: {
+      anchorTextNodes,
+      fullText,
+      webContentWindow: () => frameWin,
+      webMarkRoots: (id) => (frameWin ? webRoots[id] || null : null),
+    },
+    post: (p, b) => {
+      if (/mark$/.test(p)) { remaining = remaining.filter((i) => !b.ids.includes(i.id)); return { items: remaining }; }
+      return {};
+    },
+  });
+
+  // 定位跨越 iframe 的两个 run，算出和手动划线一致的起点、终点、范围和边
+  const atZh = r.PR.yanmoMarks._locate(webItems[0]);
+  assert.deepEqual(JSON.parse(JSON.stringify({ side: atZh.side, start: atZh.start, end: atZh.end })), { side: "zh", start: 13, end: 31 });
+  const rangeZh = r.PR.yanmoMarks._rangeOf(atZh);
+  assert.equal(rangeZh.startContainer, n1);
+  assert.equal(rangeZh.startOffset, 13);
+  assert.equal(rangeZh.endContainer, n2);
+  assert.equal(rangeZh.endOffset, 8);
+  const atEn = r.PR.yanmoMarks._locate(webItems[1]);
+  assert.deepEqual(JSON.parse(JSON.stringify({ side: atEn.side, start: atEn.start, end: atEn.end })), { side: "en", start: 14, end: 37 });
+
+  // 预览画在 iframe 自己的 CSS.highlights 里，不在主文档
+  assert.equal(frameHighlights.has("ym-yellow"), true);
+  assert.equal(frameHighlights.has("ym-green"), true);
+  assert.equal(mainHighlights.size, 0);
+
+  // 跳到这条调用 PR.jumpTo 并在 iframe 里设 ym-focus
+  await r.click({ ym: "go" }, "wm1");
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1))), ["jump", "b-web-0002"]);
+  assert.equal(frameHighlights.has("ym-focus"), true);
+
+  // 切到研墨风格（webContentWindow 变 null）时仍会清理之前画在 iframe 里的预览，再切回网页排版
+  const savedWin = frameWin;
+  frameWin = null;
+  (r.handlers["web-layout"] || []).forEach((fn) => fn());
+  assert.equal(frameHighlights.size, 0);
+  frameWin = savedWin;
+  (r.handlers["web-layout"] || []).forEach((fn) => fn());
+  assert.equal(frameHighlights.has("ym-yellow"), true);
+
+  // 接受已翻译段落（无 side）和未翻译段落（side: "en"），字段与手动划线一致
+  await r.click({ ym: "accept" }, "wm1");
+  await r.click({ ym: "accept" }, "wm2");
+  assert.deepEqual(JSON.parse(JSON.stringify(r.saved[0])), {
+    id: "n1", anchor: "web-0002", key: "web-0002", kind: "highlight", color: "yellow", body: "",
+    created: "2026-12-04T10:00:00+08:00", ai: { model: "Neon", mark: "wm1" },
+    start: 13, quote: "重读之前的上下文上。保持工作记忆精简", prefix: "长程智能体把大部分预算花在", suffix: "可以同时提升延迟和准确率。",
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(r.saved[1])), {
+    id: "n2", anchor: "web-0004", key: "web-0004", kind: "highlight", color: "green", body: "",
+    created: "2026-12-04T10:00:00+08:00", ai: { model: "Neon", mark: "wm2" },
+    start: 14, quote: "38% drop in token usage", prefix: "We measured a ", suffix: " across twenty tasks.", side: "en",
+  });
+});
+
+test("web preview degrades safely when the iframe lacks CSS Highlight API", async () => {
+  const frameDoc = { createRange: () => ({ setStart() {}, setEnd() {} }) };
+  const node = { data: "这是一段用来测试降级的网页正文内容。", ownerDocument: frameDoc };
+  const webItems = [{ id: "wm1", key: "web-0002", anchor: "web-0002", page: 1, section: "", quote: "用来测试降级的网页正文", prefix: "", suffix: "", type: "key", why: "", model: "Neon" }];
+  const r = await load({ ...DATA, web: true, items: webItems }, {
+    pr: {
+      anchorTextNodes: (root) => (Array.isArray(root) ? root.flatMap((x) => x.nodes) : root.nodes),
+      fullText: (root) => (Array.isArray(root) ? root.flatMap((x) => x.nodes) : root.nodes).map((t) => t.data).join(""),
+      webContentWindow: () => ({ document: frameDoc }),
+      webMarkRoots: () => ({ roots: [{ nodes: [node] }], side: "zh" }),
+    },
+  });
+  await r.click({ ym: "go" }, "wm1");
+  assert.deepEqual(JSON.parse(JSON.stringify(r.posts.at(-1))), ["jump", "b-web-0002"]);
+  r.PR.yanmoMarks.hidden();
 });
 
 test("when the filtered kind runs out the list goes back to all; empty kinds can't be picked", async () => {

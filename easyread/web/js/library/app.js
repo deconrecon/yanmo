@@ -301,7 +301,8 @@
     if (PR.$(".dialog-backdrop.open, dialog[open], #libraryTypePanel:popover-open")) return;
     const rows = PR.$$(".row");
     const idx = rows.findIndex((r) => r.dataset.id === L.selected);
-    if (e.key === "/" || (e.key === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); PR.$("#q").focus(); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;  // 研墨：⌘K / Ctrl+K 改由命令面板接管，/ 仍聚焦搜索框
+    if (e.key === "/") { e.preventDefault(); PR.$("#q").focus(); }
     else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); const r = rows[Math.min(rows.length - 1, idx + 1)]; if (r) { L.select(r.dataset.id); r.scrollIntoView({ block: "nearest" }); } }
     else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); const r = rows[Math.max(0, idx - 1)]; if (r) { L.select(r.dataset.id); r.scrollIntoView({ block: "nearest" }); } }
     else if (e.key === "Enter" && L.selected) L.openReader(L.selected);

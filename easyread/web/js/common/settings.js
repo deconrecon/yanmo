@@ -40,12 +40,21 @@
   });
   const btn = PR.$("#settingsBtn");
   if (btn) btn.onclick = () => PR.openSettings();
-  if (new URLSearchParams(location.search).get("settings") === "chat") {
+  // 研墨：认 ALL_TABS 里任意设置页名，不认识的页名忽略
+  function parseSettingsParam(search) {
+    const raw = new URLSearchParams(search || "").get("settings");
+    if (!raw) return null;
+    return ALL_TABS.some(([k]) => k === raw) ? raw : null;
+  }
+  PR.parseSettingsParam = parseSettingsParam;
+  const initialSettingsTab = parseSettingsParam(location.search);
+  if (initialSettingsTab) {
     window.addEventListener("load", () => {
+      if (!PR.settingsTabs[initialSettingsTab]) return;
       const url = new URL(location.href);
       url.searchParams.delete("settings");
       history.replaceState(null, "", url.pathname + url.search + url.hash);
-      PR.openSettings("chat");
+      PR.openSettings(initialSettingsTab);
     }, { once: true });
   }
 

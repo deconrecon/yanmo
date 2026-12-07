@@ -7,7 +7,7 @@
 发给模型的是读者看到的文字：改过的段落用改过的，有译文用译文，没译的用原文；Markdown 记号（链接、粗体）去掉，公式留着。
 分段调用，段的大小和每段提几条按强度定（精简、标准、详细），开始前面板写明大概要调用几次。可以只划某一章。
 模型给的原话要在那一段里找得到（空白、标点稍有出入也认），找不到的、含公式的、和已有划线重叠的都丢掉。
-仅本地的论文只用本地模型（和 AI 剖析一样，见 analysis._model）。网页文章先不支持（阶段 5 再做）。
+仅本地的论文只用本地模型（和 AI 剖析一样，见 analysis._model）。论文和网页文章都支持。
 
 存在论文目录的 yanmo-marks.json：
   {"run": {state: running|done|error|cancelled, model, level, section, section_label, started, finished, error,
@@ -87,6 +87,7 @@ def sources(paper: dict, reader: dict | None = None) -> list[dict]:
     """[{key, anchor, page, section, section_id, text}]，按文中顺序，到参考文献为止。
     key 和阅读页一样：段落是块 id，列表项是“块 id#序号”，图表是“块 id#caption”。"""
     edits = (reader or {}).get("edits") or {}
+    web = _web(paper)
 
     def shown(key, raw):
         e = edits.get(key)
@@ -102,12 +103,17 @@ def sources(paper: dict, reader: dict | None = None) -> list[dict]:
             continue
         if not bid or kind in ("math", "note"):
             continue
+        if web and kind == "para" and str(b.get("en") or "").lstrip().startswith("```"):
+            continue
         if kind == "list":
             entries = [(f"{bid}#{i}", it.get("zh") or it.get("en")) for i, it in enumerate(b.get("items") or []) if isinstance(it, dict)]
         elif kind in ("table", "figure"):
             entries = [(f"{bid}#caption", b.get("caption_zh") or b.get("caption_en"))]
         else:
-            entries = [(bid, b.get("zh") or b.get("en"))]
+            raw = b.get("zh")
+            if not raw and web and b.get("web_runs"):
+                raw = "".join(str(r.get("zh") or r.get("en") or "") for r in b.get("web_runs") or [] if isinstance(r, dict))
+            entries = [(bid, raw or b.get("en"))]
         for key, raw in entries:
             text = plain(shown(key, raw))
             if len(text) >= 20:
@@ -370,8 +376,6 @@ def start(lib, pid: str, body) -> dict:
     if level not in LEVELS:
         raise ValueError(tr("参数不对"))
     paper = ws.load("paper") or {}
-    if _web(paper):
-        raise ValueError(tr("网页文章暂时不能智能划线"))
     reader = ws.load("reader") or {}
     sid = str(body.get("section") or "")
     sec = next((s for s in sections(paper) if s["id"] == sid), None) if sid else None
@@ -380,7 +384,9 @@ def start(lib, pid: str, body) -> dict:
     srcs = sources(paper, reader)
     part = _in_scope(srcs, sec)
     if sum(len(s["text"]) for s in part) < (60 if sec else 200):
-        raise ValueError(tr("这一部分没有可划的正文") if sec else tr("这篇论文还没有可读的正文（原页还在整理，或者是扫描版），等整理好再来"))
+        if sec:
+            raise ValueError(tr("这一部分没有可划的正文"))
+        raise ValueError(tr("这篇网页文章还没有可读的正文") if _web(paper) else tr("这篇论文还没有可读的正文（原页还在整理，或者是扫描版），等整理好再来"))
     cfg, label = analysis._model(config.load(), body.get("model") or "", ws, TASK)
     parts = chunks(part, level)
     with _lock:

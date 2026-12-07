@@ -30,5 +30,6 @@
   }
 
   btn.onclick = () => PR.menu(btn, LANGS.map(([lang, , name]) => ({ label: (lang === PR.lang ? "✓ " : "") + name, fn: () => choose(lang) })));
+  PR.yanmoSetLang = choose;  // 研墨：供命令面板复用
   PR.yanmoLangs = LANGS;  // 给测试看
 })(window.PR);

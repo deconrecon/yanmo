@@ -78,6 +78,14 @@
       select(ids[(ids.indexOf(active) + step + ids.length) % ids.length]);
     } else if (e.key.toLowerCase() === "w") {
       e.preventDefault(); e.stopImmediatePropagation(); void close(active);
+    } else if (!e.altKey && !e.shiftKey && !e.isComposing && e.key.toLowerCase() === "k" && (!e.currentTarget || e.currentTarget === document)) {
+      // 研墨：焦点在标签栏时按 ⌘K / Ctrl+K，转给当前标签页打开命令面板
+      const win = tabs.get(active)?.frame.contentWindow;
+      if (win?.PR?.yanmoPalette?.toggle) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        win.focus();
+        win.PR.yanmoPalette.toggle();
+      }
     }
   }
   /* 研墨：文献库标签也会走到别的页面（科研看板），回文献库、导入、设置都在这里收口 */
@@ -93,7 +101,7 @@
   }
   function home(url) {
     const p = url.searchParams;
-    if (p.get("import")) return library("import", p.get("import").slice(0, 2000));  // 研墨：yanmo://import 和看板“导入”的链接
+    if (p.has("import")) return library("import", (p.get("import") || "").slice(0, 2000));  // 研墨：yanmo://import、看板“导入”和命令面板导入链接
     if (p.get("settings")) return library("settings", p.get("settings").slice(0, 40));
     select("library");
     const win = tabs.get("library").frame.contentWindow;

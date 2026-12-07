@@ -244,8 +244,10 @@
     active = !active; tools.hidden = !active; layer.classList.toggle("active", active);
     document.getElementById("inkToggle").setAttribute("aria-pressed", String(active));
     if (!active) { finish(); setEraser(false); PR.setLassoMode?.(false); textMode = false; tools.querySelector("[data-ink-text]")?.setAttribute("aria-pressed", "false"); PR.closeStickerPanel?.(); }
+    PR.emit?.("ink-ui", { active, hidden });  // 研墨：通知手写开关和隐藏状态变化
   });
   PR.inkActive = () => active;  // 研墨：快捷键 X、S 只在手写开着时生效（keys.js）
+  PR.inkHidden = () => hidden;  // 研墨：角标提示需要知道笔迹是否已隐藏
   PR.toggleInk = () => document.getElementById("inkToggle")?.click();
   PR.toggleInkEraser = () => {
     if (!active) PR.toggleInk();
@@ -273,7 +275,7 @@
     if (button.hasAttribute("data-ink-erase")) { PR.setStickerMode?.(false); PR.closeStickerPanel?.(); textMode = false; tools.querySelector("[data-ink-text]")?.setAttribute("aria-pressed", "false"); setEraser(true); showEraserSize(true); }
     if (button.hasAttribute("data-ink-lasso")) { setEraser(false); PR.closeStickerPanel?.(); textMode=false; tools.querySelector("[data-ink-text]")?.setAttribute("aria-pressed","false"); PR.setLassoMode?.(!PR.lassoMode); button.setAttribute("aria-pressed",String(!!PR.lassoMode)); }
     if (button.hasAttribute("data-ink-text")) { PR.setLassoMode?.(false); PR.setStickerMode?.(false); PR.closeStickerPanel?.(); setEraser(false); textMode = !textMode; button.setAttribute("aria-pressed", String(textMode)); }
-    if (button.hasAttribute("data-ink-hide")) { hidden = !hidden; button.setAttribute("aria-pressed", String(hidden)); const label = button.querySelector("[data-ink-hide-label]"); if (label) label.textContent = hidden ? PR.t("显示笔迹") : PR.t("隐藏笔迹"); render(); }
+    if (button.hasAttribute("data-ink-hide")) { hidden = !hidden; button.setAttribute("aria-pressed", String(hidden)); const label = button.querySelector("[data-ink-hide-label]"); if (label) label.textContent = hidden ? PR.t("显示笔迹") : PR.t("隐藏笔迹"); render(); PR.emit?.("ink-ui", { active, hidden }); }  // 研墨：通知笔迹隐藏状态变化
     if (button.hasAttribute("data-ink-undo")) PR.inkHistory(false);
     if (button.hasAttribute("data-ink-redo")) PR.inkHistory(true);
   });
@@ -291,7 +293,7 @@
       if (tools.querySelector("[data-eraser-size]")?.hidden === false) { e.preventDefault(); e.stopImmediatePropagation(); showEraserSize(false); tools.querySelector("[data-ink-erase]")?.focus(); return; }
       e.preventDefault(); e.stopImmediatePropagation(); active = false; tools.hidden = true; setEraser(false);
       layer.classList.remove("active"); textMode = false; tools.querySelector("[data-ink-text]")?.setAttribute("aria-pressed", "false"); tools.querySelector("[data-ink-lasso]")?.setAttribute("aria-pressed", "false"); document.getElementById("inkToggle").setAttribute("aria-pressed", "false");
-      finish(); return;
+      finish(); PR.emit?.("ink-ui", { active, hidden }); return;  // 研墨：Esc 关闭手写时同步状态
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key.toLowerCase() === "z" && PR.inkHistory(e.shiftKey)) e.preventDefault();

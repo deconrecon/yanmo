@@ -14,8 +14,7 @@ window.PR = window.PR || {};
     btn.title = dark() ? PR.t("换成浅色") : PR.t("换成深色");
   }
 
-  PR.toggleTheme = function () {
-    const next = dark() ? "light" : "dark";
+  PR.setTheme = function (next) {  // 研墨：按指定值切主题（浅色/深色/跟随系统），命令面板与切换按钮共用
     if (PR.setPref && PR.prefs) PR.setPref("theme", next);  // 阅读页：和 Aa 面板里的主题是同一个设置
     else {
       const p = PR.ls.get("easyread-prefs", {});
@@ -27,6 +26,7 @@ window.PR = window.PR || {};
     }
     PR.$$(".theme-btn").forEach(paint);
   };
+  PR.toggleTheme = function () { PR.setTheme(dark() ? "light" : "dark"); };
 
   /* 放在顶栏的语言 / 阅读设置按钮前面 */
   document.addEventListener("DOMContentLoaded", () => {

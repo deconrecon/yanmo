@@ -346,15 +346,6 @@
         throw err;
       }
     };
-
-    if (new URLSearchParams(location.search).get("settings") === "mineru") {
-      window.addEventListener("load", () => {
-        const url = new URL(location.href);
-        url.searchParams.delete("settings");
-        history.replaceState(null, "", url.pathname + url.search + url.hash);
-        PR.openSettings("mineru");
-      }, { once: true });
-    }
   }
 
   PR.yanmoMineru = { available, validUrl, normalize, formatTestResult, INSTALL_CMDS };
