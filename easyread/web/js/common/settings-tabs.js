@@ -33,7 +33,7 @@
           PR.opt([["auto", PR.t("跟随系统")], ["zh", PR.t("简体中文")], ["zh-Hant", PR.t("繁体中文")], ["en", PR.t("英文")]], s.lang || PR.langChoice) + "</select></label>") +
         (location.protocol === "file:" ? "" : '<label class="field"><span>' + PR.t("默认译文语言") + '</span><select class="input" id="targetSel">' +
           PR.opt([["auto", PR.t("跟随界面语言")]].concat(PR.TARGETS), s.target || PR.targetChoice) + "</select>" +  // 研墨：跟随界面语言
-          '<span class="hint">' + PR.t("每篇只译成一种语言，第一次翻译时定下；之后换界面语言不会重译。英文界面导入时默认读原文、不翻译。") + "</span></label>") + "</div>";
+          '<span class="hint">' + PR.t("每篇只译成一种语言，第一次翻译时定下；之后换界面语言不会重译。") + "</span></label>") + "</div>";
     },
     click(e, s) {
       if (!e.target.closest("[data-type-reset]")) return false;

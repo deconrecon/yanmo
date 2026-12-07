@@ -7,20 +7,27 @@
   let infoPromise = null;
   let activeClose = null;
 
-  function normalizePref(saved) {
-    // 与 library/import.js 的 pref() 保持一致：英文界面首次默认读原文，兼容旧字段
-    const p = Object.assign(
-      { auto: true, scope: "all", from: 1, to: 10 },
-      saved || (PR.lang === "en" ? { after: "read" } : {})
-    );
+  const VALID_AFTER = new Set(["none", "translate", "read"]);
+
+  function defaultAfter(info) {
+    const v = (info && info.importAfter) || (PR.lib && PR.lib.importAfter) || PR.importAfter || "none";
+    return VALID_AFTER.has(v) ? v : "none";
+  }
+
+  function normalizePref(saved, info) {
+    // 统一按配置里的 import_after 决定导入后动作；不再读 localStorage 里的旧 after/auto，也不区分界面语言
+    const clean = saved && typeof saved === "object" ? Object.assign({}, saved) : {};
+    delete clean.after;
+    delete clean.auto;
+    const p = Object.assign({ scope: "all", from: 1, to: 10 }, clean);
     if (p.scope === "first") Object.assign(p, { scope: "range", from: 1, to: p.first || 10 });
-    if (!p.after) p.after = p.auto ? "translate" : "none";
+    p.after = defaultAfter(info);
     return p;
   }
 
-  function readPref() {
+  function readPref(info) {
     const saved = PR.ls ? PR.ls.get("easyread-import", null) : null;
-    return normalizePref(saved);
+    return normalizePref(saved, info);
   }
 
   function targetLabel(code) {
@@ -30,8 +37,8 @@
   }
 
   function summary(rawPref, info) {
-    const p = normalizePref(rawPref === undefined ? readPref() : rawPref);
     const meta = info || {};
+    const p = normalizePref(rawPref === undefined ? readPref(meta) : rawPref, meta);
     const after = meta.engine === "none" ? "none" : p.after;
     const parts = [];
     if (after === "translate") {
@@ -54,8 +61,8 @@
   }
 
   function params(rawPref, info) {
-    const p = normalizePref(rawPref === undefined ? readPref() : rawPref);
     const meta = info || {};
+    const p = normalizePref(rawPref === undefined ? readPref(meta) : rawPref, meta);
     const after = meta.engine === "none" ? "none" : p.after;
     const from = Math.max(1, +p.from || 1), to = Math.max(1, +p.to || from);
     const scope = p.scope === "range" ? "range:" + Math.min(from, to) + "-" + Math.max(from, to) : (p.scope || "all");
@@ -78,6 +85,11 @@
   }
 
   function toastMessage(r, o) {
+    if (r && r.skipped === "same_language") {
+      const code = r.source_lang || (o && o.target) || PR.target || "zh";
+      const lang = PR.targetName ? PR.targetName(code) : targetLabel(code);
+      return PR.t("这篇原文已经是{lang}，没有翻译", { lang });
+    }
     if (r && r.new) {
       if (o && o.read) return PR.t("已导入，后台开始整理原文");
       if (o && o.translate) return PR.t("已导入，后台开始翻译");
@@ -88,23 +100,29 @@
   }
 
   function loadEngineInfo() {
-    if (cachedInfo) return Promise.resolve(cachedInfo);
     if (PR.lib && PR.lib.engine) {
-      cachedInfo = { engine: PR.lib.engine, engineLabel: PR.lib.engineLabel || "" };
+      cachedInfo = { engine: PR.lib.engine, engineLabel: PR.lib.engineLabel || "", importAfter: PR.lib.importAfter || PR.importAfter || "none" };
+      return Promise.resolve(cachedInfo);
+    }
+    if (cachedInfo) {
+      cachedInfo = Object.assign({}, cachedInfo, { importAfter: PR.importAfter || cachedInfo.importAfter || "none" });
       return Promise.resolve(cachedInfo);
     }
     if (!infoPromise) {
       infoPromise = PR.api("/api/library").then((d) => {
         if (d && d.token && !PR.token) PR.token = d.token;
-        cachedInfo = { engine: (d && d.engine) || "", engineLabel: (d && d.engine_label) || "" };
+        const importAfter = (d && d.import_after) || PR.importAfter || "none";
+        if (d && d.import_after) PR.importAfter = d.import_after;
+        cachedInfo = { engine: (d && d.engine) || "", engineLabel: (d && d.engine_label) || "", importAfter };
         return cachedInfo;
       }).catch(() => {
         infoPromise = null;
-        return { engine: "", engineLabel: "" };
+        return { engine: "", engineLabel: "", importAfter: PR.importAfter || "none" };
       });
     }
     return infoPromise;
   }
+  if (PR.on) PR.on("settings-saved", () => { cachedInfo = null; infoPromise = null; });
 
   function openPaper(id) {
     const url = "/read/" + encodeURIComponent(id);
@@ -135,8 +153,12 @@
     const o = opts || {};
     const title = String(o.title || "").trim();
     const esc = PR.esc;
-    const p = readPref();
-    const initialInfo = cachedInfo || (PR.lib && PR.lib.engine ? { engine: PR.lib.engine, engineLabel: PR.lib.engineLabel || "" } : { engine: "", engineLabel: "…" });
+    const initialInfo = cachedInfo
+      ? Object.assign({}, cachedInfo, { importAfter: (PR.lib && PR.lib.importAfter) || PR.importAfter || cachedInfo.importAfter || "none" })
+      : (PR.lib && PR.lib.engine
+        ? { engine: PR.lib.engine, engineLabel: PR.lib.engineLabel || "", importAfter: PR.lib.importAfter || PR.importAfter || "none" }
+        : { engine: "", engineLabel: "…", importAfter: PR.importAfter || "none" });
+    const p = readPref(initialInfo);
 
     const box = PR.el("div", { class: "dialog-backdrop open yqi-backdrop" },
       '<div class="dialog yqi-dialog" role="dialog" aria-modal="true" aria-labelledby="yqiTitle">' +

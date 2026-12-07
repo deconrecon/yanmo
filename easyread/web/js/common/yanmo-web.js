@@ -26,6 +26,8 @@
       open: PR.t("在研墨里打开"), clear: PR.t("清除登录信息"), cleared: PR.t("已清除登录信息"), failed: PR.t("导入失败：{msg}"),
       confirmClear: PR.t("清除这个窗口里所有网站的登录信息？"), notPage: PR.t("先打开一篇文章再导入。"),
       hint: PR.t("在这里登录网站、打开文章，再点“导入这一页”。登录信息只存在这个窗口里，和你的浏览器分开。"),
+      sameLanguage: PR.t("这篇原文已经是{lang}，没有翻译", { lang: "{lang}" }),
+      langZh: PR.t("中文"), langEn: PR.t("英语"), langJa: PR.t("日语"), langKo: PR.t("韩语"),
     };
   }
 
@@ -190,8 +192,11 @@
   async function done(r, o) {
     const L = PR.lib;
     if (L && L.load) { await L.load(); L.select && L.select(r.id); }
-    const msg = r.new ? (o.read ? PR.t("已导入，后台开始整理原文") : o.translate ? PR.t("已导入，后台开始翻译") : PR.t("已导入"))
-      : r.queued ? PR.t("已重新加入准备队列") : PR.t("这篇已经在库里了");
+    const skipped = r.skipped === "same_language"
+      ? PR.t("这篇原文已经是{lang}，没有翻译", { lang: PR.targetName ? PR.targetName(r.source_lang || o.target || PR.target) : (r.source_lang || "") })
+      : "";
+    const msg = skipped || (r.new ? (o.read ? PR.t("已导入，后台开始整理原文") : o.translate ? PR.t("已导入，后台开始翻译") : PR.t("已导入"))
+      : r.queued ? PR.t("已重新加入准备队列") : PR.t("这篇已经在库里了"));
     PR.toast(msg, L && L.openReader ? { label: PR.t("打开"), fn: () => L.openReader(r.id) } : null, 6000);
   }
 

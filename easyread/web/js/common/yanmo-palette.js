@@ -343,7 +343,7 @@
 
   function open() {
     if (!available()) return false;
-    if (isOpen) return true;
+    if (isOpen) { if (inputEl && inputEl.focus) inputEl.focus(); return true; }
     if (otherDialogOpen()) return false;
     prevFocus = document.activeElement || null;
     ensureDom();
@@ -530,7 +530,7 @@
       {
         id: "act-import",
         group: "action",
-        label: () => t("导入论文"),
+        label: () => t("导入论文或网页文章…"),
         keywords: "import pdf arxiv doi url web add 上传 添加 导入",  // i18n-ok 搜索别名
         run: () => (typeof PR.openImport === "function" ? PR.openImport() : goUrl("/?import=")),
       },

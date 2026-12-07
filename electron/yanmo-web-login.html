@@ -69,7 +69,8 @@
     try {
       const r = await api.importPage();
       imported = r.id;
-      say(r.new ? fill(L.imported, { title: r.title }) : (L.exists || ""));
+      const langName = { zh: L.langZh, en: L.langEn, ja: L.langJa, ko: L.langKo }[r.source_lang] || r.source_lang || "";
+      say(r.skipped === "same_language" && L.sameLanguage ? fill(L.sameLanguage, { lang: langName }) : r.new ? fill(L.imported, { title: r.title }) : (L.exists || ""));
       $("open").hidden = false;
     } catch (err) {
       say(fill(L.failed, { msg: String(err && err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "") }), true);

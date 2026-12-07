@@ -455,7 +455,9 @@ test("reader and research pages register only commands available on that page", 
   allBoard.find((x) => x.id === "nav-research-path").run();
   assert.deepEqual(tabsShown, ["path"]);
   allBoard.find((x) => x.id === "settings-obsidian").run();
-  allBoard.find((x) => x.id === "act-import").run();
+  const impCmd = allBoard.find((x) => x.id === "act-import");
+  assert.equal(impCmd.label, "导入论文或网页文章…");
+  impCmd.run();
   assert.deepEqual(boardEnv.navigated, ["/?settings=obsidian", "/?import="]);
 });
 

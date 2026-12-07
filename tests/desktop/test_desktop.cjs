@@ -72,6 +72,7 @@ async function desktop(platform = "darwin", lock = true, ready = true, argv = []
     : name === "./deep-link.cjs" ? require("../../electron/deep-link.cjs")
     : name === "./yanmo-web-login.cjs" ? require("../../electron/yanmo-web-login.cjs")
     : name === "./data-dir.cjs" ? { prepare: async () => null }
+    : name === "./yanmo-backend-port.cjs" ? { startWithPort: async (_dir, startOnce) => startOnce(0) }  // 研墨：端口记忆另有单测，这里固定用 0
     : name === "electron-updater" ? { autoUpdater: {} }
     : name === "./window-state.cjs" ? { options: () => ({ opts: { width: 1440, height: 960 }, maximized: false }), track() {} }
     : require(name);

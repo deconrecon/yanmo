@@ -40,8 +40,10 @@
     [data-easyread-document]::highlight(ym-blue) { background-color:rgba(190, 220, 242, .45); text-decoration:underline dashed #5c9dc5 }
     [data-easyread-document]::highlight(ym-pink) { background-color:rgba(242, 200, 217, .45); text-decoration:underline dashed #c985a0 }
     [data-easyread-document]::highlight(ym-focus) { background-color:rgba(248, 230, 161, .85) }
+    html[data-easyread-document], html[data-easyread-document] body { overscroll-behavior:auto!important; overscroll-behavior-y:auto!important }
+    html[data-easyread-document] { overflow-y:hidden!important }
   `;
-  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮，底色与 mark.hl 四种一致，加虚线区分
+  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮；最后两条覆盖快照自带的 overscroll-behavior 和 html 纵向滚动，把滚轮交回外层页面
 
   PR.webRect = function (el) {
     if (!loaded || el?.ownerDocument !== doc()) return null;
@@ -192,12 +194,107 @@
     renderPins();
     resize(true);
   }
+  // 研墨：量快照里最后一块真正有内容的元素的下沿，裁掉虚拟列表等留下的尾部空白占位
+  const CONTENT_TAGS = new Set(["IMG", "VIDEO", "SVG", "CANVAS", "PICTURE", "IFRAME", "TABLE", "PRE"]);
+  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+  function directTextNodes(el) {
+    if (!("firstChild" in el)) return null;
+    const out = [];
+    for (let n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3 && /\S/.test(n.nodeValue || "")) out.push(n);
+    }
+    return out;
+  }
+  function isLeafElement(el) {
+    return "firstElementChild" in el ? !el.firstElementChild : !el.children?.length;
+  }
+  function measureContentBottom(d) {
+    const root = d.body;
+    if (!root) return 0;
+    const win = frame.contentWindow;
+    const scrollTop = (win && typeof win.scrollY === "number" ? win.scrollY : 0) || d.documentElement.scrollTop || root.scrollTop || 0;
+    const range = typeof d.createRange === "function" ? d.createRange() : null;
+    const getStyle = win && typeof win.getComputedStyle === "function" ? el => win.getComputedStyle(el) : null;
+    const styleCache = new Map();
+    const styleOf = el => {
+      if (!getStyle) return null;
+      if (styleCache.has(el)) return styleCache.get(el);
+      const cs = getStyle(el);
+      styleCache.set(el, cs);
+      return cs;
+    };
+    const FILTER_ACCEPT = 1, FILTER_REJECT = 2;
+    // 研墨：跳过 position:fixed 和 display:none 的整个子树（fixed 元素跟着 iframe 高度走，会让高度每次 resize 越量越大）；
+    // 只对 offsetParent === null 的元素查样式避免逐个调 getComputedStyle，display:contents（如原文 en 容器）照常往下走
+    const skipSubtree = el => {
+      const tag = (el.tagName || "").toUpperCase();
+      if (SKIP_TAGS.has(tag) || el.hidden) return true;
+      if (el !== root && el.offsetParent === null) {
+        const cs = styleOf(el);
+        if (cs && (cs.position === "fixed" || cs.display === "none")) return true;
+      }
+      return false;
+    };
+    const candidates = [];
+    const check = el => {
+      const tag = (el.tagName || "").toUpperCase();
+      if (SKIP_TAGS.has(tag) || el.hidden) return;
+      if (CONTENT_TAGS.has(tag)) {
+        const r = el.getBoundingClientRect?.();
+        if (r && r.width > 0 && r.height > 0 && r.bottom + scrollTop > 0) candidates.push({ el, bottom: r.bottom + scrollTop });
+        return;
+      }
+      const texts = directTextNodes(el);
+      const leaf = isLeafElement(el);
+      if (texts ? !texts.length : !(leaf && /\S/.test(el.textContent || ""))) return;
+      if (leaf) {
+        let r = el.getBoundingClientRect?.();
+        // display:contents（如未翻译或原文模式下的 en 容器）自身盒为 0，用 Range 量实际文字
+        if ((!r || r.width <= 0 || r.height <= 0) && range) {
+          try { range.selectNodeContents(el); r = range.getBoundingClientRect(); } catch (_) { r = null; }
+        }
+        if (r && r.width > 0 && r.height > 0 && r.bottom + scrollTop > 0) candidates.push({ el, bottom: r.bottom + scrollTop });
+      } else if (range && texts) {
+        for (const node of texts) {
+          let r;
+          try { range.selectNode(node); r = range.getBoundingClientRect(); } catch (_) { r = null; }
+          if (r && r.width > 0 && r.height > 0 && r.bottom + scrollTop > 0) candidates.push({ el, bottom: r.bottom + scrollTop });
+        }
+      }
+    };
+    if (typeof d.createTreeWalker === "function") {
+      const walker = d.createTreeWalker(root, 1, {
+        acceptNode: el => (skipSubtree(el) ? FILTER_REJECT : FILTER_ACCEPT),
+      });
+      check(root);
+      for (let el = walker.nextNode(); el; el = walker.nextNode()) check(el);
+    } else if (typeof root.querySelectorAll === "function") {
+      const rejected = new Set();
+      check(root);
+      root.querySelectorAll("*").forEach(el => {
+        if (rejected.has(el.parentElement) || skipSubtree(el)) { rejected.add(el); return; }
+        check(el);
+      });
+    }
+    // 从最靠下的候选开始查样式，避免对大文档的每个元素都调 getComputedStyle
+    candidates.sort((a, b) => b.bottom - a.bottom);
+    for (const item of candidates) {
+      const cs = styleOf(item.el);
+      if (cs && (cs.position === "fixed" || cs.display === "none" || cs.visibility === "hidden")) continue;
+      return item.bottom;
+    }
+    return 0;
+  }
   function resize(shrink = false) {
     if (!nativeMode || !loaded || resizing) return;
     resizing = true;
     const parentScroll = scrollY;
     if (shrink) frame.style.height = "1px";
-    const height = Math.max(500, doc().documentElement.scrollHeight);
+    const d = doc();
+    const scrollHeight = d.documentElement.scrollHeight;
+    // 研墨：取 scrollHeight 与内容下沿 + 48 的较小值（不低于 500），去掉虚拟列表尾部空白
+    const bottom = measureContentBottom(d);
+    const height = Math.max(500, bottom > 0 ? Math.min(scrollHeight, Math.ceil(bottom) + 48) : scrollHeight);
     if (frame.style.height !== height + "px") frame.style.height = height + "px";
     // Shrinking the frame for measurement must not clamp the outer page to its top.
     if (shrink) { frame.getBoundingClientRect(); window.scrollTo({ top: parentScroll, behavior: "instant" }); }
@@ -252,7 +349,14 @@
       if (copy.tagName === "LINK") copy.href = katexStyle.href;
       d.head.append(copy);
     }
-    const style = d.createElement("style"); style.textContent = FRAME_STYLE; d.head.append(style);
+    // 研墨：带标记加在 head 末尾，重复加载时不重复注入
+    const head = d.head || d.documentElement;
+    if (head && !d.querySelector?.("style[data-easyread-style]")) {
+      const style = d.createElement("style");
+      style.dataset.easyreadStyle = "1";
+      style.textContent = FRAME_STYLE;
+      head.append(style);
+    }
     const showSelection = PR.debounce(() => {
       if (dirty && !selection()?.toString()) updateText();
       PR.showSelectionBar();

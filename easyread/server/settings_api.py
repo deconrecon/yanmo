@@ -30,6 +30,8 @@ def save_config(patch: dict) -> dict:
         raise ValueError(tr("同时翻译的论文数必须是 1 到 4 的整数"))
     if "target" in patch:
         patch["target"] = langs.setting(patch["target"])  # 研墨：“跟随界面语言”存 auto
+    if "import_after" in patch:
+        patch["import_after"] = config.valid_import_after(patch["import_after"])  # 研墨：导入后默认动作，非法值回 none
     if isinstance(patch.get("openai"), dict):
         patch["openai"] = config.with_key(patch["openai"])
     if "figure_images" in patch:

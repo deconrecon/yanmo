@@ -154,7 +154,8 @@ function registerWebLogin({ electron, ipcMain, trustedWindow, getBackendUrl, ope
     if (typeof html !== "string" || !html) throw new Error(state.labels.notPage || "Open an article first.");
     const info = await backend("GET", "/api/library");
     const result = await backend("POST", "/api/yanmo/web/page", Object.assign({}, state.options, { url, html }), info.token);
-    return { id: result.id, new: !!result.new, title: wc.getTitle() };
+    return Object.assign({ id: result.id, new: !!result.new, title: wc.getTitle() },  // 研墨：原文已是目标语言时带上说明
+      result.skipped ? { skipped: result.skipped, source_lang: result.source_lang || "" } : {});
   }
 
   const fromBar = event => {

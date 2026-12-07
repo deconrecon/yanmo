@@ -61,7 +61,7 @@ class Jobs:
 
     def enqueue(self, ws: Workspace, pages: list[int] | None = None, translate_after: bool = True, scope: str | None = None,
                 read: bool = False, model: str = "", confirmed: bool = False, target: str = "", cap_check: bool = False,
-                translation_extra: str = ""):
+                translation_extra: str = "", from_import: bool = False):
         """pages=None：按 scope（all / body / range:A-B / first:N）翻译还没译的页。
         read：只读原文，用模型把页整理成段落、公式、表格，不翻译；之后再翻译时就地补中文。
         model：用“问 AI”名单里的哪个模型（导入时选的）；空着用设置里的翻译引擎。
@@ -75,7 +75,10 @@ class Jobs:
             job.update(type="read" if read and translate_after else "translate" if translate_after else "prepare",
                        state="queued", message=tr("排队中"), pages=pages, scope=scope or "all", translate=translate_after, read=read, model=model or "",
                        confirmed=confirmed is True, target=target, cap_check=cap_check is True, translation_extra=translation_extra,
+                       from_import=from_import is True,  # 研墨：区分导入触发与手动点翻译
                        done=0, total=0, error="", failed={}, updated=now_iso(), usage={})
+            job.pop("skipped", None)  # 研墨：新任务清掉旧的同语言跳过标记
+            job.pop("source_lang", None)
             # Explicit page requests can intentionally retranslate a completed page.
             # Its revision changes in the same paper.json write as the new translation.
             job.pop("retranslate_revisions", None)
@@ -241,6 +244,16 @@ class Jobs:
         if not job.get("translate") or cfg.get("engine") == "none":
             self._write(ws, state="done", message=tr("已导入（没有可用的模型，先放原页）") if read else tr("已导入（未开启自动翻译）") if job.get("translate") else tr("已导入"))
             return
+        if job.get("from_import") and not read:  # 研墨：导入选翻译且原文已是目标语言时跳过翻译（手动点翻译不拦）
+            from ..yanmo import source_lang
+            skipped, src, note = source_lang.skip_if_same(ws, job.get("target") or None)  # 没指定时按论文记的语言（导入框选的已记进论文）
+            if skipped:
+                try:
+                    translate.journal(ws, note)
+                except OSError:
+                    pass
+                self._write(ws, type="prepare", state="done", translate=False, message=note, skipped="same_language", source_lang=src)
+                return
         paper = ws.load("paper")
         all_pages = [p["n"] for p in paper["meta"]["pages"]]
         tl = paper.get("translation", {})

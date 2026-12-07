@@ -223,3 +223,38 @@ test("entering a short PDF region from either direction keeps the whole highligh
     assert.ok(Math.abs(highlightTop + 50 - scroller.clientHeight / 2) <= 25);
   }
 });
+
+// 研墨：扫描件文字块在 layout.json 里没有条目时，不报错、不画框，点它仍能跳到 block.page
+test("scanned blocks without layout entries jump to their page without drawing boxes or throwing", () => {
+  const r = reader();
+  r.PR.blockById.fig1 = { page: 1 };
+  r.PR.blockById.refs = {};
+  r.PR.state.layout.fig1 = { page: 1, box: [0.1, 0.2, 0.9, 0.5], src: "manual" };
+
+  r.PR.openPage(2, "second");
+  assert.equal(r.node(".pv-label").textContent, "第 2 / 2 页");
+  assert.equal(r.node(".pv-hl").children.length, 0);
+
+  const page1Hl = r.node(".pv-scroll").children[0].children[1];
+  let page1On = false;
+  page1Hl.classList = {
+    add(c) { if (c === "on") page1On = true; },
+    remove(c) { if (c === "on") page1On = false; },
+    toggle(c, on) { if (c === "on") page1On = !!on; },
+    contains(c) { return c === "on" && page1On; },
+  };
+
+  r.PR.openPage(1, "fig1");
+  assert.equal(r.node(".pv-label").textContent, "第 1 / 2 页");
+  assert.equal(page1Hl.children.length, 1);
+  assert.equal(page1On, true);
+
+  r.PR.syncPage(true, "second");
+  assert.equal(r.node(".pv-label").textContent, "第 2 / 2 页");
+  assert.equal(page1On, false);
+  assert.equal(r.node(".pv-hl").children.length, 0);
+
+  // 既无 layout 又无 page 的块（如合成参考文献标题）只清框不报错
+  r.PR.syncPage(true, "refs");
+  assert.equal(r.node(".pv-label").textContent, "第 2 / 2 页");
+});

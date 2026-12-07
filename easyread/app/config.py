@@ -23,11 +23,14 @@ CONFIG_PATH = HOME / "config.json"
 LOG_PATH = HOME / "easyread.log"
 SERVER_INFO = HOME / ".server.json"
 
+IMPORT_AFTER = ("none", "translate", "read")  # 研墨：导入后默认动作的合法取值
+
 DEFAULTS = {
     "library_dir": str(HOME / "library"),
     "port": 8765,
     "engine": "claude",          # claude | codex | codebuddy | grok | agy | cursor（本机 CLI 无头）| openai（任意 OpenAI 兼容接口）| none
     "auto_translate": True,      # 导入后自动开始翻译
+    "import_after": "none",      # 研墨：导入后默认动作（none 先不处理 / translate 翻译 / read 读英文原文）
     "target": os.environ.get("EASYREAD_TARGET") or "auto",  # 译文语言，见 langs.py；环境变量只改默认值，设置里选的仍然优先。研墨：默认跟随界面语言
     "translation_instructions": "",
     "translation_prompt": None,
@@ -79,8 +82,14 @@ def _saved() -> dict:
     return raw
 
 
+def valid_import_after(value) -> str:
+    """研墨：校验导入后默认动作，非法值回到先不处理。"""
+    return value if value in IMPORT_AFTER else "none"
+
+
 def load() -> dict:
     cfg = _merge(DEFAULTS, _saved())
+    cfg["import_after"] = valid_import_after(cfg.get("import_after"))  # 研墨：手改配置写错时回到默认
     lib = os.environ.get("EASYREAD_LIBRARY") or os.environ.get("COREAD_LIBRARY")
     if lib:  # 测试或多库时临时指定文献库
         cfg["library_dir"] = lib

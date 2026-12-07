@@ -95,6 +95,7 @@ function setupQuickImport(opts = {}) {
   const PR = {
     lang: opts.lang || "zh",
     target: opts.target || "zh",
+    importAfter: opts.importAfter || "none",
     TARGETS: [["zh", "简体中文"], ["zh-Hant", "繁体中文"], ["en", "英语"]],
     targetName: (c) => ({ zh: "中文", "zh-Hant": "繁体中文", en: "英语" }[c] || "中文"),
     t: (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : "{" + k + "}")) : String(s)),
@@ -109,7 +110,7 @@ function setupQuickImport(opts = {}) {
       apiCalls.push({ url, req });
       if (opts.api) return Promise.resolve().then(() => opts.api(url, req));
       if (url === "/api/library") {
-        return Promise.resolve(opts.library || { engine: "agy", engine_label: "Gemini 4 Neon · High", token: "tok-test" });
+        return Promise.resolve(opts.library || { engine: "agy", engine_label: "Gemini 4 Neon · High", import_after: opts.importAfter || "none", token: "tok-test" });
       }
       if (url === "/api/import-url") {
         if (opts.importError) return Promise.reject(opts.importError);
@@ -161,28 +162,30 @@ function setupQuickImport(opts = {}) {
 test("summary formats translate, read, none, scopes, target language, and disabled engine", () => {
   const { PR } = setupQuickImport();
   const s = PR.yanmoQuickImport.summary;
-  const info = { engine: "agy", engineLabel: "Gemini 4 Neon · High" };
+  const info = { engine: "agy", engineLabel: "Gemini 4 Neon · High", importAfter: "translate" };
 
-  assert.equal(s({ after: "translate", scope: "all" }, info), "导入后：翻译成简体中文 · 全文 · Gemini 4 Neon · High");
-  assert.equal(s({ after: "translate", scope: "body" }, { engine: "claude", engineLabel: "Claude Sonnet", target: "zh-Hant" }), "导入后：翻译成繁体中文 · 正文 · Claude Sonnet");
-  assert.equal(s({ after: "translate", scope: "range", from: 8, to: 3 }, info), "导入后：翻译成简体中文 · 第 3–8 页 · Gemini 4 Neon · High");
-  assert.equal(s({ after: "translate", scope: "first", first: 5 }, info), "导入后：翻译成简体中文 · 第 1–5 页 · Gemini 4 Neon · High");
-  assert.equal(s({ after: "read", scope: "all" }, info), "导入后：读英文原文 · 全文 · Gemini 4 Neon · High");
-  assert.equal(s({ after: "read", scope: "body" }, info), "导入后：读英文原文 · 正文 · Gemini 4 Neon · High");
-  assert.equal(s({ after: "none", scope: "all" }, info), "导入后：先不处理");
-  assert.equal(s({ auto: false, scope: "all" }, info), "导入后：先不处理");
-  assert.equal(s({ after: "translate", scope: "all" }, { engine: "none", engineLabel: "" }), "导入后：先不处理");
-  assert.equal(s({ after: "translate", scope: "all" }, { engine: "agy", engineLabel: "" }), "导入后：翻译成简体中文 · 全文 · 未设置");
+  assert.equal(s({ scope: "all" }, info), "导入后：翻译成简体中文 · 全文 · Gemini 4 Neon · High");
+  assert.equal(s({ scope: "body" }, { engine: "claude", engineLabel: "Claude Sonnet", target: "zh-Hant", importAfter: "translate" }), "导入后：翻译成繁体中文 · 正文 · Claude Sonnet");
+  assert.equal(s({ scope: "range", from: 8, to: 3 }, info), "导入后：翻译成简体中文 · 第 3–8 页 · Gemini 4 Neon · High");
+  assert.equal(s({ scope: "first", first: 5 }, info), "导入后：翻译成简体中文 · 第 1–5 页 · Gemini 4 Neon · High");
+  assert.equal(s({ scope: "all" }, { engine: "agy", engineLabel: "Gemini 4 Neon · High", importAfter: "read" }), "导入后：读英文原文 · 全文 · Gemini 4 Neon · High");
+  assert.equal(s({ scope: "body" }, { engine: "agy", engineLabel: "Gemini 4 Neon · High", importAfter: "read" }), "导入后：读英文原文 · 正文 · Gemini 4 Neon · High");
+  assert.equal(s({ scope: "all" }, { engine: "agy", engineLabel: "Gemini 4 Neon · High", importAfter: "none" }), "导入后：先不处理");
+  // 忽略 localStorage 残留的 after/auto，默认先不处理
+  assert.equal(s({ after: "translate", auto: true, scope: "all" }, { engine: "agy", engineLabel: "Gemini 4 Neon · High" }), "导入后：先不处理");
+  assert.equal(s({ scope: "all" }, { engine: "none", engineLabel: "", importAfter: "translate" }), "导入后：先不处理");
+  assert.equal(s({ scope: "all" }, { engine: "agy", engineLabel: "", importAfter: "translate" }), "导入后：翻译成简体中文 · 全文 · 未设置");
 
+  // 英文界面也统一按配置（默认先不处理）
   const enEnv = setupQuickImport({ lang: "en" });
-  assert.equal(enEnv.PR.yanmoQuickImport.summary(null, info), "导入后：读英文原文 · 全文 · Gemini 4 Neon · High");
+  assert.equal(enEnv.PR.yanmoQuickImport.summary(null, { engine: "agy", engineLabel: "Gemini 4 Neon · High" }), "导入后：先不处理");
 });
 
 test("params matches closed import dialog opts across modes and disabled engine", () => {
   const { PR } = setupQuickImport({ target: "zh" });
   const p = PR.yanmoQuickImport.params;
 
-  assert.deepEqual(JSON.parse(JSON.stringify(p({ after: "translate", scope: "all", model: "m2" }))), {
+  assert.deepEqual(JSON.parse(JSON.stringify(p({ scope: "all", model: "m2" }, { importAfter: "translate" }))), {
     kind: "auto",
     translate: true,
     read: false,
@@ -194,7 +197,7 @@ test("params matches closed import dialog opts across modes and disabled engine"
     translation_extra: "",
   });
 
-  assert.deepEqual(JSON.parse(JSON.stringify(p({ after: "translate", scope: "range", from: 12, to: 4 }, { target: "zh-Hant" }))), {
+  assert.deepEqual(JSON.parse(JSON.stringify(p({ scope: "range", from: 12, to: 4 }, { target: "zh-Hant", importAfter: "translate" }))), {
     kind: "auto",
     translate: true,
     read: false,
@@ -206,7 +209,7 @@ test("params matches closed import dialog opts across modes and disabled engine"
     translation_extra: "",
   });
 
-  assert.deepEqual(JSON.parse(JSON.stringify(p({ after: "read", scope: "body" }))), {
+  assert.deepEqual(JSON.parse(JSON.stringify(p({ scope: "body" }, { importAfter: "read" }))), {
     kind: "auto",
     translate: true,
     read: true,
@@ -218,7 +221,7 @@ test("params matches closed import dialog opts across modes and disabled engine"
     translation_extra: "",
   });
 
-  assert.deepEqual(JSON.parse(JSON.stringify(p({ after: "none", scope: "all" }))), {
+  assert.deepEqual(JSON.parse(JSON.stringify(p({ after: "translate", scope: "all" }))), {
     kind: "auto",
     translate: false,
     read: false,
@@ -230,7 +233,7 @@ test("params matches closed import dialog opts across modes and disabled engine"
     translation_extra: "",
   });
 
-  assert.deepEqual(JSON.parse(JSON.stringify(p({ after: "translate", scope: "body" }, { engine: "none" }))), {
+  assert.deepEqual(JSON.parse(JSON.stringify(p({ scope: "body" }, { engine: "none", importAfter: "translate" }))), {
     kind: "auto",
     translate: false,
     read: false,
@@ -247,11 +250,11 @@ test("confirming import posts /api/import-url, disables while busy, calls onDone
   let resolveImport;
   const doneResults = [];
   const env = setupQuickImport({
-    saved: { after: "translate", scope: "body" },
+    saved: { scope: "body" },
     withOpenPaperTab: true,
     withTasks: true,
     api: (url) => {
-      if (url === "/api/library") return { engine: "agy", engine_label: "Gemini 4 Neon · High", token: "tok-1" };
+      if (url === "/api/library") return { engine: "agy", engine_label: "Gemini 4 Neon · High", import_after: "translate", token: "tok-1" };
       if (url === "/api/import-url") return new Promise((r) => { resolveImport = r; });
       return {};
     },
@@ -326,9 +329,9 @@ test("confirming import posts /api/import-url, disables while busy, calls onDone
   assert.equal(env.toasts[1].msg, "这篇已经在库里了");
 });
 
-test("toast messages match library across read-original, import-only, requeued, and open fallback", async () => {
+test("toast messages match library across read-original, import-only, requeued, same-language skipped, and open fallback", async () => {
   const env = setupQuickImport({
-    saved: { after: "read", scope: "all" },
+    importAfter: "read",
     importResult: { id: "paper99887766", new: true },
   });
   const tm = env.PR.yanmoQuickImport.toastMessage;
@@ -337,6 +340,7 @@ test("toast messages match library across read-original, import-only, requeued, 
   assert.equal(tm({ new: true }, { translate: false, read: false }), "已导入");
   assert.equal(tm({ new: false, queued: true }, { translate: true, read: false }), "已重新加入准备队列");
   assert.equal(tm({ new: false, queued: false }, { translate: true, read: false }), "这篇已经在库里了");
+  assert.equal(tm({ new: true, queued: false, skipped: "same_language", source_lang: "zh" }, { translate: true, read: false, target: "zh" }), "这篇原文已经是中文，没有翻译");
 
   env.PR.yanmoQuickImport("1706.03762");
   await env.flush();
@@ -423,7 +427,7 @@ test("blocked web error shows paste/login actions in-place and falls back to adj
   assert.doesNotMatch(browserEnv.currentBox().errEl.innerHTML, /登录后导入/);
 
   // 有 yanmo-web.js 时走 PR.yanmoWeb.blockedActions 和 importClick
-  const webEnv = setupQuickImport({ desktop: true, withYanmoWeb: true, importError: Object.assign(new Error("需要验证"), { code: "web_verify" }) });
+  const webEnv = setupQuickImport({ desktop: true, importAfter: "translate", withYanmoWeb: true, importError: Object.assign(new Error("需要验证"), { code: "web_verify" }) });
   webEnv.PR.yanmoQuickImport("https://example.com/verify");
   await webEnv.flush();
   const wBox = webEnv.currentBox();

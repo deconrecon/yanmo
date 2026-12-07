@@ -17,11 +17,25 @@
   PR.yanmoToastAfterReload = (msg) => { try { sessionStorage.setItem(AFTER, msg); } catch (e) { /* 同上 */ } };
 
   /* 论文现在的译文语言：记了的用记的，没记但有中文标题的旧论文是简体，没译过返回空 */
+  /* 研墨：导入时测出的原文语言（meta.source_lang）和译文语言相同，比如中文文章、译文中文（简繁算同一种） */
+  PR.yanmoSameLanguage = (meta) => {
+    const src = String((meta && meta.source_lang) || "").toLowerCase().split("-")[0];
+    if (!src) return false;
+    return src === String(PR.canonTarget((meta && meta.target) || PR.target) || "").toLowerCase().split("-")[0];
+  };
   PR.yanmoPaperTarget = (meta) => {
     meta = meta || {};
     return meta.target ? PR.canonTarget(meta.target) : meta.title_zh ? "zh" : "";
   };
   const nameOf = (code) => (PR.TARGETS.find(([k]) => k === code) || [code, code])[1];
+
+  /* 研墨：整篇改译模型重译接口（服务端 langs.switch），供“翻译成其他语言”与“全部重新翻译”共用 */
+  function retargetTranslate(id, pages, target, extra) {
+    return PR.api("/api/p/" + id + "/translate", {
+      method: "POST",
+      body: { pages: "1-" + pages, target, translation_extra: String(extra || "").trim() },
+    });
+  }
 
   /* info：{id, pages: 总页数, target: 现在的译文语言}。开始重译返回新语言，直接转换完返回 {converted: 新语言, message}，取消返回空 */
   PR.yanmoRetarget = function (info) {
@@ -130,7 +144,7 @@
             PR.toast(PR.esc(message));
             return;
           }
-          await PR.api("/api/p/" + info.id + "/translate", { method: "POST", body: { pages: "1-" + info.pages, target, translation_extra: extra.trim() } });
+          await retargetTranslate(info.id, info.pages, target, extra);
           busy = false;
           close(target);
           PR.toast(PR.t("已开始翻译成{lang}，译好的页就地替换", { lang: nameOf(target) }));
@@ -143,4 +157,5 @@
       box.querySelector("[data-yr-target]").focus();
     });
   };
+  PR.yanmoRetarget.translate = retargetTranslate;
 })(window.PR);

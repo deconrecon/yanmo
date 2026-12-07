@@ -27,14 +27,22 @@ async function load(reply, opts = {}) {
       return Promise.resolve(typeof reply === "function" ? reply() : reply);
     },
   };
+  const doc = Object.assign(
+    { querySelector: () => null, addEventListener() {}, visibilityState: "visible", hasFocus: () => true, body: { appendChild() {} } },
+    opts.document || {}
+  );
+  const win = { PR, addEventListener() {}, innerWidth: 1200, focus() {}, frameElement: opts.frame || null, easyreadDesktop: opts.desktop };
+  if (opts.topDocument) win.top = { document: opts.topDocument };
   const sandbox = {
-    window: { PR, addEventListener() {}, innerWidth: 1200, focus() {}, frameElement: opts.frame || null }, PR,
-    document: { querySelector: () => null, addEventListener() {}, visibilityState: "visible", hasFocus: () => true, body: { appendChild() {} } },
+    window: win, PR,
+    document: doc,
     location: opts.location || { pathname: opts.pathname || "/", hash: "" },
     localStorage: opts.storage || storage(),
+    Notification: opts.Notification,
     setTimeout: () => 0, clearTimeout() {}, Date, JSON, Set, Array, Math, isNaN, String, Object,
   };
   vm.runInNewContext(SRC, sandbox);
+  await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
   return { PR, M: PR.yanmoTasks.state, toasts, posts, storage: sandbox.localStorage };
 }
@@ -191,4 +199,62 @@ test("in the desktop tab shell, View opens the result through the shell instead 
   const b = await load({ tasks: [done], running: 0 }, { location: webLoc });
   b.toasts[0].action.fn();
   assert.equal(webLoc.href, "/read/x1?panel=analysis&view=map", "the web version still navigates");
+});
+
+function makeNotifier(permission = "granted") {
+  const sent = [];
+  function FakeNotification(title, options) {
+    sent.push({ title, options });
+  }
+  FakeNotification.permission = permission;
+  return { FakeNotification, sent };
+}
+
+test("no system notification when top window is focused even if iframe is blurred", async () => {
+  const { FakeNotification, sent } = makeNotifier("granted");
+  const a = await load({ tasks: [PATH_DONE], running: 0 }, {
+    document: { visibilityState: "visible", hasFocus: () => false },
+    topDocument: { visibilityState: "visible", hasFocus: () => true },
+    Notification: FakeNotification,
+  });
+  assert.equal(a.toasts.length, 1);
+  assert.equal(sent.length, 0);
+});
+
+test("desktop skips system notification when appFocused() returns true (e.g. login import window)", async () => {
+  const { FakeNotification, sent } = makeNotifier("granted");
+  let asked = 0;
+  const a = await load({ tasks: [PATH_DONE], running: 0 }, {
+    document: { visibilityState: "visible", hasFocus: () => false },
+    topDocument: { visibilityState: "visible", hasFocus: () => false },
+    desktop: { appFocused: async () => { asked++; return true; } },
+    Notification: FakeNotification,
+  });
+  assert.equal(a.toasts.length, 1);
+  assert.equal(asked, 1);
+  assert.equal(sent.length, 0);
+});
+
+test("sends system notification when neither top window nor any desktop window is focused", async () => {
+  const desk = makeNotifier("granted");
+  const a = await load({ tasks: [PATH_DONE], running: 0 }, {
+    document: { visibilityState: "visible", hasFocus: () => false },
+    topDocument: { visibilityState: "visible", hasFocus: () => false },
+    desktop: { appFocused: async () => false },
+    Notification: desk.FakeNotification,
+  });
+  assert.equal(a.toasts.length, 1);
+  assert.equal(desk.sent.length, 1);
+  assert.equal(desk.sent[0].title, "研墨");
+  assert.match(desk.sent[0].options.body, /阅读路径排好了/);
+
+  // 网页版（没有 easyreadDesktop）在失焦时照旧发系统通知
+  const web = makeNotifier("granted");
+  const b = await load({ tasks: [PATH_DONE], running: 0 }, {
+    document: { visibilityState: "hidden", hasFocus: () => false },
+    topDocument: { visibilityState: "hidden", hasFocus: () => false },
+    Notification: web.FakeNotification,
+  });
+  assert.equal(b.toasts.length, 1);
+  assert.equal(web.sent.length, 1);
 });

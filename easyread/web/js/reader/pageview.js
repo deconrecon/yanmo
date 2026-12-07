@@ -167,7 +167,7 @@
   function showPage(page, blockId, behavior = "smooth") {
     followedText = null;
     const list = pages();
-    if (!list.length) return;
+    if (!list.length || !Number.isFinite(Number(page))) return;  // 研墨：块无 layout 且无页码时不报错
     pvPage = Math.min(list.length, Math.max(1, page));
     ensurePages();
     panelInput = false;
@@ -277,9 +277,11 @@
       if (rect && followText(id, rect, line)) return;
       if (id === pvBlock) return;
     }
-    pvBlock = id;
     const loc = S.layout[id];
-    showPage(loc ? loc.page : b.page, id);
+    const page = loc ? loc.page : b.page;
+    if (!page) { pvBlock = id; highlightBlock(pvPage, null); return; }  // 研墨：无 layout 且无页码的块只清框，不把原页跳成 NaN
+    pvBlock = id;
+    showPage(page, id);
   };
 
   PR.$(".pv-follow input").addEventListener("change", (e) => {

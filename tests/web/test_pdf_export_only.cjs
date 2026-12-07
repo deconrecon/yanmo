@@ -86,6 +86,7 @@ test("cancelling the missing output folder leaves the import untouched", async (
 
 test("cancelling PDF selection does not change the next normal import", async () => {
   const p = setup();
+  p.PR.lib.importAfter = "translate";  // 研墨：导入后默认改由设置决定（默认先不处理），这里设成翻译来测“取消不影响下一次”
   p.node("#importDlg").clickChild("#impPdfOnly");
   p.node("#fileInput").fire("cancel");
   p.node("#impPdfExport").checked = false;

@@ -171,7 +171,10 @@
     setSaveStatus("saving", PR.t("正在保存…"));
     modelSaveQueue = modelSaveQueue.then(async () => {
       await PR.api("/api/chat/models", { method: "POST", body: chat });
-      await PR.api("/api/config", { method: "POST", body: config });
+      const cfgRes = await PR.api("/api/config", { method: "POST", body: config });
+      const savedAfter = (cfgRes && cfgRes.config && cfgRes.config.import_after) || config.import_after || "none";  // 研墨：同步导入后默认动作
+      PR.importAfter = savedAfter;
+      if (PR.lib) PR.lib.importAfter = savedAfter;
       if (revision === saveRevision) setSaveStatus("saved", PR.t("已保存"));
       PR.onSettingsSaved && PR.onSettingsSaved();
       PR.emit("settings-saved", st);
@@ -189,6 +192,8 @@
     if (PR.yanmoSettingsSave) await PR.yanmoSettingsSave(st);  // 研墨：Obsidian 导出、网页文章的设置，填错了停在那一页、别的也先不存
     const r = await PR.api("/api/config", { method: "POST", body: PR.settingsTabs.engine.collect(st) });
     st.cfg = r.config;
+    PR.importAfter = (st.cfg && st.cfg.import_after) || "none";  // 研墨：同步导入后默认动作
+    if (PR.lib) PR.lib.importAfter = PR.importAfter;
     if (st.chat) st.chat = await PR.api("/api/chat/models", { method: "POST", body: { models: st.chat.models, default: st.chat.default, tasks: st.chat.tasks || {}, fallbacks: st.chat.fallbacks || [], local_model: st.chat.local_model || "", keys: st.chatKeys || {} } });
     PR.applyUi(st.ui, true);
     PR.ls.set("easyread-auto-translate", !!st.cfg.auto_translate);
@@ -293,6 +298,7 @@
     collect(state) {
       const c = state.cfg, o = c.openai;
       return { engine: c.engine, batch_pages: c.batch_pages, concurrency: c.concurrency, page_cap: c.page_cap, auto_translate: c.auto_translate,
+        import_after: c.import_after || "none",  // 研墨：导入后默认动作
         translation_instructions: c.translation_instructions || "",
         translation_prompt: c.translation_prompt ?? null,
         translate_figure_text: c.translate_figure_text !== false,

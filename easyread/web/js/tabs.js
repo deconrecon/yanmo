@@ -99,6 +99,19 @@
     tab.pending = run;  // 文献库页加载好（bind）后再打开
     if (!atHome(win)) win.location.href = "/";
   }
+  function openPicker() {  // 研墨：点“+”切到文献库并打开命令面板，不可用时退回聚焦搜索框
+    select("library");
+    const tab = tabs.get("library"), win = tab.frame.contentWindow;
+    const run = w => {
+      w.focus?.();
+      const pal = w.PR?.yanmoPalette;
+      if (pal && typeof pal.open === "function" && pal.open() !== false) return;
+      w.document?.querySelector?.("#q")?.focus?.();
+    };
+    if (atHome(win) && (win.PR?.yanmoPalette || win.document?.querySelector?.("#q"))) return void run(win);
+    tab.pending = run;
+    if (!atHome(win)) win.location.href = "/";
+  }
   function home(url) {
     const p = url.searchParams;
     if (p.has("import")) return library("import", (p.get("import") || "").slice(0, 2000));  // 研墨：yanmo://import、看板“导入”和命令面板导入链接
@@ -218,8 +231,16 @@
     frame.src = url; strip.append(node); document.querySelector("#panes").append(frame);
   }
   document.addEventListener("keydown", keyboard, true);
-  document.querySelector("#newTab").onclick = () => select("library");
-  window.easyreadTabs = { open, select, close, library, saveAll: () => Promise.all([...tabs.values()].map(save)), keyboard };
+  // 研墨：点“+”切到文献库并开命令面板，按平台显示 ⌘K / Ctrl+K
+  const isMac = window.easyreadDesktop?.platform
+    ? window.easyreadDesktop.platform === "darwin"
+    : typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent || "");
+  const newTabBtn = document.querySelector("#newTab");
+  const newTabLabel = isMac ? t("打开另一篇论文（⌘K）") : t("打开另一篇论文（Ctrl+K）");
+  newTabBtn.title = newTabLabel;
+  newTabBtn.setAttribute("aria-label", newTabLabel);
+  newTabBtn.onclick = openPicker;
+  window.easyreadTabs = { open, select, close, library, openPicker, saveAll: () => Promise.all([...tabs.values()].map(save)), keyboard };
   window.easyreadDesktop?.onBeforeQuit(() => window.easyreadTabs.saveAll());
   create("library", "/", t("文献库")); select("library");
   for (const id of new Set(saved.getAll("paper"))) {

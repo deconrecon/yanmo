@@ -52,16 +52,16 @@ def main() -> None:
             shutil.rmtree(old)
     # On Windows the installer already bundles this directory. Avoid unpacking
     # the PDF libraries and web assets to Temp on every desktop launch.
-    windows = os.name == "nt"
-    dist = WORK / "dist" if windows else OUT
-    cmd = python + ["-m", "PyInstaller", "--noconfirm", "--clean", "--onedir" if windows else "--onefile",
+    # 研墨：macOS 也用目录形式。单文件每次启动都把两千多个文件解到新的临时目录，
+    # macOS 每次都重新检查一遍，后端要 20 秒才起来；目录形式只在装好后第一次检查。
+    dist = WORK / "dist"
+    cmd = python + ["-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
                     "--name", "easyread-backend", "--distpath", str(dist),
                     "--workpath", str(WORK), "--specpath", str(WORK),
                     *[arg for module in REQUIRED for arg in ("--collect-all", module)],
                     str(ROOT / "scripts" / "backend_entry.py")]
     subprocess.run(cmd, cwd=ROOT, check=True)
-    if windows:
-        shutil.copytree(dist / "easyread-backend", OUT, dirs_exist_ok=True)
+    shutil.copytree(dist / "easyread-backend", OUT, dirs_exist_ok=True, symlinks=True)
     print(f"后端已生成：{OUT / ('easyread-backend.exe' if os.name == 'nt' else 'easyread-backend')}")
 
 

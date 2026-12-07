@@ -225,18 +225,157 @@ window.PR = window.PR || {};
   PR.on = (ev, fn) => (subs[ev] = subs[ev] || []).push(fn);
   PR.emit = (ev, data) => (subs[ev] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } });
 
-  /* 通用下拉菜单：items = [{label, icon, kbd, fn} | "-"] */
+  /* 通用下拉菜单：items = [{label, icon, kbd, disabled, fn, items} | "-"] */
+  // 研墨：支持 items 嵌套子菜单（悬停展开、200ms 防误收延迟、点击展开、Esc 逐级收起）
+  const SUB_DELAY = 200;
+  const subPool = [];
+  let menuLevels = [];
+  let subTimer = null, pendingDepth = -1, pendingIdx = -1;
+
+  function clearSubTimer() {
+    if (subTimer) { clearTimeout(subTimer); subTimer = null; }
+    pendingDepth = -1;
+    pendingIdx = -1;
+  }
+
+  function renderMenuItems(items) {
+    return '<div class="menu-list">' + items.map((it, i) => {
+      if (it === "-") return "<hr>";
+      const sub = Array.isArray(it.items);
+      return '<button data-i="' + i + '"' + (it.disabled ? " disabled" : "") +
+        (sub ? ' aria-haspopup="menu" aria-expanded="false"' : "") + ">" +
+        (it.icon ? PR.icon(it.icon, "sm") : "") + "<span>" + PR.esc(it.label) + "</span>" +
+        (sub ? '<span class="menu-arrow" aria-hidden="true">›</span>' : (it.kbd ? '<span class="kbd">' + PR.esc(it.kbd) + "</span>" : "")) +
+        "</button>";
+    }).join("") + "</div>";
+  }
+
+  function closeMenuFrom(depth) {
+    clearSubTimer();
+    for (let d = menuLevels.length - 1; d >= depth; d--) {
+      const lv = menuLevels[d];
+      lv.el.classList.remove("open");
+      if (lv.trigger) {
+        lv.trigger.classList.remove("kb-on");
+        lv.trigger.setAttribute("aria-expanded", "false");
+      }
+    }
+    if (menuLevels.length > depth) menuLevels.length = depth;
+    if (depth > 0 && menuLevels[depth - 1]) menuLevels[depth - 1].openIndex = -1;
+  }
+
+  function ensureSubEl(depth) {
+    let el = subPool[depth - 1];
+    if (!el || el.isConnected === false) {
+      el = PR.el("div", { class: "menu menu-sub", "data-menu-level": String(depth) });
+      document.body.appendChild(el);
+      subPool[depth - 1] = el;
+      bindMenuPanel(el, depth);
+    }
+    return el;
+  }
+
+  function openSubmenu(parentDepth, idx, triggerBtn) {
+    clearSubTimer();
+    const parent = menuLevels[parentDepth];
+    if (!parent) return;
+    const it = parent.items[idx];
+    if (!it || it.disabled || !Array.isArray(it.items)) return;
+    if (parent.openIndex === idx && menuLevels[parentDepth + 1]) {
+      closeMenuFrom(parentDepth + 2);
+      return;
+    }
+    closeMenuFrom(parentDepth + 1);
+    const depth = parentDepth + 1;
+    const subEl = ensureSubEl(depth);
+    subEl.innerHTML = renderMenuItems(it.items);
+    subEl.scrollTop = 0;
+    const maxH = Math.max(80, innerHeight - 16);
+    subEl.style.maxHeight = maxH + "px";
+    subEl.style.zIndex = String(100 + depth);
+    subEl.classList.add("open");
+
+    const pr = parent.el.getBoundingClientRect();
+    const br = triggerBtn.getBoundingClientRect();
+    const w = subEl.offsetWidth;
+    const h = Math.min(subEl.offsetHeight, maxH);
+    let x;
+    if (pr.right + 2 + w <= innerWidth - 8) x = pr.right + 2;
+    else if (pr.left - 2 - w >= 8) x = pr.left - 2 - w;
+    else {
+      const preferRight = innerWidth - pr.right >= pr.left;
+      x = Math.max(8, Math.min(innerWidth - w - 8, preferRight ? pr.right + 2 : pr.left - 2 - w));
+    }
+    const y = Math.max(8, Math.min(innerHeight - h - 8, br.top - 5));
+    subEl.style.left = x + "px";
+    subEl.style.top = y + "px";
+
+    triggerBtn.classList.add("kb-on");
+    triggerBtn.setAttribute("aria-expanded", "true");
+    parent.openIndex = idx;
+    menuLevels[depth] = { el: subEl, items: it.items, openIndex: -1, trigger: triggerBtn };
+  }
+
+  function bindMenuPanel(el, depth) {
+    if (el._prMenuBound) return;
+    el._prMenuBound = true;
+    el.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest ? e.target.closest("[data-i]") : null;
+      if (!b || b.disabled) return;
+      const lv = menuLevels[depth];
+      if (!lv) return;
+      const idx = +b.dataset.i, it = lv.items[idx];
+      if (!it || it.disabled) return;
+      if (Array.isArray(it.items)) {
+        openSubmenu(depth, idx, b);
+        return;
+      }
+      PR.closeMenu();
+      if (typeof it.fn === "function") it.fn();
+    });
+    el.addEventListener("mouseover", (e) => {
+      if (subTimer && pendingDepth >= 0 && pendingDepth < depth) clearSubTimer();
+      const b = e.target && e.target.closest ? e.target.closest("[data-i]") : null;
+      if (!b) return;
+      const lv = menuLevels[depth];
+      if (!lv) return;
+      const idx = +b.dataset.i, it = lv.items[idx];
+      const hasSub = !!(it && Array.isArray(it.items) && !it.disabled && !b.disabled);
+      if (lv.openIndex === idx) {
+        if (subTimer && pendingDepth === depth) clearSubTimer();
+        return;
+      }
+      if (lv.openIndex < 0) {
+        if (hasSub) openSubmenu(depth, idx, b);
+        return;
+      }
+      if (subTimer && pendingDepth === depth && pendingIdx === idx) return;
+      clearSubTimer();
+      pendingDepth = depth;
+      pendingIdx = idx;
+      subTimer = setTimeout(() => {
+        subTimer = null; pendingDepth = -1; pendingIdx = -1;
+        if (menuLevels[depth] !== lv) return;
+        if (hasSub) openSubmenu(depth, idx, b);
+        else closeMenuFrom(depth + 1);
+      }, SUB_DELAY);
+    });
+  }
+
+  function isInsideMenu(target) {
+    if (!target) return false;
+    if (target.closest && target.closest("#ctxmenu, .menu-sub")) return true;
+    return menuLevels.some((lv) => lv.el === target || (lv.el.contains && lv.el.contains(target)));
+  }
+
   PR.menu = function (anchorOrPoint, items) {
+    closeMenuFrom(0);
     let m = PR.$("#ctxmenu");
     if (!m) { m = PR.el("div", { id: "ctxmenu", class: "menu" }); document.body.appendChild(m); }
-    m.innerHTML = '<div class="menu-list">' + items.map((it, i) => it === "-" ? "<hr>" :
-      '<button data-i="' + i + '"' + (it.disabled ? " disabled" : "") + ">" + (it.icon ? PR.icon(it.icon, "sm") : "") + "<span>" + PR.esc(it.label) + "</span>" +
-      (it.kbd ? '<span class="kbd">' + PR.esc(it.kbd) + "</span>" : "") + "</button>").join("") + "</div>";
-    m.onclick = (e) => {
-      const b = e.target.closest("[data-i]"); if (!b) return;
-      PR.closeMenu(); items[+b.dataset.i].fn();
-    };
+    bindMenuPanel(m, 0);
+    m.innerHTML = renderMenuItems(items);
     m.classList.add("open");
+    menuLevels = [{ el: m, items, openIndex: -1, trigger: null }];
     const r = anchorOrPoint.getBoundingClientRect ? anchorOrPoint.getBoundingClientRect() : { left: anchorOrPoint.x, right: anchorOrPoint.x, top: anchorOrPoint.y, bottom: anchorOrPoint.y };
     const w = m.offsetWidth, h = m.offsetHeight;
     let x = anchorOrPoint.getBoundingClientRect ? r.right - w : r.left;
@@ -245,9 +384,16 @@ window.PR = window.PR || {};
     m.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + "px";
     m.style.top = y + "px";
   };
-  PR.closeMenu = () => { const m = PR.$("#ctxmenu"); m && m.classList.remove("open"); };
-  document.addEventListener("mousedown", (e) => { if (!e.target.closest("#ctxmenu")) PR.closeMenu(); });
+  PR.closeMenu = () => {
+    closeMenuFrom(0);
+    const m = PR.$("#ctxmenu"); m && m.classList.remove("open");
+  };
+  document.addEventListener("mousedown", (e) => { if (!isInsideMenu(e.target)) PR.closeMenu(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && PR.$("#ctxmenu.open")) { e.preventDefault(); PR.closeMenu(); }
+    if (e.key === "Escape" && PR.$("#ctxmenu.open")) {
+      e.preventDefault();
+      if (menuLevels.length > 1) closeMenuFrom(menuLevels.length - 1);
+      else PR.closeMenu();
+    }
   });
 })(window.PR);

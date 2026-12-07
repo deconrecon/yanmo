@@ -130,7 +130,7 @@ def crop(root: Path, page: int, box: list[float], out_name: str, scale: float = 
 
 _MATH = re.compile(r"\$[^$]*\$")
 _ALNUM = re.compile(r"[a-z0-9]")
-LOCATE_VERSION = "11"  # Recompute crops for figures made of numbered lines of PDF text.
+LOCATE_VERSION = "11+ym1"  # 研墨：整页无文字层定位时不再估 between 框，让已有扫描件打开时重算一次
 
 
 def _norm(s: str) -> str:
@@ -310,6 +310,9 @@ def _fill_gaps(blocks: list[dict], layout: dict):
             continue
         page = block["page"]
         locs = _page_locs(layout, page)
+        # 研墨：扫描页等整页都没有靠文字层定位到的块时，不估 between 框，避免错框叠在页底
+        if not any(loc.get("src") in ("text", "head") for loc in locs):
+            continue
         def on_page(b):
             loc = layout.get(b.get("id"))
             parts = _page_locs({"block": loc}, page) if loc else []

@@ -188,6 +188,29 @@
     return t.state === "done" ? PR.t("{kind}做完了：{topic}", { kind: kindName(t), topic }) : PR.t("{kind}出错了：{topic}", { kind: kindName(t), topic });
   }
 
+  function isAway() {
+    let doc = document;
+    try {
+      if (window.top && window.top.document) doc = window.top.document;
+    } catch (e) { /* 拿不到顶层窗口就看自己的 */ }
+    return doc.visibilityState !== "visible" || (typeof doc.hasFocus === "function" && !doc.hasFocus());
+  }
+
+  async function sendSystemNotice(t, more) {
+    if (typeof Notification !== "function" || Notification.permission !== "granted") return;
+    if (!isAway()) return;
+    const desk = typeof window !== "undefined" && window.easyreadDesktop;
+    if (desk && typeof desk.appFocused === "function") {
+      try {
+        if (await desk.appFocused()) return;
+      } catch (e) { /* 查询主进程失败时按原判断继续 */ }
+    }
+    try {
+      const n = new Notification(PR.t("研墨"), { body: message(t) + more, tag: "yanmo-" + key(t) });
+      n.onclick = () => { window.focus(); go(t); };
+    } catch (e) { /* 系统通知发不出就只留页面里的提示 */ }
+  }
+
   function notify(list) {
     const done = getSet(NOTIFIED);
     const now = Date.now();
@@ -198,13 +221,7 @@
     const t = fresh[0];
     const more = fresh.length > 1 ? " " + PR.t("（另有 {n} 个）", { n: fresh.length - 1 }) : "";
     PR.toast(esc(message(t)) + esc(more), { label: PR.t("查看"), fn: () => go(t) }, 9000);
-    const away = document.visibilityState !== "visible" || (document.hasFocus && !document.hasFocus());
-    if (away && typeof Notification === "function" && Notification.permission === "granted") {
-      try {
-        const n = new Notification(PR.t("研墨"), { body: message(t) + more, tag: "yanmo-" + key(t) });
-        n.onclick = () => { window.focus(); go(t); };
-      } catch (e) { /* 系统通知发不出就只留页面里的提示 */ }
-    }
+    sendSystemNotice(t, more);
   }
 
   /* ---------- 取数 ---------- */

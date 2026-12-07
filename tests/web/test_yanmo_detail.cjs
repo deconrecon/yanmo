@@ -306,16 +306,17 @@ test("detail pane removes inline smart-category, adds empty metadata placeholder
   const reveal = detailMenu.find((x) => x.label === "仅用本地模型…");
   assert.ok(reveal, "detail More menu offers 仅用本地模型…");
 
-  // “加入分类…”子菜单里的“按相似论文归类”入口不受影响
-  detailMenu.find((x) => x.label === "加入分类…").fn();
-  assert.ok(menus[2].list.some((x) => x.label === "按相似论文归类"));
+  // “加入分类…”二级菜单里的“按相似论文归类”入口不受影响
+  const filingMenu = detailMenu.find((x) => x.label === "加入分类…");
+  assert.ok(Array.isArray(filingMenu.items));
+  assert.ok(filingMenu.items.some((x) => x.label === "按相似论文归类"));
 
   reveal.fn();
   assert.match(detailBox.innerHTML, /local-only-row/);
   assert.match(detailBox.innerHTML, /打开后，这篇的内容只发给本地模型/);
 
   PR.rowMenu("p1", { closest: (sel) => (sel === "#detail" ? detailBox : null) });
-  assert.equal(menus[3].list.some((x) => x.label === "仅用本地模型…"), false);
+  assert.equal(menus[2].list.some((x) => x.label === "仅用本地模型…"), false);
 });
 
 test("library.css allows detail status segment wrapping and styles empty metadata placeholders for light and dark themes", () => {

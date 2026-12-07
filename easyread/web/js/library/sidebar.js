@@ -119,9 +119,11 @@
   const startAdd = (under, paper) => { ui.adding = paper || true; ui.addUnder = under || ""; L.render(); };
   /* 移到…：放到哪个分类下面（不能是自己或自己的子分类，也不用是现在的父分类），或者移到最外层 */
   const moveTargets = (c) => L.cats().filter((x) => !T.under(x, c) && x !== T.parent(c));
-  function moveMenu(c, where) {
-    PR.menu(where, (T.parent(c) ? [{ label: PR.t("移到最外层"), icon: "folder", fn: () => L.moveCatTo(c, "") }, "-"] : [])
-      .concat(moveTargets(c).map((x) => ({ label: "　".repeat(T.depth(x)) + T.leaf(x), icon: "folder", fn: () => L.moveCatTo(c, x) }))));
+  // 研墨：“移到…”改用 items 二级菜单，悬停展开
+  function moveItems(c) {
+    const targets = moveTargets(c);
+    return (T.parent(c) ? [{ label: PR.t("移到最外层"), icon: "folder", fn: () => L.moveCatTo(c, "") }, ...(targets.length ? ["-"] : [])] : [])
+      .concat(targets.map((x) => ({ label: "　".repeat(T.depth(x)) + T.leaf(x), icon: "folder", fn: () => L.moveCatTo(c, x) })));
   }
   function rowMenu(row, where) {
     if (row.dataset.view) {
@@ -137,7 +139,7 @@
         { label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) },
         { label: PR.t("新建子分类"), icon: "plus", fn: () => startAdd(c) },
         { label: PR.t("改名"), icon: "edit", fn: () => { ui.renaming = c; L.render(); } },
-        { label: PR.t("移到…"), icon: "folder", disabled: !T.parent(c) && !moveTargets(c).length, fn: () => moveMenu(c, where) },
+        { label: PR.t("移到…"), icon: "folder", disabled: !T.parent(c) && !moveTargets(c).length, items: moveItems(c) },
         { label: PR.t("上移"), disabled: i <= 0, fn: () => L.moveCat(c, -1) },
         { label: PR.t("下移"), disabled: i < 0 || i >= sibs.length - 1, fn: () => L.moveCat(c, 1) },
         { label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden("c:" + c, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: PR.esc(T.label(c)) })); } },

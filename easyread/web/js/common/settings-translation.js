@@ -5,6 +5,8 @@
     const c = s.cfg;
     const images = c.figure_images || {};
     const figureOutput = c.translate_figure_text === false ? "original" : images.enabled ? "image" : "text";
+    const importAfter = c.import_after || "none";  // 研墨：导入后默认动作
+    const targetName = PR.targetName ? PR.targetName(PR.target) : PR.t("中文");
     const imageField = (key, label, placeholder, type = 'text') => '<label class="field"><span>' + PR.t(label) + '</span><input class="input" type="' + type + '" data-k="figure_images.' + key + '" value="' + PR.esc(images[key] || '') + '" placeholder="' + PR.esc(placeholder) + '" autocomplete="off"></label>';
     const select = (key, label, options, value, title = "") => '<label class="field"' + (title ? ' title="' + PR.esc(title) + '"' : '') + '><span>' + PR.t(label) + '</span><select class="input" data-k="' + key + '">' + PR.opt(options, value) + '</select></label>';
     const head = opt && opt.headed === false
@@ -24,6 +26,13 @@
         imageField('base_url', PR.t("译图接口地址"), 'https://api.openai.com/v1') +
         imageField('model', PR.t("图片编辑模型"), PR.t("输入模型 ID")) +
         imageField('api_key', 'API Key', PR.t("留空保留已存密钥"), 'password') + '</div>' : '') +
+      '<div class="import-after-field">' +  // 研墨：导入后默认动作（none / translate / read）
+      select('import_after', PR.t("导入后默认"), [
+        ['none', PR.t("先不处理")],
+        ['translate', PR.t("翻译成{lang}", { lang: targetName })],
+        ['read', PR.t("读英文原文")],
+      ], importAfter) +
+      '<p class="hint">' + PR.t("导入框里还可以临时改，只对这一次导入有效。") + '</p></div>' +
       '<div class="translation-prompt-row"><span>' + PR.t("翻译提示词") + '</span><button class="btn sm line" data-edit-translation-prompt>' + PR.t("编辑提示词") + '</button></div>';
   };
 })(window.PR);

@@ -223,3 +223,7 @@ label.check input { accent-color: var(--accent); width: 15px; height: 15px; marg
 .local-card-check { display: flex; align-items: flex-start; gap: 6px; }
 .local-card-check input { margin-top: 3px; }
 .field.local-card { margin-top: 12px; }
+/* 研墨：导入后默认动作 */
+.import-after-field { margin-top: 10px; }
+.import-after-field .field { margin-bottom: 4px; }
+.import-after-field .hint { margin: 0 0 6px; }

@@ -22,7 +22,7 @@
 
 `translation.en_pages`：用“只读原文”整理过、还没翻译的页（这些页的块只有 `en`，没有 `zh`；页面直接排英文）。翻译它们时就地补 `zh`，块 id 不变，补齐的页从 `en_pages` 去掉。`done_pages` 包含这些页。
 
-`meta.pages`、`page_count`、`source_sha256`、`pdf` 由导入时写，不要手改。文献库页里改的标题、作者等存在 `item.json` 的 `meta_override`，不改 paper.json。
+`meta.pages`、`page_count`、`source_sha256`、`pdf` 由导入时写，不要手改。文献库页里改的标题、作者等存在 `item.json` 的 `meta_override`，不改 paper.json。研墨：`meta.source_lang` 在导入时检测出原文已经是目标译文语言时写入（`"zh"` / `"en"` / `"ja"` / `"ko"`），阅读页据此不再提示“翻译成…”。
 
 `references` 的 `id` 通常是论文的引用键：编号式列表是编号（`"13"`），作者-年份式是用连字符连接的姓和年份（如 `Jimenez-2024`、`Chen-Jiang-2025`、`Chen-2026a`），字母标签式是标签（`JYW+24`）。缺少引用键时按条目内容生成 ID。同一键有不同条目时，每条保留独立 ID，原键写在 `cite_key` 中，正文不跳转到有歧义的目标。`page` 是翻译时这条所在那批的第一页，条目按它排序。参考文献表仅显示编号式、字母标签式的原标签。
 
@@ -143,7 +143,7 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 ## job.json（后台任务状态）
 
-`{"type": "translate", "state": "queued | running | done | partial | error | cancelled", "message": "…", "done": 4, "total": 14, "error": "", "failed": {"7": "原因"}, "scope": "all | body | first:N"}`。服务重启后 queued / running 的任务会自动继续。`partial` 表示有页没译成功（`failed` 里是页码和原因），页面上可以一键重试。每篇的翻译过程记在 `job.log`。
+`{"type": "translate", "state": "queued | running | done | partial | error | cancelled", "message": "…", "done": 4, "total": 14, "error": "", "failed": {"7": "原因"}, "scope": "all | body | first:N"}`。服务重启后 queued / running 的任务会自动继续。`partial` 表示有页没译成功（`failed` 里是页码和原因），页面上可以一键重试。每篇的翻译过程记在 `job.log`。研墨：由导入排入的任务带 `from_import: true`；若原文已是目标语言而跳过翻译，会写入 `state: "done"`、`translate: false`、`skipped: "same_language"`、`source_lang` 及说明 `message`。
 
 ## layout.json（自动生成的原页定位）
 
@@ -176,9 +176,11 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；阅读路径用的模型在 `chat.tasks.reading_path`，深度剖析、AI 导图用的在 `chat.tasks.deep_analysis`、`chat.tasks.mind_map`，智能划线用的在 `chat.tasks.smart_marks`，跨论文比较用的在 `chat.tasks.compare`；译文语言 `target` 新装默认 `auto`（跟随界面语言：简体、繁体、英文界面分别译成简体、繁体、英文，每篇第一次翻译时定下，存进论文的 `meta.target`；之后只有“翻译成其他语言”时才改：用模型整篇重译时语言变了同时清空论文的 `glossary`，简繁直接转换时术语表跟着转）；API 卡片上的 `local: true` 表示用户确认它是本地模型，`no_think: true` 表示请求带 `chat_template_kwargs: {"enable_thinking": false}` 关掉推理模型的思考（认不认看模型的对话模板；翻译用的那张卡片同时写进 `openai.no_think`）。API 调用另有总时限：读超时（`timeout`，默认 600 秒）内还没出正文、或整次超过 20 分钟就停下并断开连接 |
+| `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`）。研墨另有：导入后默认动作 `import_after`（`"none"` 先不处理［默认］、`"translate"` 翻译、`"read"` 读英文原文，非法值回到 `"none"`）；按任务选模型 `chat.tasks`、额度用完的备用顺序 `chat.fallbacks`、仅本地论文用的模型 `chat.local_model`；阅读路径用的模型在 `chat.tasks.reading_path`，深度剖析、AI 导图用的在 `chat.tasks.deep_analysis`、`chat.tasks.mind_map`，智能划线用的在 `chat.tasks.smart_marks`，跨论文比较用的在 `chat.tasks.compare`；译文语言 `target` 新装默认 `auto`（跟随界面语言：简体、繁体、英文界面分别译成简体、繁体、英文，每篇第一次翻译时定下，存进论文的 `meta.target`；之后只有“翻译成其他语言”时才改：用模型整篇重译时语言变了同时清空论文的 `glossary`，简繁直接转换时术语表跟着转）；API 卡片上的 `local: true` 表示用户确认它是本地模型，`no_think: true` 表示请求带 `chat_template_kwargs: {"enable_thinking": false}` 关掉推理模型的思考（认不认看模型的对话模板；翻译用的那张卡片同时写进 `openai.no_think`）。API 调用另有总时限：读超时（`timeout`，默认 600 秒）内还没出正文、或整次超过 20 分钟就停下并断开连接 |
 | `prefs.json` | 界面偏好：阅读页字号、版心、主题、划线笔（`reader`），功能开关和快捷键总开关（`ui`），改过的键位（`keys`） |
 | `easyread.log` | 服务日志，设置底部“查看运行日志”能看到 |
+
+研墨桌面版在应用配置目录（Electron `userData`）下另存 `backend-port.json`（`{"port": 12345}`），记住上次本地后端端口；下次启动若该端口空闲则沿用，使页面 `localStorage` 在同源下得以保留，占用或启动失败时自动回退到随机端口并写回新端口。
 
 ## 图：裁图和图内文字
 

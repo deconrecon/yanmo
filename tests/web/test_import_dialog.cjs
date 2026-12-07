@@ -102,14 +102,15 @@ function setupImport(opts = {}) {
     icon: () => "",
     opt: (list, cur) => list.map(([k, l]) => '<option value="' + k + '"' + (k === cur ? " selected" : "") + ">" + l + "</option>").join(""),
     TARGETS: [["zh", "简体中文"], ["zh-Hant", "繁体中文"], ["en", "英语"]],
-    lang: "zh",
-    target: "zh",
+    lang: opts.lang || "zh",
+    target: opts.target || "zh",
+    importAfter: opts.importAfter || "none",
     targetName: (c) => ({ zh: "中文", "zh-Hant": "繁体中文", en: "英语" }[c] || "中文"),
     ls: {
       get: (k, d) => (storage.has(k) ? JSON.parse(storage.get(k)) : d),
       set: (k, v) => { storage.set(k, JSON.stringify(v)); },
     },
-    lib: { engine: opts.engine || "agy", engineLabel: opts.engineLabel || "Gemini 4 Neon · High", async load() {}, select() {}, openReader() {} },
+    lib: { engine: opts.engine || "agy", engineLabel: opts.engineLabel || "Gemini 4 Neon · High", importAfter: opts.importAfter || "none", async load() {}, select() {}, openReader() {} },
     translationExtraHtml: () => '<details class="translation-extra"><textarea data-translation-extra></textarea></details>',
     pdfExport: {
       optionHtml: () => '<div class="imp-pdf-export"><input type="checkbox" id="impPdfExport"><input id="impPdfDirectory"></div>',
@@ -143,6 +144,7 @@ function setupImport(opts = {}) {
         };
       }
       if (url === "/api/import-url" && opts.importError) throw opts.importError;
+      if (url === "/api/import-url" && opts.importResult) return opts.importResult;
       return { id: "p1", new: true };
     },
   };
@@ -156,7 +158,7 @@ function setupImport(opts = {}) {
   const fire = (type, event) => { for (const fn of events[type] || []) fn(event); };
   const clickEl = (matchSel, el) => fire("click", { target: { closest: (q) => (q === matchSel ? el : null) } });
   const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-  return { PR, dlg, dialogBox, nodes, afterBtns, scopeBtns, toasts, apiCalls, clickedAlt, dialogs, winEvents, fire, clickEl, flush };
+  return { PR, dlg, dialogBox, nodes, afterBtns, scopeBtns, toasts, apiCalls, clickedAlt, dialogs, winEvents, storage, fire, clickEl, flush };
 }
 
 test("import dialog starts collapsed with live summary and preserves all original ids", async () => {
@@ -165,6 +167,7 @@ test("import dialog starts collapsed with live summary and preserves all origina
   await env.flush();
 
   const html = env.dialogBox.innerHTML;
+  assert.match(html, /<h2>导入论文或网页文章<\/h2>/);
   assert.match(html, /id="impSummary"/);
   assert.match(html, /id="impToggle"[^>]*aria-expanded="false"[^>]*aria-controls="impMore"/);
   assert.match(html, /id="impMore" hidden/);
@@ -174,7 +177,7 @@ test("import dialog starts collapsed with live summary and preserves all origina
   }
   assert.doesNotMatch(html, /id="impPdfExport"/, "PDF export option moved out of import dialog");
   assert.ok(html.indexOf('id="impMore"') < html.indexOf('class="imp-bulk"'), "secondary entries sit below the main and options area");
-  assert.equal(env.nodes["#impSummary"].textContent, "导入后：翻译成简体中文 · 全文 · Gemini 4 Neon · High");
+  assert.equal(env.nodes["#impSummary"].textContent, "导入后：先不处理");
 
   // 展开与收起
   env.clickEl("#impToggle", env.nodes["#impToggle"]);
@@ -188,7 +191,7 @@ test("import dialog starts collapsed with live summary and preserves all origina
 });
 
 test("summary updates live as options change and opts() still reads collapsed controls", async () => {
-  const env = setupImport();
+  const env = setupImport({ importAfter: "translate" });
   env.PR.openImport();
   await env.flush();
 
@@ -245,7 +248,7 @@ test("summary updates live as options change and opts() still reads collapsed co
 
 test("blocked web error shows in-place banner with actions instead of toast", async () => {
   const err = Object.assign(new Error("公众号要求验证"), { code: "web_verify" });
-  const env = setupImport({ desktop: true, importError: err });
+  const env = setupImport({ desktop: true, importAfter: "translate", importError: err });
   env.PR.openImport();
   await env.flush();
 
@@ -307,7 +310,7 @@ test("PR.api attaches server error code onto thrown Error", async () => {
 });
 
 test("dropping PDFs asks once and says what will run (language, scope, model), without PDF export or link type", async () => {
-  const env = setupImport();
+  const env = setupImport({ importAfter: "translate" });
   env.nodes["#impPdfExport"].checked = true;  // 对话框没开时生成中文 PDF 不适用，摘要里不能出现
   env.nodes["#impKind"].value = "web";
   const drop = (names) => env.winEvents.drop({ preventDefault() {}, dataTransfer: { types: ["Files"], files: names.map((name) => ({ name, type: "application/pdf" })) } });
@@ -315,9 +318,55 @@ test("dropping PDFs asks once and says what will run (language, scope, model), w
   await env.flush();
   assert.equal(env.dialogs.length, 1);
   assert.equal(env.dialogs[0].title, "导入并翻译");
-  assert.equal(env.dialogs[0].body, "导入后：翻译成简体中文 · 全文 · Gemini 4 Neon · High。要换语言、范围或模型，打开“导入论文”点“调整”。");
+  assert.equal(env.dialogs[0].body, "导入后：翻译成简体中文 · 全文 · Gemini 4 Neon · High。要换语言、范围或模型，打开“导入”点“调整”。");
   assert.equal(env.apiCalls.filter((c) => /^\/api\/import\?/.test(c.url)).length, 0, "cancelled: nothing imported");
   drop(["a.pdf", "b.pdf"]);
   await env.flush();
   assert.equal(env.dialogs[1].title, "导入 2 篇并翻译");
+});
+
+test("import_after comes from config, ignores old localStorage after and en locale, and temporary change is not saved to localStorage", async () => {
+  // 旧 localStorage 残留 after: "translate" 与英文界面都不再覆盖配置默认值
+  const env = setupImport({ lang: "en", importAfter: "none", saved: { after: "translate", auto: true, scope: "body" } });
+  env.PR.openImport();
+  await env.flush();
+  assert.equal(env.nodes["#impSummary"].textContent, "导入后：先不处理");
+
+  // 临时切到“翻译成”和改范围：范围写进 localStorage，after 不写进 localStorage
+  env.clickEl("[data-after]", env.afterBtns[0]);
+  assert.equal(env.nodes["#impSummary"].textContent, "导入后：翻译成简体中文 · 正文 · Gemini 4 Neon · High");
+  env.clickEl("[data-scope]", env.scopeBtns[2]);
+  const stored = JSON.parse(env.storage.get("easyread-import"));
+  assert.equal(stored.scope, "range");
+  assert.equal("after" in stored, false, "after must not be persisted to localStorage");
+  assert.equal("auto" in stored, false, "legacy auto must not be persisted to localStorage");
+
+  // 重新打开导入框回到配置里的默认值
+  env.PR.openImport();
+  await env.flush();
+  assert.equal(env.nodes["#impSummary"].textContent, "导入后：先不处理");
+
+  // 配置改成 read 时默认读英文原文；引擎关闭时仍为先不处理
+  const readEnv = setupImport({ importAfter: "read" });
+  readEnv.PR.openImport();
+  await readEnv.flush();
+  assert.equal(readEnv.nodes["#impSummary"].textContent, "导入后：读英文原文 · 全文 · Gemini 4 Neon · High");
+
+  const offEnv = setupImport({ importAfter: "translate", engine: "none" });
+  offEnv.PR.openImport();
+  await offEnv.flush();
+  assert.equal(offEnv.nodes["#impSummary"].textContent, "导入后：先不处理");
+});
+
+test("same-language skipped import shows tailored toast message", async () => {
+  const env = setupImport({
+    importAfter: "translate",
+    importResult: { id: "w1", new: true, queued: false, skipped: "same_language", source_lang: "zh" },
+  });
+  env.PR.openImport();
+  await env.flush();
+  env.nodes["#arxivRef"].value = "https://example.com/zh-article";
+  env.clickEl("#arxivGo", env.nodes["#arxivGo"]);
+  await env.flush();
+  assert.equal(env.toasts[0], "这篇原文已经是中文，没有翻译");
 });

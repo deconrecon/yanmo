@@ -1,4 +1,4 @@
-const { app, BrowserWindow, crashReporter, dialog, Menu, shell, ipcMain } = require("electron");
+const { app, BaseWindow, BrowserWindow, crashReporter, dialog, Menu, shell, ipcMain } = require("electron");
 const { execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -13,6 +13,7 @@ const deepLink = require("./deep-link.cjs");
 const desktopTabs = require("./desktop-tabs.cjs");
 const dataDir = require("./data-dir.cjs");
 const { registerWebLogin } = require("./yanmo-web-login.cjs");  // 研墨：登录后导入（阶段 5d）
+const backendPort = require("./yanmo-backend-port.cjs");  // 研墨：记住后端端口，保住 localStorage
 
 // 窗口缓存等放 %APPDATA%\研墨（默认会用 package.json 的 name，叫 easyread-desktop）。
 // 论文和设置不放这里：Windows 安装版放 <安装目录>\data（见 data-dir.cjs），其余平台用 ~/研墨。
@@ -50,13 +51,14 @@ function packagedBackend() {
   return path.join(process.resourcesPath, "backend", name);
 }
 
-function backendCommand() {
+function backendCommand(port = 0) {
+  const portArg = String(port || 0);  // 研墨：尽量沿用上次端口
   if (app.isPackaged) {
     const executable = packagedBackend();
     if (!fs.existsSync(executable)) {
       throw new Error(isZh() ? `找不到打包后的研墨后端：${executable}` : `Bundled YanMo backend not found: ${executable}`);
     }
-    return { command: executable, args: ["serve", "--port", "0"], cwd: os.homedir() };
+    return { command: executable, args: ["serve", "--port", portArg], cwd: os.homedir() };
   }
 
   const root = projectRoot();
@@ -64,7 +66,7 @@ function backendCommand() {
     ? path.join(root, ".venv", "Scripts", "python.exe")
     : path.join(root, ".venv", "bin", "python");
   const command = fs.existsSync(python) ? python : (process.platform === "win32" ? "python" : "python3");
-  return { command, args: ["-m", "easyread", "serve", "--port", "0"], cwd: root };
+  return { command, args: ["-m", "easyread", "serve", "--port", portArg], cwd: root };
 }
 
 // macOS / Linux 从启动台、桌面图标打开时，拿不到终端里配的 PATH（Homebrew、npm 全局目录），
@@ -74,7 +76,7 @@ function startBackend() {
   // the window must reuse that backend, rather than orphaning the old one.
   if (backendReady) return backendReady;
   backendReady = (async () => {
-  const launch = backendCommand();
+  backendCommand(0);
   const env = { ...process.env, PYTHONUTF8: "1", EASYREAD_SYSTEM_LANG: app.getLocale() };  // 后端按它决定界面语言
   startup.mark(app, "shell-path-start");
   const shellPath = await startup.loginShellPath(process.platform);
@@ -90,7 +92,9 @@ function startBackend() {
     env.PATH = [...new Set([...(env.PATH || "").split(":"), ...fallback.filter(p => fs.existsSync(p))].filter(Boolean))].join(":");
   }
 
-  return new Promise((resolve, reject) => {
+  // 研墨：先试上次记住的空闲端口；就绪前退出时自动回退到 --port 0 再试一次
+  const spawnOnce = (port) => new Promise((resolve, reject) => {
+    const launch = backendCommand(port);
     let settled = false;
     let output = "";
     const finish = (fn, value) => {
@@ -100,33 +104,43 @@ function startBackend() {
       fn(value);
     };
     const timer = setTimeout(() => {
-      finish(reject, new Error((isZh() ? "研墨后端启动超时。" : "YanMo backend timed out while starting. ") + output.slice(-500)));
+      const err = new Error((isZh() ? "研墨后端启动超时。" : "YanMo backend timed out while starting. ") + output.slice(-500));
+      err.retryable = false;
+      finish(reject, err);
       stopBackend();
     }, 30000);
 
     startup.mark(app, "backend-spawn");
-    backend = spawn(launch.command, launch.args, {
+    const child = spawn(launch.command, launch.args, {
       cwd: launch.cwd,
       env,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    backend.stdout.on("data", (chunk) => {
+    backend = child;
+    child.stdout.on("data", (chunk) => {
       output = (output + chunk.toString()).slice(-65536);
       const match = output.match(/EasyRead\s+已启动：\s*(http:\/\/127\.0\.0\.1:\d+)/);
       if (match && !settled) { startup.mark(app, "backend-http-ready"); backendUrl = match[1]; finish(resolve, match[1]); }
     });
-    backend.stderr.on("data", (chunk) => {
+    child.stderr.on("data", (chunk) => {
       output = (output + chunk.toString()).slice(-65536);
     });
-    backend.once("error", (error) => finish(reject, error));
-    backend.once("exit", (code, signal) => {
+    child.once("error", (error) => { error.retryable = false; finish(reject, error); });
+    child.once("exit", (code, signal) => {
+      const wasReady = settled && !!backendUrl;
       if (!settled) finish(reject, new Error((isZh() ? `研墨后端退出（code=${code}, signal=${signal}）。` : `YanMo backend exited (code=${code}, signal=${signal}). `) + output.slice(-500)));
-      backend = undefined;
-      backendReady = undefined;
-      backendUrl = undefined;
+      if (backend === child) {
+        backend = undefined;
+        if (wasReady) {
+          backendReady = undefined;
+          backendUrl = undefined;
+        }
+      }
     });
   });
+
+  return backendPort.startWithPort(app.getPath("userData"), spawnOnce, { isCancelled: () => quitting });
   })();
   backendReady.catch(() => { backendReady = undefined; });
   return backendReady;
@@ -213,6 +227,11 @@ ipcMain.handle("easyread:relaunch", async event => {
   await stopBackendGracefully();
   app.relaunch();
   app.exit(0);
+});
+// 研墨：任意研墨窗口（含“登录后导入”窗口）在前台时，页面不发系统通知
+ipcMain.handle("yanmo:app-focused", event => {
+  trustedWindow(event);
+  return !!(BrowserWindow.getFocusedWindow() || BaseWindow?.getFocusedWindow?.());
 });
 
 function stopBackend() {

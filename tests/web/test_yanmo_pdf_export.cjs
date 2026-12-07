@@ -175,12 +175,10 @@ test("single-paper Export menu shows Generate Chinese PDF only for PDF papers", 
     lastMenu = null;
     PR.rowMenu(id, { x: 10, y: 20 });
     const more = lastMenu.find((m) => m && m.label === "更多");
-    assert.ok(more, "rowMenu has More group");
-    more.fn();
-    const exp = lastMenu.find((m) => m && m.label === "导出");
-    assert.ok(exp, "More group has Export subgroup");
-    exp.fn();
-    return lastMenu;
+    assert.ok(more && Array.isArray(more.items), "rowMenu has More submenu");
+    const exp = more.items.find((m) => m && m.label === "导出");
+    assert.ok(exp && Array.isArray(exp.items), "More submenu has Export submenu");
+    return exp.items;
   }
 
   const pdfMenu = exportItemsFor("170603762001");

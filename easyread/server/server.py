@@ -127,13 +127,35 @@ class Handler(BaseHTTPRequestHandler):
         if citation and translate_after:
             translation = citation_import.translation_state(paper, job)
             queued = translation == "queued"
+        skipped_lang = None
         if queued:
-            if translate_after and not read:
-                langs.remember(ws, target)  # 导入框里选的译文语言
-            if paper.get("meta", {}).get("source_type") == "web":
-                scope = "all"
-            self.app.jobs.enqueue(ws, translate_after=translate_after, scope=scope, read=read, model=model, translation_extra=translation_extra)
+            is_web = paper.get("meta", {}).get("source_type") == "web"
+            if is_web and translate_after and not read:  # 研墨：网页导入已有正文，原文已是目标语言就不翻译
+                from ..translate import translate as _translate
+                from ..yanmo import source_lang
+                skipped, src, note = source_lang.skip_if_same(ws, target)
+                if skipped:
+                    skipped_lang = src
+                    queued = False
+                    try:
+                        _translate.journal(ws, note)
+                    except OSError:
+                        pass
+                    ws.update("job", lambda j: j.update(
+                        type="prepare", state="done", message=note, translate=False, read=False,
+                        skipped="same_language", source_lang=src, done=0, total=0, error="", failed={}, updated=now_iso()))
+            if queued:
+                if translate_after and not read:
+                    langs.remember(ws, target)  # 导入框里选的译文语言
+                if is_web:
+                    scope = "all"
+                self.app.jobs.enqueue(ws, translate_after=translate_after, scope=scope, read=read, model=model,
+                                      translation_extra=translation_extra,
+                                      **({"from_import": True} if translate_after and not read else {}))  # 研墨：只有导入并翻译时才要判断原文语言
         result = {"id": ws.id, "new": fresh, "queued": queued}
+        if skipped_lang:  # 研墨：告诉前端原文已是目标语言、没排翻译
+            result["skipped"] = "same_language"
+            result["source_lang"] = skipped_lang
         if translation:
             result["translation"] = translation
         if citation:
@@ -193,6 +215,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"items": lib.list(), "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
                                     "engine": cfg.get("engine"), "engine_label": cli_models.engine_label(cfg),
+                                    "import_after": cfg.get("import_after", "none"),  # 研墨：导入后默认动作
                                     "first_run": config.is_first_run(), "version": __version__, "trash": len(trash.items(lib.root)),
                                     "statuses": _yanmo_research().statuses(lib.root)})  # 研墨：阅读状态（科研看板的列）
         if path == "/api/update":  # 有没有新版本（一天最多问一次 GitHub）

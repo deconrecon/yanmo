@@ -1,13 +1,13 @@
 /* 文献库：列表、筛选、排序、键盘操作、状态轮询。 */
 (function (PR) {
   "use strict";
-  const L = (PR.lib = { items: [], loadStatus: "loading", loadError: "", view: "all", tag: null, q: "", sort: PR.ls.get("easyread-sort", "opened"), selected: null, engine: "claude", picked: new Set(), picking: false });
+  const L = (PR.lib = { items: [], loadStatus: "loading", loadError: "", view: "all", tag: null, q: "", sort: PR.ls.get("easyread-sort", "opened"), selected: null, engine: "claude", importAfter: PR.importAfter || "none", picked: new Set(), picking: false });  // 研墨：importAfter 来自配置
   const prefs = PR.ls.get("easyread-prefs", {});
   PR.applyTheme(prefs.theme);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => PR.applyTheme(PR.ls.get("easyread-prefs", {}).theme));
 
 
-  PR.$("#importBtn").innerHTML = PR.icon("plus", "sm") + "<span>" + PR.t("导入论文") + "</span>";
+  PR.$("#importBtn").innerHTML = PR.icon("plus", "sm") + "<span>" + PR.t("导入") + "</span>";  // 研墨：论文和网页文章都能导入
   PR.$("#settingsBtn").innerHTML = PR.icon("gear");
   PR.$(".search .si").outerHTML = PR.icon("search");
   PR.$("#sort").value = L.sort;
@@ -105,6 +105,7 @@
     if (!cached) PR.token = d.token;
     L.engine = d.engine;
     L.engineLabel = d.engine_label;
+    if (d.import_after) { L.importAfter = d.import_after; if (!cached) PR.importAfter = d.import_after; }  // 研墨：同步导入后默认动作
     L.firstRun = d.first_run;
     L.version = d.version;
     L.trashCount = d.trash || 0;
@@ -155,7 +156,7 @@
     if (j && j.state === "error") return '<span class="stat err">' + (j.read ? PR.t("整理原文出错") : PR.t("翻译出错")) + "</span>";
     if (j && j.state === "partial") return '<span class="stat err">' + (j.type === "figure-images" ? PR.esc(j.message || "") : j.read ? PR.t("{n} 页没整理成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没译成功", { n: Object.keys(j.failed || {}).length })) + "</span>";
     const tr = i.done_pages - (i.en_pages || 0);
-    if (i.en_pages && !tr) return '<span class="stat">' + PR.t("英文原文") + "</span>";
+    if (i.en_pages && !tr) return '<span class="stat">' + (PR.yanmoSameLanguage && PR.yanmoSameLanguage(i) ? PR.t("原文") : PR.t("英文原文")) + "</span>";  // 研墨：中文文章不叫英文原文
     if (i.pages && tr < i.pages) return '<span class="stat">' + PR.t("已译 {done}/{total} 页", { done: tr, total: i.pages }) + "</span>";
     return "";
   };
@@ -205,7 +206,7 @@
       '<p class="sub">' + PR.t("导入 PDF，后台逐页翻译；公式、表格照原文排好，随时对照原文，边读边划线、记笔记、提问。") + "</p>" +
       '<ol class="steps">' +
       '<li class="' + (ok ? "done" : "") + '"><b>' + PR.t("选一个翻译引擎") + "</b><span>" + (ok === undefined ? '<span class="spin"></span> ' + PR.t("正在检测本机…") : ok ? PR.t("已就绪：{name}", { name: PR.esc(L.engineLabel) }) : PR.t("当前引擎还不能用，{hint}", { hint: L.engineHint || PR.t("去设置里选一个") })) + '</span><button class="btn sm ' + (ok ? "line" : "accent") + '" onclick="PR.openSettings()">' + (ok ? PR.t("换一个") : PR.t("去设置")) + "</button></li>" +
-      "<li><b>" + PR.t("导入论文") + "</b><span>" + PR.t("拖进 PDF、粘贴 arXiv 链接，或者直接在这个页面按 Ctrl+V") + "</span>" +
+      "<li><b>" + PR.t("导入论文或网页文章") + "</b><span>" + PR.t("拖进 PDF、粘贴论文或网页文章链接，或者直接在这个页面按 Ctrl+V") + "</span>" +  // 研墨：补上网页文章
       '<button class="btn sm accent" onclick="PR.openImport()">' + PR.icon("plus", "sm") + PR.t("导入") + "</button></li>" +
       '<li><b>' + PR.t("开始读") + "</b><span>" + PR.t("点段落出操作条，选中文字能划线、写笔记、提问；按 <kbd>?</kbd> 看快捷键") + "</span></li></ol>" +
       '<p class="try">' + PR.t("没有现成的论文？试试") + ' <button class="linkish" onclick="PR.importRef(&quot;1706.03762&quot;)">Attention Is All You Need</button></p>' +

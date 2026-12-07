@@ -66,23 +66,38 @@
     return true;
   }
 
+  const VALID_AFTER = new Set(["none", "translate", "read"]);  // 研墨：导入后默认动作由配置决定，临时改不写 localStorage
+  const defaultAfter = () => {
+    const v = L.importAfter || PR.importAfter || "none";
+    return VALID_AFTER.has(v) ? v : "none";
+  };
+  let sessionAfter = null;  // 研墨：本次打开导入框临时选的“导入后”，关框重置
   const pref = () => {
     const saved = PR.ls.get("easyread-import", null);
-    // 英文界面第一次导入默认读原文：母语是英文的人多半不需要译文，要翻译时再选
-    const p = Object.assign({ auto: true, scope: "all", from: 1, to: 10 }, saved || (PR.lang === "en" ? { after: "read" } : {}));
+    const clean = saved && typeof saved === "object" ? Object.assign({}, saved) : {};
+    delete clean.after;  // 研墨：忽略旧版 localStorage 残留的 after/auto
+    delete clean.auto;
+    const p = Object.assign({ scope: "all", from: 1, to: 10 }, clean);
     if (p.scope === "first") Object.assign(p, { scope: "range", from: 1, to: p.first || 10 });  // 旧的“前几页”
-    if (!p.after) p.after = p.auto ? "translate" : "none";  // 旧的“导入后翻译”勾选框
+    p.after = dlg.classList.contains("open") && VALID_AFTER.has(sessionAfter) ? sessionAfter : defaultAfter();
     return p;
   };
-  const savePref = (p) => PR.ls.set("easyread-import", Object.assign(pref(), p));
+  const savePref = (p) => {
+    const saved = PR.ls.get("easyread-import", null);
+    const next = Object.assign({ scope: "all", from: 1, to: 10 }, saved && typeof saved === "object" ? saved : {}, p);
+    delete next.after;  // 研墨：不把 after 写入 localStorage
+    delete next.auto;
+    return PR.ls.set("easyread-import", next);
+  };
 
   PR.openImport = function (ref) {
+    sessionAfter = null;  // 研墨：每次打开恢复配置里的默认动作
     const p = pref();
     const off = L.engine === "none";
     const after = off ? "none" : p.after;
     // 研墨：导入框渐进呈现——主区仅留拖放与链接输入，详细选项折叠在摘要行后，次要入口置底
     dlg.querySelector(".dialog").innerHTML =
-      "<h2>" + PR.t("导入论文或博客") + "</h2>" +
+      "<h2>" + PR.t("导入论文或网页文章") + "</h2>" +
       '<div class="dropzone" id="pick">' + PR.icon("upload") + '<div class="big">' + PR.t("选择 PDF，或拖到这里") + '</div><div class="hint">' + PR.t("可以一次选多个；同一个文件不会重复导入") + "</div></div>" +
       '<div class="or">' + PR.t("或者") + "</div>" +
       '<label class="field imp-ref"><span>' + PR.t("链接、arXiv 编号、DOI 或论文标题") + '</span><div class="inline"><input class="input" id="arxivRef" placeholder="' + PR.t("2411.00640 · 10.18653/v1/N19-1423 · 论文或博客网页链接 · 论文标题") + '">' +
@@ -131,7 +146,7 @@
     sel.value = ok ? want : "";
     updateSummary();  // 研墨：模型列表就绪后刷新摘要行
   }
-  const close = () => dlg.classList.remove("open");
+  const close = () => { sessionAfter = null; dlg.classList.remove("open"); };  // 研墨：关框清除临时选的“导入后”
   function opts(pdfOnly = false) {
     const p = pref();
     const after = pdfOnly || L.engine === "none" ? "none" : p.after;
@@ -167,7 +182,7 @@
     if (e.target.closest("#folderGo")) { close(); PR.openFolderImport(!!pref().keepFilename); }
     const a = e.target.closest("[data-after]");
     if (a && !a.disabled) {
-      savePref({ after: a.dataset.after });
+      sessionAfter = a.dataset.after;  // 研墨：只管这一次导入，不存进 localStorage
       PR.$('#impExtra').hidden = a.dataset.after !== 'translate';
       PR.$$("[data-after]", dlg).forEach((b) => b.classList.toggle("on", b === a));
       PR.$("#scopeRow").classList.toggle("dim", a.dataset.after === "none");
@@ -244,7 +259,7 @@
       // 研墨：拖进来就要花模型额度，确认框写明这次会怎么做；焦点在“开始翻译”上，按回车就开始
       const extra = await PR.translationDialog({
         title: pdfs.length > 1 ? PR.t("导入 {n} 篇并翻译", { n: pdfs.length }) : PR.t("导入并翻译"),
-        body: PR.t("{summary}。要换语言、范围或模型，打开“导入论文”点“调整”。", { summary: summaryText(true) }),
+        body: PR.t("{summary}。要换语言、范围或模型，打开“导入”点“调整”。", { summary: summaryText(true) }),
       });
       if (extra === null) return;
       o.translation_extra = extra;
@@ -279,7 +294,10 @@
       close();
       await L.load();
       L.select(r.id);
-      PR.toast(r.new ? (o.read ? PR.t("已导入，后台开始整理原文") : o.translate ? PR.t("已导入，后台开始翻译") : PR.t("已导入")) : r.queued ? PR.t("已重新加入准备队列") : PR.t("这篇已经在库里了"), { label: PR.t("打开"), fn: () => L.openReader(r.id) }, 6000);
+      const skippedMsg = r.skipped === "same_language"
+        ? PR.t("这篇原文已经是{lang}，没有翻译", { lang: PR.targetName(r.source_lang || o.target || PR.target) })
+        : null;  // 研墨：原文已是目标语言时说明没翻译
+      PR.toast(skippedMsg || (r.new ? (o.read ? PR.t("已导入，后台开始整理原文") : o.translate ? PR.t("已导入，后台开始翻译") : PR.t("已导入")) : r.queued ? PR.t("已重新加入准备队列") : PR.t("这篇已经在库里了")), { label: PR.t("打开"), fn: () => L.openReader(r.id) }, 6000);
     } catch (e) {
       if (btn) { btn.disabled = false; btn.textContent = PR.t("导入"); }
       if (WEB_BLOCKED.has(e && e.code) && showBlockedError(e.message, ref)) return;  // 研墨：网页被拦在框内提示，附替代入口

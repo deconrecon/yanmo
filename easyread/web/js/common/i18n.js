@@ -10,6 +10,7 @@ window.PR = window.PR || {};
   PR.langChoice = document.documentElement.dataset.langChoice || "auto";  // 设置里选的：auto 跟随系统
   PR.target = document.documentElement.dataset.target || "zh";  // 译文语言（论文翻成什么），名字表在 util.js
   PR.targetChoice = document.documentElement.dataset.targetChoice || PR.target;  // 研墨：设置里选的，auto 跟随界面语言
+  PR.importAfter = document.documentElement.dataset.importAfter || "none";  // 研墨：导入后默认动作（none / translate / read）
 
   const fill = (s, vars) => vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
   PR.t = (zh, vars) => fill(PR.lang !== "zh" ? dict[zh] || zh : zh, vars);
