@@ -69,7 +69,13 @@ def build(ws: Workspace, out: Path | None = None, assets: Path | None = None, ex
     if mobile:  # 笔记、讨论、改过的译文都带上（手机上只读）；原页定位用不上
         data["layout"] = {}
     if paper.get("meta", {}).get("source_type") == "web":
-        data["web_snapshot"] = (ws.root / "source.html").read_text(encoding="utf-8")
+        snap = (ws.root / "source.html").read_text(encoding="utf-8")
+        meta = paper.get("meta") or {}
+        if meta.get("web_via") == "login":  # 研墨：登录后导入的 X 快照导出时清掉外壳（旧快照也干净）
+            from ..yanmo import web_x, web_x_login
+            if web_x.is_x(meta.get("url") or ""):
+                snap = web_x_login.strip_chrome_html(snap, web_x.status_id(meta.get("url") or ""))
+        data["web_snapshot"] = snap
     data.update({"paper": paper, "images": images}, **(extra or {}))
     payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     page = page.replace("<!--PR:DATA-->", f'<script id="pr-data" type="application/json">{payload}</script>')

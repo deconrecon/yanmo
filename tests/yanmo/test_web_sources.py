@@ -139,6 +139,25 @@ class GenericTest(Base):
         ex.assert_not_called()
         self.assertEqual(texts(blocks), [SIDE, SIDE], "X / paste imports mark their own container")
 
+    def test_more_blocks_outside_main_are_sliced_in_order_and_unmarked(self):
+        html_doc = (
+            "<!doctype html><html><head><title>Post</title></head><body>"
+            f'<article data-yanmo-main=""><p>{PARA * 2}</p>'
+            '<div data-yanmo-more=""><p>Inside main, should appear only once.</p></div></article>'
+            '<div class="noise"><p>Ignored sidebar noise.</p></div>'
+            '<section data-yanmo-more=""><h2>Replies</h2><p>First extra block.</p>'
+            '<figure><img src="https://example.com/r.png" alt="reply-img"></figure></section>'
+            '<section data-yanmo-more=""><p>Second extra block.</p></section>'
+            "</body></html>"
+        )
+        frozen, _, blocks = snapshot.freeze(soup(html_doc), "https://example.com/post")
+        t = texts(blocks)
+        self.assertEqual(t.count("Inside main, should appear only once."), 1)
+        self.assertFalse(any("Ignored sidebar noise" in x for x in t))
+        self.assertEqual(t[-3:], ["Replies", "First extra block.", "Second extra block."])
+        self.assertEqual([b["caption_en"] for b in blocks if b["type"] == "figure"], ["reply-img"])
+        self.assertNotIn("data-yanmo-more", frozen)
+
 
 class BrParagraphTest(Base):
     def test_double_br_paragraphs_become_blocks(self):

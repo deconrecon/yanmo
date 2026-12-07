@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 
 from ..app.i18n import tr
 from ..library.library import sha256_bytes
-from . import web_sources
+from . import web_sources, web_x, web_x_login
 
 MAX_HTML = 8 * 1024 * 1024
 
@@ -188,7 +188,10 @@ def page(lib, body) -> tuple:
     if existing and (existing.load("paper") or {}).get("meta", {}).get("source_type") == "web":
         return existing, False
     soup = BeautifulSoup(raw, "html.parser")
-    html_text, meta, blocks = web_sources.freeze(soup, url, {"web_via": "login"})
+    extra = {"web_via": "login"}
+    if web_x.is_x(url) and web_x.status_id(url):
+        extra = web_x_login.prepare(soup, url, body.get("x_replies"))
+    html_text, meta, blocks = web_sources.freeze(soup, url, extra)
     return lib.create_web(digest, html_text, _clean(meta, url), blocks)
 
 

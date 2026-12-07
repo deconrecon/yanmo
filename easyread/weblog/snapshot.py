@@ -234,7 +234,18 @@ def freeze(soup, url, *, assets=None):
     if title is not None:
         title.attrs.pop('data-yanmo-title', None)
     lead = list(title.descendants) if title is not None and title is not scope and not any(p is scope for p in title.parents) else []
-    for node in lead + list(scope.descendants):
+    tail, seen_more = [], set()  # 研墨：正文容器外带 data-yanmo-more 的补充区块（如评论区），按文档顺序接着切段
+    for more in soup.find_all(attrs={'data-yanmo-more': True}):
+        more.attrs.pop('data-yanmo-more', None)
+        if more is scope or any(p is scope for p in more.parents) or any(p is more for p in scope.parents):
+            continue
+        if title is not None and (more is title or any(p is title for p in more.parents)):
+            continue
+        if any(id(p) in seen_more for p in more.parents):
+            continue
+        seen_more.add(id(more))
+        tail.extend(more.descendants)
+    for node in lead + list(scope.descendants) + tail:
         ancestors = list(node.parents)
         if any(p.has_attr('hidden') or p.get('aria-hidden') == 'true'
                or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', p.get('style', ''), re.I)

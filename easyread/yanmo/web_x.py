@@ -237,13 +237,14 @@ def _handle(st: dict) -> str:
     return str((st.get("author") or {}).get("screen_name") or "").lower()
 
 
-def _comment(r: dict, cls: str = "") -> str:
+def _comment(r: dict, cls: str = "", badge: str = "") -> str:
     # 署名单独一段、不标 translate="no"：研墨排版（只显示段落）里也要看得出是谁说的
     a = r.get("author") or {}
     name, handle = a.get("name") or "", a.get("screen_name") or ""
     who = f"{name} (@{handle})" if name and handle else name or (f"@{handle}" if handle else "")
     likes = r.get("likes")
-    bits = [_e(who), f"♥ {likes:,}" if isinstance(likes, int) and likes > 0 else "",
+    bits = [_e(who), f'<span class="yx-badge">{_e(badge)}</span>' if badge else "",
+            f"♥ {likes:,}" if isinstance(likes, int) and likes > 0 else "",
             f'<a href="{_e(_url(r))}">{_e(_date(r) or "x.com")}</a>']
     return (f'<div class="yx-c{cls}"><p class="yx-cby">' + " · ".join(b for b in bits if b) + "</p>" +
             _paragraphs(_reply_text(r)) + _media(r) + _quote(r) + "</div>")

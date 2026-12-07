@@ -2598,7 +2598,6 @@
   "缺少网页地址。": "The page address is missing.",
   "没有拿到网页内容。": "Could not get the page content.",
   "连同评论一起导入": "Include replies",
-  "要先打开上面的 FxTwitter。导入时再向 FxTwitter 要一次这条帖子的评论（只取第一页）：作者在评论区的回复连同被回复的那条都收进来，别人的评论按点赞收前 20 条，放在正文后面，也能划线、翻译。": "Needs FxTwitter turned on above. When importing, YanMo asks FxTwitter once more for the post's replies (first page only): the author's replies are kept together with the reply they answer, and the 20 most-liked replies from others are added after the post. They can be highlighted and translated like the rest.",
   "社区注释": "Community Note",
   "评论": "Replies",
   "这次没取到评论：{msg}": "Replies could not be fetched this time: {msg}",
@@ -2841,5 +2840,9 @@
   "原文已经是{lang}，没有翻译": "Already in {lang}; skipped translation",
   "这篇原文已经是{lang}，没有翻译": "This is already in {lang}; skipped translation",
   "每篇只译成一种语言，第一次翻译时定下；之后换界面语言不会重译。": "Each paper is translated into one language, chosen on its first translation; changing the interface language later won't retranslate it.",
-  "原文：{done} / {total} 页": "Original text: {done} / {total} pages"
+  "原文：{done} / {total} 页": "Original text: {done} / {total} pages",
+  "正在收评论（{n} 条）…": "Collecting replies ({n})…",
+  "要先打开上面的 FxTwitter。导入时再向 FxTwitter 要一次这条帖子的评论（只取第一页）：作者在评论区的回复连同被回复的那条都收进来，别人的评论按点赞收前 20 条，放在正文后面，也能划线、翻译。这个开关只管 FxTwitter；桌面版“登录后导入”X 帖子时总会按 X 显示的顺序收前 20 条评论。": "Needs FxTwitter turned on above. When importing, YanMo asks FxTwitter once more for the post's replies (first page only): the author's replies are kept together with the reply they answer, and the 20 most-liked replies from others are added after the post. They can be highlighted and translated like the rest. This switch only applies to FxTwitter; in the desktop app, “Import after signing in” always collects the first 20 replies in the order X shows them.",
+  "导入时按 X 显示的顺序收了前 {n} 条评论。": "Included the first {n} replies in the order shown on X at import time.",
+  "帖子作者": "Author"
 }

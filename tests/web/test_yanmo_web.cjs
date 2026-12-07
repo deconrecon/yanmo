@@ -49,6 +49,7 @@ test("settings tab: FxTwitter is off until switched on, and says what gets sent"
   const h = tab.render(s);
   assert.match(h, /data-yw="fxtwitter">/, "unchecked");
   assert.match(h, /data-yw="x_replies" disabled>/, "comments: off, and greyed out while FxTwitter is off");
+  assert.match(h, /这个开关只管 FxTwitter/);
   assert.match(h, /api\.fxtwitter\.com/);
   assert.match(h, /trafilatura/);
   assert.doesNotMatch(h, /登录后导入<\/h4>/, "no sign-in section outside the desktop app");
@@ -116,6 +117,7 @@ test("import dialog entries: paste everywhere, sign-in import only on desktop", 
   assert.equal(sent.url, "https://example.com/members/1");
   assert.deepEqual(JSON.parse(JSON.stringify(sent.options)), { translate: true, read: false, model: "m" });
   assert.equal(sent.labels.import, "导入这一页");
+  assert.equal(sent.labels.collectingReplies, "正在收评论（{n} 条）…");
   const other = { closest: () => null };
   assert.equal(env.PR.yanmoWeb.importClick({ target: other }, () => { closed++; }, () => { throw new Error("not called"); }), false);
   assert.equal(closed, 1);

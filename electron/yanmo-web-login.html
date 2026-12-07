@@ -38,19 +38,27 @@
   "use strict";
   const api = window.yanmoWebBar;
   const $ = (id) => document.getElementById(id);
-  let L = {}, editing = false, busy = false, imported = null;
+  let L = {}, editing = false, busy = false, showingReplies = false, imported = null;
   const fill = (s, v) => String(s || "").replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : ""));
   function render(st) {
     L = st.labels || L;
     $("back").title = L.back || ""; $("forward").title = L.forward || ""; $("reload").title = L.reload || "";
     $("address").setAttribute("aria-label", L.address || ""); $("address").placeholder = L.hint || "";
-    if (!busy) $("import").textContent = L.import || "Import";
+    const collecting = typeof st.repliesCount === "number";
+    const locked = busy || collecting;
+    $("import").textContent = locked ? (L.importing || "…") : (L.import || "Import");
     $("clear").textContent = L.clear || "";
     $("open").textContent = L.open || "";
     $("back").disabled = !st.canBack; $("forward").disabled = !st.canForward;
-    $("import").disabled = busy || !/^https?:/i.test(st.url || "");
+    $("import").disabled = locked || !/^https?:/i.test(st.url || "");
     if (!editing) $("address").value = /^https?:/i.test(st.url || "") ? st.url : "";
-    if (!st.url && !$("msg").textContent) $("msg").textContent = "";
+    if (collecting) {
+      showingReplies = true;
+      say(fill(L.collectingReplies || "", { n: st.repliesCount }));
+    } else if (showingReplies) {
+      showingReplies = false;
+      if (busy) say("");
+    } else if (!st.url && !$("msg").textContent) $("msg").textContent = "";
   }
   function say(text, bad) { $("msg").textContent = text; $("msg").title = text; $("msg").classList.toggle("bad", !!bad); }
   api.onState(render);

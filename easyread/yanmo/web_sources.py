@@ -23,6 +23,7 @@ from ..app.i18n import tr
 
 MAIN = "data-yanmo-main"
 TITLE = "data-yanmo-title"  # 正文容器外面的文章标题 <h1>
+MORE = "data-yanmo-more"  # 正文容器外的补充区块（如登录后导入的 X 评论区），freeze 接着切段
 _SKIP = {"script", "style", "noscript", "template", "svg", "math", "head", "title"}
 _INLINE = {"a", "abbr", "b", "bdi", "bdo", "big", "cite", "code", "data", "del", "dfn", "em", "font", "i", "img",
            "ins", "kbd", "mark", "nobr", "q", "s", "samp", "small", "span", "strike", "strong", "sub", "sup", "time",
@@ -271,16 +272,28 @@ def prepare(soup, url: str) -> dict:
     else:
         extra = {}
         if soup.body and not soup.find(attrs={MAIN: True}):
-            doc = _extract(raw, url)
-            if doc is not None:
-                title = getattr(doc, "title", "") or ""
-                main = _container(soup, getattr(doc, "text", "") or "", title)
-                if main is not None:
-                    main[MAIN] = ""
-                author, date, site = (getattr(doc, k, "") or "" for k in ("author", "date", "sitename"))
-                extra = {k: v for k, v in (("authors", _norm(author)), ("date", _year_ok(date)),
-                                            ("venue", "" if site.startswith("@") else _norm(site)),
-                                            ("title_en", _norm(title))) if v}
+            # 补充区块（如评论区）先暂离，免得短帖子时 trafilatura 错把评论区当成正文容器
+            stashed = []
+            for el in list(soup.find_all(attrs={MORE: True})):
+                if any(p.has_attr(MORE) for p in el.parents):
+                    continue
+                mark = soup.new_tag("span")
+                el.replace_with(mark)
+                stashed.append((mark, el))
+            try:
+                doc = _extract(str(soup) if stashed else raw, url)
+                if doc is not None:
+                    title = getattr(doc, "title", "") or ""
+                    main = _container(soup, getattr(doc, "text", "") or "", title)
+                    if main is not None:
+                        main[MAIN] = ""
+                    author, date, site = (getattr(doc, k, "") or "" for k in ("author", "date", "sitename"))
+                    extra = {k: v for k, v in (("authors", _norm(author)), ("date", _year_ok(date)),
+                                                ("venue", "" if site.startswith("@") else _norm(site)),
+                                                ("title_en", _norm(title))) if v}
+            finally:
+                for mark, el in stashed:
+                    mark.replace_with(el)
     root = soup.find(attrs={MAIN: True}) or soup.body
     if root is not None:
         _wrap_br_paragraphs(root)

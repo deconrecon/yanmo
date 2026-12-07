@@ -22,7 +22,7 @@
   function loginLabels() {
     return {
       title: PR.t("登录后导入"), back: PR.t("后退"), forward: PR.t("前进"), reload: PR.t("刷新"), address: PR.t("网址"),
-      import: PR.t("导入这一页"), importing: PR.t("正在导入…"), imported: PR.t("已导入《{title}》"), exists: PR.t("这篇已经在库里了"),
+      import: PR.t("导入这一页"), importing: PR.t("正在导入…"), collectingReplies: PR.t("正在收评论（{n} 条）…"), imported: PR.t("已导入《{title}》"), exists: PR.t("这篇已经在库里了"),
       open: PR.t("在研墨里打开"), clear: PR.t("清除登录信息"), cleared: PR.t("已清除登录信息"), failed: PR.t("导入失败：{msg}"),
       confirmClear: PR.t("清除这个窗口里所有网站的登录信息？"), notPage: PR.t("先打开一篇文章再导入。"),
       hint: PR.t("在这里登录网站、打开文章，再点“导入这一页”。登录信息只存在这个窗口里，和你的浏览器分开。"),
@@ -60,7 +60,7 @@
           esc(PR.t("X 的网页要登录才能看到内容。打开后，导入 X 帖子的链接时，研墨会把这条链接发给 FxTwitter（开源项目 FxEmbed 提供的公开接口 api.fxtwitter.com），取回帖子的文字和图片。作者接着发的整串帖子拼成一篇，X 长文也能导入。")) +
           '</small></span><input type="checkbox" class="switch" data-yw="fxtwitter"' + (s.yw.form.fxtwitter ? " checked" : "") + "></label>" +
           '<label class="switch-row' + (s.yw.form.fxtwitter ? "" : " yw-off") + '" data-yw-row="x_replies"><span><b>' + esc(PR.t("连同评论一起导入")) + "</b><small>" +
-          esc(PR.t("要先打开上面的 FxTwitter。导入时再向 FxTwitter 要一次这条帖子的评论（只取第一页）：作者在评论区的回复连同被回复的那条都收进来，别人的评论按点赞收前 20 条，放在正文后面，也能划线、翻译。")) +
+          esc(PR.t("要先打开上面的 FxTwitter。导入时再向 FxTwitter 要一次这条帖子的评论（只取第一页）：作者在评论区的回复连同被回复的那条都收进来，别人的评论按点赞收前 20 条，放在正文后面，也能划线、翻译。这个开关只管 FxTwitter；桌面版“登录后导入”X 帖子时总会按 X 显示的顺序收前 20 条评论。")) +
           '</small></span><input type="checkbox" class="switch" data-yw="x_replies"' + (s.yw.form.x_replies ? " checked" : "") + (s.yw.form.fxtwitter ? "" : " disabled") + "></label></div>" +
           '<h4 class="set-h">' + esc(PR.t("一键发到研墨")) + '</h4><div class="settings-sec">' +
           '<p class="hint">' + esc(PR.t("把下面这个按钮拖到浏览器的书签栏。看到想读的文章时点一下这个书签，研墨会打开导入框并填好这篇的链接，你确认后才导入。")) + "</p>" +

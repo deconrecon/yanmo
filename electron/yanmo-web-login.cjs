@@ -5,6 +5,7 @@
 const path = require("path");
 const http = require("http");
 const { URL } = require("url");
+const { xStatusId, collectXReplies } = require("./yanmo-x-replies.cjs");  // 研墨：登录后导入 X 帖子时收集评论
 
 const PARTITION = "persist:yanmo-web";
 const BAR = 50;
@@ -35,10 +36,11 @@ function normalize(raw) {
   } catch { return null; }
 }
 
-function registerWebLogin({ electron, ipcMain, trustedWindow, getBackendUrl, openPaper }) {
+function registerWebLogin({ electron, ipcMain, trustedWindow, getBackendUrl, openPaper, xRepliesOptions }) {
   const { BaseWindow, WebContentsView, session } = electron;
   let win, bar, page, ses;
   let state = { options: cleanOptions(), labels: {} };
+  let repliesCount = null;  // 研墨：正在收 X 评论时的已收条数，null 表示未在收集
 
   function webSession() {
     if (ses) return ses;
@@ -86,6 +88,7 @@ function registerWebLogin({ electron, ipcMain, trustedWindow, getBackendUrl, ope
       loading: wc ? wc.isLoading() : false,
       canBack: !!(history && history.canGoBack()),
       canForward: !!(history && history.canGoForward()),
+      repliesCount,  // 研墨：X 评论收集进度
     };
   }
   function push() {
@@ -132,6 +135,7 @@ function registerWebLogin({ electron, ipcMain, trustedWindow, getBackendUrl, ope
     win.on("closed", () => {
       for (const view of [bar, page]) if (view && !view.webContents.isDestroyed()) view.webContents.close();
       win = bar = page = undefined;
+      repliesCount = null;
     });
     if (target) wc.loadURL(target);
     return true;
@@ -149,11 +153,28 @@ function registerWebLogin({ electron, ipcMain, trustedWindow, getBackendUrl, ope
     const wc = page && page.webContents;
     const url = wc ? wc.getURL() : "";
     if (!/^https?:/i.test(url)) throw new Error(state.labels.notPage || "Open an article first.");
+    // 研墨：X 单条帖子先自动滚动收集评论并标记主帖，再取整页 HTML
+    const statusId = xStatusId(url);
+    let xReplies;
+    if (statusId) {
+      repliesCount = 0;
+      push();
+      try {
+        xReplies = await collectXReplies(wc, statusId, Object.assign({}, xRepliesOptions, {
+          onProgress(n) { repliesCount = n; push(); },
+        }));
+      } finally {
+        repliesCount = null;
+        push();
+      }
+    }
     // 隔离环境里取：网页自己的脚本改不了这里用的 DOM 接口
     const html = await wc.executeJavaScriptInIsolatedWorld(1999, [{ code: "document.documentElement.outerHTML" }]);
     if (typeof html !== "string" || !html) throw new Error(state.labels.notPage || "Open an article first.");
     const info = await backend("GET", "/api/library");
-    const result = await backend("POST", "/api/yanmo/web/page", Object.assign({}, state.options, { url, html }), info.token);
+    const payload = Object.assign({}, state.options, { url, html });
+    if (xReplies !== undefined && xReplies !== null) payload.x_replies = xReplies;
+    const result = await backend("POST", "/api/yanmo/web/page", payload, info.token);
     return Object.assign({ id: result.id, new: !!result.new, title: wc.getTitle() },  // 研墨：原文已是目标语言时带上说明
       result.skipped ? { skipped: result.skipped, source_lang: result.source_lang || "" } : {});
   }
