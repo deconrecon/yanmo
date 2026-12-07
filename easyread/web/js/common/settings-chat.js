@@ -163,7 +163,11 @@
     if (customName !== null) f.name = customName.slice(0, 40);
     const agy = f.kind === "agy" && PR.agy ? PR.agy.read(s, root()) : null;  // 研墨：强度写在模型 ID 里
     if (agy !== null) { f.model = agy; f.reasoning_effort = ""; return; }
-    if (isApi(f.kind)) PR.apiForm.read(root(), f, "key");
+    if (isApi(f.kind)) {
+      PR.apiForm.read(root(), f, "key");
+      const keyEl = PR.$('[data-af="key"]', root());  // 研墨：清空密钥框时同步回空值或已存占位，方便判断新表单是否填过
+      if (keyEl && !keyEl.value.trim()) f.key = PR.apiHasKey(s, f.preset, f.base_url) ? "••••" : "";
+    }
     const local = PR.$("#cmLocal", root()), noThink = PR.$("#cmNoThink", root());  // 研墨：本地模型、关闭思考
     if (local) f.local = local.checked;
     if (noThink) f.no_think = noThink.checked;
@@ -194,6 +198,20 @@
     s.form.local = !!(m && m.local);  // 研墨：本地模型、关闭思考
     s.form.no_think = !!(m && m.no_think);
     s.formAdvOpen = false;  // 研墨：打开卡片编辑时高级折叠默认收起
+    s.formSnap = m ? null : formSnapshot(s.form);  // 研墨：新卡片表单记下打开时的快照
+  }
+  function formSnapshot(f) {
+    return {
+      model: String((f && f.model) || ""),
+      base_url: String((f && f.base_url) || ""),
+      key: String((f && f.key) || ""),
+      name: String((f && f.name) || ""),
+    };
+  }
+  function newFormDirty(s) {
+    if (!s || s.editing !== "new" || !s.form || !s.formSnap) return false;
+    const cur = formSnapshot(s.form), orig = s.formSnap;
+    return cur.model !== orig.model || cur.base_url !== orig.base_url || cur.key !== orig.key || cur.name !== orig.name;
   }
 
   /* ---------- 翻译自己的设置 ---------- */
@@ -250,6 +268,16 @@
         (PR.taskModelsHtml ? PR.taskModelsHtml(s) : "") + translationFoldHtml(s) + "</div>";  // 研墨：四块配置收进折叠区
     },
     sync(s) { readForm(s); readTranslation(s); },
+    dirty(s) { return newFormDirty(s); },  // 研墨：新卡片表单填过东西时算作未保存改动
+    commit(s) {  // 研墨：设置关闭前选“保存”等于点“添加”；校验不过回到这一页显示错误
+      if (!newFormDirty(s)) return true;
+      if (!commitForm(s)) {
+        if (s.tab !== "chat") { s.tab = "chat"; PR.settingsRender(); }
+        return false;
+      }
+      s.editing = null; s.form = null; s.formSnap = null;
+      return true;
+    },
     change(e, s) {
       if (PR.taskModelsChange?.(e, s)) return false;  // 研墨：按任务选模型
       if (e.target.id === "cmName" && s.form) { readForm(s); autoSaveForm(s); return false; }  // 研墨：可选显示名
@@ -366,13 +394,13 @@
           readForm(s);
           if (old && (s.form.name || "") !== (old.display_name || "")) autoSaveForm(s);
         }
-        s.editing = null; s.form = null;
+        s.editing = null; s.form = null; s.formSnap = null;
       }
       if (act === "ok") {
         readForm(s);
         if (!commitForm(s)) return false;
         PR.saveModelSettings();
-        s.editing = null; s.form = null;
+        s.editing = null; s.form = null; s.formSnap = null;
       }
       return true;
     },

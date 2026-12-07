@@ -246,6 +246,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/mineru":  # 研墨：MinerU 解析设置与本机服务状态
             from ..yanmo import mineru, mineru_local
             return self._json(200, {"settings": mineru.public_settings(), "local": mineru_local.status()})
+        if path == "/api/yanmo/mineru/scan":  # 研墨：扫描件提示状态与 MinerU 可用性
+            from ..yanmo import scanned
+            ws = lib.ws(parse_qs(url.query).get("id", [""])[0])
+            if not ws:
+                return self._json(404, {"error": tr("没有这篇论文")})
+            return self._json(200, scanned.status(ws))
         if path == "/api/yanmo/web/settings":  # 研墨：网页文章的设置（FxTwitter 开关，默认关）
             from ..yanmo import web_x
             return self._json(200, web_x.settings())
@@ -456,6 +462,15 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/local/stop"):
                 return self._json(200, mineru_local.stop())
             return self._json(200, {"settings": mineru.save_settings(body), "local": mineru_local.status()})
+        if path == "/api/yanmo/mineru/scan":  # 研墨：扫描件用 MinerU 整理原文
+            from ..yanmo import scanned
+            body = json.loads(self._body() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError(i18n.tr("参数不对"))
+            ws = lib.ws(str(body.get("id") or ""))
+            if not ws:
+                return self._json(404, {"error": tr("没有这篇论文")})
+            return self._json(200, scanned.start(ws, app.jobs))
         if path == "/api/yanmo/web/settings":  # 研墨：保存网页文章的设置
             from ..yanmo import web_x
             return self._json(200, web_x.save(json.loads(self._body() or b"{}")))

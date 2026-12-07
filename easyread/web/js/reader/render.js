@@ -312,7 +312,7 @@
   PR.renderPaper = function (opening = false) {
     PR.cancelPaperChunks?.();
     buildIndex();
-    let html = headHtml() + (PR.store.mode === "server" ? PR.pageCapHtml(S.job) : ""), appendixSeen = false, lastPage = 0;
+    let html = headHtml() + (PR.yanmoScan ? PR.yanmoScan.readerHtml() : "") + (PR.store.mode === "server" ? PR.pageCapHtml(S.job) : ""), appendixSeen = false, lastPage = 0;  // 研墨：扫描件提示
     const done = new Set((S.paper.translation || {}).done_pages || []);
     const allPages = (S.paper.meta || {}).pages || [];
     const blocks = S.paper.blocks || [];

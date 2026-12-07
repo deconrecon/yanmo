@@ -94,6 +94,16 @@ class ObsidianTest(unittest.TestCase):
             with self.subTest(body=body), self.assertRaisesRegex(ValueError, msg):
                 self.save(**body)
 
+    def test_save_trims_leading_and_trailing_blank_lines_in_properties(self):
+        out = self.save(properties="\n  \nreviewed: false\n\ntags: [paper]\n\t\n")
+        self.assertEqual(out["properties"], "reviewed: false\n\ntags: [paper]")
+        self.assertEqual(obsidian._raw()["properties"], "reviewed: false\n\ntags: [paper]")
+        self.assertEqual(obsidian.settings()["properties"], "reviewed: false\n\ntags: [paper]")
+        self.assertEqual(self.save(properties="\r\n\r\nreviewed: false\r\n")["properties"], "reviewed: false")
+        self.assertEqual(self.save(properties="\n  \n\t\n")["properties"], "")
+        with self.assertRaisesRegex(ValueError, "第 2 行"):
+            self.save(properties="\nno colon here")
+
     def test_check_vault_and_open_link(self):
         self.assertEqual(obsidian.check(str(self.vault), self.lib), {"ready": True, "problem": "", "obsidian_dir": True})
         plain = self.tmp / "plain"

@@ -52,6 +52,7 @@ function createEnv(opts = {}) {
       footEl._html = m ? m[1] : "";
     },
   };
+  const inputs = opts.inputs || {};
   const dlg = {
     classList: {
       add: (c) => openSet.add(c),
@@ -64,7 +65,7 @@ function createEnv(opts = {}) {
       if (sel === ".dialog") return dialogEl;
       if (sel === ".set-body") return bodyEl;
       if (sel === ".set-foot") return footEl;
-      return null;
+      return inputs[sel] || null;
     },
   };
 
@@ -72,8 +73,12 @@ function createEnv(opts = {}) {
     t: (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : "{" + k + "}")),
     esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
     icon: (name) => "<svg data-icon=\"" + name + "\"></svg>",
-    $: (sel) => (sel === "#settingsDlg" ? dlg : null),
-    $$: () => [],
+    $: (sel) => (sel === "#settingsDlg" ? dlg : inputs[sel] || null),
+    $$: (sel) => {
+      if (sel === "[data-af]") return Object.values(inputs).filter((el) => el && el.dataset && el.dataset.af);
+      return [];
+    },
+    translationSettingsHtml: () => "",
     ls: {
       get: (k, d) => (k in stored ? JSON.parse(JSON.stringify(stored[k])) : d),
       set: (k, v) => { stored[k] = JSON.parse(JSON.stringify(v)); },
@@ -100,13 +105,13 @@ function createEnv(opts = {}) {
         return {
           config: { engine: "claude", batch_pages: 2, concurrency: 0, page_cap: 60, auto_translate: true,
             claude: { model: "opus", command: "" }, codex: { model: "", command: "" },
-            openai: { custom_apis: [], preset: "", base_url: "", api: "chat", model: "", api_key: "", vision: false } },
-          presets: [], groups: [],
+            openai: { custom_apis: [], preset: "", base_url: "", api: "chat", model: "", api_key: "", vision: false, saved_keys: [] } },
+          presets: opts.presets || [], groups: opts.groups || [],
         };
       }
       if (p === "/api/config" && req.method === "POST") return { config: req.body };
-      if (p === "/api/chat/models") return req && req.method === "POST" ? req.body : { models: [], default: "" };
-      if (p.startsWith("/api/engines")) return { found: {}, sources: [], models: {} };
+      if (p === "/api/chat/models") return req && req.method === "POST" ? req.body : JSON.parse(JSON.stringify(opts.chat || { models: [], default: "" }));
+      if (p.startsWith("/api/engines")) return { found: {}, sources: opts.sources || [], models: {} };
       return {};
     },
     settingsTabs: {},
@@ -123,11 +128,14 @@ function createEnv(opts = {}) {
     URL, URLSearchParams, setTimeout, clearTimeout,
   };
   const common = path.join(__dirname, "../../easyread/web/js/common");
-  for (const file of ["reader-typography.js", "features.js", "settings.js", "settings-tabs.js"]) {
+  const files = opts.realChat
+    ? ["reader-typography.js", "features.js", "settings-models.js", "settings-api.js", "settings-custom-apis.js", "settings.js", "settings-tabs.js", "settings-chat.js"]
+    : ["reader-typography.js", "features.js", "settings.js", "settings-tabs.js"];
+  for (const file of files) {
     vm.runInNewContext(fs.readFileSync(path.join(common, file), "utf8"), sandbox);
   }
   // Register stub instant tabs (chat / library / cloud) so tab switching works in tests.
-  PR.settingsTabs.chat = { render: () => "<div class=\"chat-stub\"></div>" };
+  if (!opts.realChat) PR.settingsTabs.chat = { render: () => "<div class=\"chat-stub\"></div>" };
   PR.settingsTabs.library = { render: () => "<div class=\"lib-stub\"></div>", click: () => true };
   PR.settingsTabs.cloud = { render: () => "<div class=\"cloud-stub\"></div>", click: () => true };
 
@@ -302,4 +310,90 @@ test("yanmoSettingsSave hook runs on save and keeps dialog on the failing tab", 
   assert.equal(env.dlg.classList.contains("open"), false);
   assert.equal(savedVal, "/bad/path");
   assert.equal(hookCalls.length, 2);
+});
+
+test("new model form tracks unsaved edits across tabs, prompts on close, validates on Save, and discards on Don't save", async () => {
+  const inputs = {};
+  const env = createEnv({
+    realChat: true,
+    inputs,
+    presets: [{ id: "deepseek", name: "DeepSeek", region: "cn", base_url: "https://api.deepseek.com/v1", api: "chat", key: true, model: "deepseek-chat", models: [{ id: "deepseek-chat", name: "DeepSeek Chat" }] }],
+    groups: [["cn", "国内"]],
+    chat: {
+      default: "opus",
+      models: [{ id: "opus", engine: "claude", model: "opus", name: "Claude Opus", label: "Claude Opus", source: "Claude Code" }],
+    },
+  });
+
+  // Open Add model form without editing anything -> clean, X closes immediately without prompt
+  await env.PR.openSettings("chat");
+  await env.emitDlg("click", { target: makeTarget({ matches: ["[data-cm]"], dataset: { cm: "add" } }) });
+  assert.equal(env.PR.settingsState.editing, "new");
+  assert.equal(env.PR.settingsHasUnsaved(), false);
+  await env.emitDlg("click", { target: makeTarget({ matches: ["#setClose"] }) });
+  assert.equal(env.dlg.classList.contains("open"), false);
+  assert.equal(env.confirms.length, 0);
+
+  // Reopen, enter Add model (defaults to API since no CLI is installed), switch to custom API and type partial fields
+  await env.PR.openSettings("chat");
+  await env.emitDlg("click", { target: makeTarget({ matches: ["[data-cm]"], dataset: { cm: "add" } }) });
+  await env.emitDlg("change", { target: makeTarget({ matches: ["[data-api-provider]"], value: "" }) });
+  inputs["#cmName"] = { value: "自建模型" };
+  inputs['[data-af="base_url"]'] = { value: "https://example.com/v1", dataset: { af: "base_url" } };
+  inputs['[data-af="model"]'] = { value: "", dataset: { af: "model" } };
+  inputs['[data-af="key"]'] = { value: "sk-demo", dataset: { af: "key" } };
+  await env.emitDlg("input", { target: inputs["#cmName"] });
+  assert.equal(env.PR.settingsHasUnsaved(), true);
+
+  // Switch to another tab and back: form state and typed content stay intact
+  await env.emitDlg("click", { target: makeTarget({ matches: ["[data-set-tab]"], dataset: { setTab: "reading" } }) });
+  assert.equal(env.PR.settingsState.tab, "reading");
+  assert.equal(env.PR.settingsState.editing, "new");
+  assert.equal(env.PR.settingsHasUnsaved(), true);
+  assert.match(env.footEl.innerHTML, /id="setSave">保存</);
+  await env.emitDlg("click", { target: makeTarget({ matches: ["[data-set-tab]"], dataset: { setTab: "chat" } }) });
+  assert.equal(env.PR.settingsState.editing, "new");
+  assert.match(env.dialogEl.innerHTML, /value="自建模型"/);
+  assert.match(env.dialogEl.innerHTML, /value="https:\/\/example\.com\/v1"/);
+
+  // Close via X and choose Save with missing model -> validation fails, stays open on chat page with toast
+  env.setConfirmResult(true);
+  const postsBeforeFail = env.apiCalls.filter(([p, m]) => p === "/api/chat/models" && m === "POST").length;
+  await env.emitDlg("click", { target: makeTarget({ matches: ["#setClose"] }) });
+  assert.equal(env.confirms.length, 1);
+  assert.equal(env.confirms[0].ok, "保存");
+  assert.equal(env.confirms[0].alt, "不保存");
+  assert.equal(env.dlg.classList.contains("open"), true, "stays open on validation error");
+  assert.equal(env.PR.settingsState.tab, "chat");
+  assert.equal(env.PR.settingsState.editing, "new");
+  assert.match(env.toasts.at(-1), /填一个模型名/);
+  assert.equal(env.apiCalls.filter(([p, m]) => p === "/api/chat/models" && m === "POST").length, postsBeforeFail);
+
+  // Choose Don't save ("alt") -> closes without adding the model
+  env.setConfirmResult("alt");
+  await env.pressEsc();
+  assert.equal(env.dlg.classList.contains("open"), false);
+  assert.equal(env.apiCalls.filter(([p, m]) => p === "/api/chat/models" && m === "POST").length, postsBeforeFail);
+
+  // Reopen, fill all required fields, switch to reading tab, close via X and choose Save -> adds model and closes
+  for (const k of Object.keys(inputs)) delete inputs[k];
+  await env.PR.openSettings("chat");
+  await env.emitDlg("click", { target: makeTarget({ matches: ["[data-cm]"], dataset: { cm: "add" } }) });
+  await env.emitDlg("change", { target: makeTarget({ matches: ["[data-api-provider]"], value: "" }) });
+  inputs["#cmName"] = { value: "自建模型" };
+  inputs['[data-af="base_url"]'] = { value: "https://example.com/v1", dataset: { af: "base_url" } };
+  inputs['[data-af="model"]'] = { value: "demo-model", dataset: { af: "model" } };
+  inputs['[data-af="key"]'] = { value: "sk-demo", dataset: { af: "key" } };
+  await env.emitDlg("input", { target: inputs['[data-af="model"]'] });
+  await env.emitDlg("click", { target: makeTarget({ matches: ["[data-set-tab]"], dataset: { setTab: "reading" } }) });
+  env.setConfirmResult(true);
+  await env.emitDlg("click", { target: makeTarget({ matches: ["#setClose"] }) });
+  assert.equal(env.dlg.classList.contains("open"), false);
+  const posted = env.apiCalls.filter(([p, m]) => p === "/api/chat/models" && m === "POST").at(-1)[2];
+  const models = JSON.parse(JSON.stringify(posted.models));
+  assert.equal(models.length, 2);
+  assert.equal(models[1].model, "demo-model");
+  assert.equal(models[1].display_name, "自建模型");
+  assert.equal(models[1].base_url, "https://example.com/v1");
+  assert.equal(posted.keys["url:https://example.com/v1"], "sk-demo");
 });

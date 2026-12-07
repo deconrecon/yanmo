@@ -18,7 +18,7 @@
     if (!PR.token) PR.token = (await PR.api("/api/library")).token;
     Object.assign(st, { tab: typeof tab === "string" && tab !== "engine" ? tab : "chat", cfg: d.config, presets: d.presets, groups: d.groups || [], chat,
       fetchMsg: null, apiTyping: false, advOpen: false, ui: { features: Object.assign({}, PR.features), keys_on: PR.keysOn, keys: Object.assign({}, PR.keymap) },
-      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", lang: null, target: null, recording: null, editing: null, form: null, chatKeys: null, type: null, transChecked: false,
+      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", lang: null, target: null, recording: null, editing: null, form: null, formSnap: null, chatKeys: null, type: null, transChecked: false,
       localOnly: null, localOnlyLoading: false });  // 研墨：重开设置时重新读取仅本地论文/分类数
     st.snap = takeSnapshot();  // 研墨：记下打开时的快照，判断要点保存的页有没有未保存改动
     render();
@@ -106,7 +106,7 @@
       if ((st.target || snap.target) !== snap.target) return true;
     }
     for (const [k, t] of Object.entries(PR.settingsTabs)) {
-      if (!INSTANT_TABS.has(k) && t && typeof t.dirty === "function" && t.dirty(st)) return true;
+      if ((!INSTANT_TABS.has(k) || k === "chat") && t && typeof t.dirty === "function" && t.dirty(st)) return true;  // 研墨：模型页新卡片表单也参与未保存检查
     }
     return false;
   }
@@ -185,6 +185,7 @@
   async function save() {
     await modelSaveQueue;
     sync();
+    if (PR.settingsTabs.chat && typeof PR.settingsTabs.chat.commit === "function" && !PR.settingsTabs.chat.commit(st)) return false;  // 研墨：新卡片表单填过内容时先按“添加”校验并提交
     if (PR.yanmoSettingsSave) await PR.yanmoSettingsSave(st);  // 研墨：Obsidian 导出、网页文章的设置，填错了停在那一页、别的也先不存
     const r = await PR.api("/api/config", { method: "POST", body: PR.settingsTabs.engine.collect(st) });
     st.cfg = r.config;
@@ -218,6 +219,7 @@
     st.recording = null;
     st.editing = null;
     st.form = null;
+    st.formSnap = null;  // 研墨：关闭时清掉新卡片表单快照
     dlg().classList.remove("open");
   }
   let closing = false;
@@ -261,15 +263,15 @@
     if (e.target.closest("#setDiscard")) { return closeNow(); }
     if (closeBackdrop || e.target.closest("#setCancel, #setClose")) { return requestClose(); }
     const tb = e.target.closest("[data-set-tab]");
-    if (tb) { sync(); st.tab = tb.dataset.setTab; st.recording = null; st.editing = null; render(); return; }
+    if (tb) { sync(); st.tab = tb.dataset.setTab; st.recording = null; if (st.editing !== "new") st.editing = null; render(); return; }  // 研墨：切页时保留正在填的“添加模型”表单
     if (e.target.closest("#showLog")) { const r = await PR.api("/api/log"); PR.showText(PR.t("运行日志"), r.text + "\n\n" + PR.t("（完整日志：{path}）", { path: r.path })); return; }
     if (e.target.closest("#setSave")) { try { await save(); } catch (err) { PR.toast(PR.t("保存失败：{msg}", { msg: PR.esc(err.message) })); updateFooter(); } return; }
     const t = PR.settingsTabs[st.tab];
     if (t && t.click && (await t.click(e, st, dlg()))) render();
     else updateFooter();
   });
-  dlg().addEventListener("input", () => {  // 研墨：输入框打字时同步并刷新底栏
-    if (INSTANT_TABS.has(st.tab)) return;
+  dlg().addEventListener("input", () => {  // 研墨：输入框打字时同步并刷新底栏（新卡片表单打字也同步，方便检测未保存）
+    if (INSTANT_TABS.has(st.tab) && !(st.tab === "chat" && st.editing === "new")) return;
     sync();
     updateFooter();
   });

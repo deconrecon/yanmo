@@ -28,6 +28,12 @@
   if (T && PR.$("#settingsDlg") && available()) {
     const S = () => PR.settingsState;
     const dlg = () => PR.$("#settingsDlg");
+    const trimBlankLines = (text) => {
+      const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+      while (lines.length && !lines[0].trim()) lines.shift();
+      while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+      return lines.join("\n");
+    };
     const form = (d) => ({ vault: d.vault || "", folders: Object.assign({}, d.folders), filename: d.filename || "{title}", properties: d.properties || "" });
     const redraw = () => { if (S().tab === "obsidian" && dlg().classList.contains("open")) PR.settingsRender(); };
 
@@ -67,7 +73,7 @@
           '<label class="field"><span>' + esc(PR.t("论文的文件名")) + "</span>" + input('data-yo="filename"', f.filename, "{title}") +
           '<span class="hint">' + esc(PR.t("能用：")) + (s.yo.placeholders || []).map((p) => "<code>{" + esc(p) + "}</code> " + esc(ph[p] || p)).join("　") +
           "<br>" + esc(PR.t("深度剖析、AI 导图和论文笔记同名，放在各自的文件夹；比较报告用比较的标题。")) + "</span></label>" +
-          '<label class="field"><span>' + esc(PR.t("新建笔记时加的属性")) + '</span><textarea class="input yo-props" data-yo="properties" rows="4" spellcheck="false" placeholder="reviewed: false&#10;tags: [paper]">' +
+          '<label class="field"><span>' + esc(PR.t("新建笔记时加的属性")) + '</span><textarea class="input yo-props" data-yo="properties" rows="4" spellcheck="false" placeholder="reviewed: false&#10;tags: [paper]">\n' +
           esc(f.properties) + '</textarea><span class="hint">' + esc(PR.t("一行一个“名称: 值”，照原样写进笔记开头的属性。只在第一次建笔记时写，之后你在 Obsidian 里改了，研墨不会改回去。")) + "</span></label></div>" +
           '<h4 class="set-h">' + esc(PR.t("再次导出时")) + '</h4><ul class="hint yo-rules">' +
           "<li>" + esc(PR.t("研墨写的内容在一对标记之间，只换这一段；你在标记外面写的字、改过的属性都保留。")) + "</li>" +
@@ -104,7 +110,8 @@
     PR.yanmoSettingsSave = async function (s) {
       if (!s.yo || !s.yo.form || s.yo.cfg !== s.cfg || JSON.stringify(s.yo.form) === s.yo.orig) return;
       try {
-        const d = await PR.api("/api/yanmo/obsidian", { method: "POST", body: s.yo.form });
+        const body = Object.assign({}, s.yo.form, { properties: trimBlankLines(s.yo.form.properties) });
+        const d = await PR.api("/api/yanmo/obsidian", { method: "POST", body });
         Object.assign(s.yo, { form: form(d), orig: JSON.stringify(form(d)), status: d });
       } catch (err) {
         if (s.tab !== "obsidian") { s.tab = "obsidian"; PR.settingsRender(); }

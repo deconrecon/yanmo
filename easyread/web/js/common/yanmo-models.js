@@ -276,7 +276,7 @@
       '<select class="input" data-task-model="' + PR.esc(t.id) + '">' +
       PR.opt([["", followLabel], ...models.map((m) => [m.id, cardName(s, m)])], chosen[t.id] || "") + "</select></label>").join("");
     const tasksBody = '<p class="hint">' + PR.t("翻译和问 AI 用上面卡片标的默认模型；下面的任务可以单独指定，空着就跟问 AI 默认。") + "</p>" + rows;
-    const fallbacksBody = '<p class="hint">' + PR.t("当前模型报额度用完，或 Antigravity 额度池剩不到 5% 时，按顺序改用下面的模型。问 AI 用 Claude Code 或 API 逐字回答时不切换。") + "</p>" +
+    const fallbacksBody = '<p class="hint">' + PR.t("当前模型报额度用完，或 Antigravity 额度池剩不到 5% 时，按顺序改用下面的模型。问 AI 的回答已经开始输出后再出错，不会中途换模型。") + "</p>" +
       '<div class="fallback-slot model-fields">' + fallbackHtml(s) + "</div>";
     return PR.modelFoldHtml("tasks", PR.t("按任务选模型"), summaries.tasks(s), tasksBody) +
       PR.modelFoldHtml("fallbacks", PR.t("额度用完时依次改用"), summaries.fallbacks(s), fallbacksBody) +

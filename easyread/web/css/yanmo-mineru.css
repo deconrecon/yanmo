@@ -57,3 +57,19 @@
   .ym-svc-url { flex: 1 1 100%; }
   .ym-svc-key { flex: 1 1 120px; min-width: 0; }
 }
+
+/* 研墨：扫描件轻提示（yanmo-scan.js） */
+.ym-scan {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 8px 10px 8px 12px; border-radius: 8px;
+  border: 1px solid var(--rule); background: var(--accent-soft);
+  font: 12.5px/1.6 var(--ui); color: var(--ink-2);
+  max-width: 100%; box-sizing: border-box;
+}
+.ym-scan-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.ym-scan-text .spin { margin-right: 6px; vertical-align: -1px; }
+.ym-scan-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: none; max-width: 100%; }
+.ym-scan-close { width: 26px; color: var(--ink-3); }
+.ym-scan-close:hover { color: var(--ink); }
+.ym-scan-detail { margin: 8px 0 12px; }
+.ym-scan-reader { margin: -1.4em 0 1.8em; padding: 10px 12px 10px 14px; font-size: 13.5px; }

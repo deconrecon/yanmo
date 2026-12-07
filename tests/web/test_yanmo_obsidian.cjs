@@ -140,3 +140,27 @@ test("summary counts each outcome", () => {
   assert.equal(PR.yanmoObsidian.summary(r, true), "新建了 2 篇，更新了 1 篇，1 篇没变，1 篇没动");
   assert.equal(PR.yanmoObsidian.summary({ items: [] }, true), "");
 });
+
+test("properties textarea prefixes a newline for HTML parsing and trims leading/trailing blank lines on save", async () => {
+  const env = load();
+  const T = env.PR.settingsTabs.obsidian, s = env.PR.settingsState;
+  T.render(s);
+  await tick();
+
+  // Leading newline is preserved in HTML by emitting a fixed newline right after <textarea ...>
+  s.yo.form.properties = "\nreviewed: false";
+  const html = T.render(s);
+  assert.match(html, /<textarea[^>]*data-yo="properties"[^>]*>\n\nreviewed: false<\/textarea>/);
+
+  // Saving trims leading/trailing blank lines and clears dirty state
+  s.yo.form.properties = "\n  \nreviewed: false\ntags: [paper]\n\t\n";
+  assert.equal(T.dirty(s), true);
+  await env.PR.yanmoSettingsSave(s);
+  const posted = env.calls.filter(([, b]) => b);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0][1].properties, "reviewed: false\ntags: [paper]");
+  assert.equal(s.yo.form.properties, "reviewed: false\ntags: [paper]");
+  assert.equal(T.dirty(s), false, "no longer marked dirty after save");
+  await env.PR.yanmoSettingsSave(s);
+  assert.equal(env.calls.filter(([, b]) => b).length, 1, "does not re-post unchanged properties");
+});

@@ -88,6 +88,7 @@
       '<button class="btn icon line" data-d="star" title="' + PR.t("星标（S）") + '" style="color:' + (i.starred ? "#c9a24a" : "") + '">' + PR.icon("star", "sm").replace('class="i sm"', 'class="i sm"' + (i.starred ? ' style="fill:currentColor"' : "")) + "</button>" +
       '<button class="btn icon line" data-d="more" title="' + PR.t("更多：导出、打开文件夹、回收站") + '">' + PR.icon("more", "sm") + "</button></div></div></div>" +
       titleFields(i) +
+      (PR.yanmoScan ? PR.yanmoScan.detailHtml(i) : "") +  // 研墨：扫描件提示
       '<div class="cats">' + cats + "</div>" +  // 研墨：分类芯片与“+ 分类”选择器（去掉此处的智能分类按钮）
       (L.localDetailHtml ? L.localDetailHtml(i) : "") +  // 研墨：仅本地模型
       '<div class="seg">' + status + "</div>" +
@@ -137,6 +138,7 @@
     const ct = e.target.closest("[data-cattoggle]");
     if (ct) return L.toggleInCat(i.id, ct.dataset.cattoggle);
     if (L.localDetailClick?.(e, i)) return;  // 研墨：仅本地模型
+    if (PR.yanmoScan?.detailClick?.(e, i)) return;  // 研墨：扫描件提示
     const d = e.target.closest("[data-d]");
     if (!d) return;
     const act = d.dataset.d;

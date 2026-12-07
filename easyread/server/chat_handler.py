@@ -71,9 +71,11 @@ def handle(self, ws, body: dict):
         send({"model": model, "thread": tid, "answer_style": style,
               **({"answer_style_name": template["name"]} if template else {}),
               "documents": [{k: f[k] for k in ("name", "truncated")} for f in user["documents"]]})
-        def seen(actual):
+        def seen(actual, fallback=False):
             nonlocal model
-            if m.get("engine") == "claude":
+            if fallback:  # 研墨：额度用完换了备用模型，只更新显示，不把原卡片的别名记成备用模型
+                pass
+            elif m.get("engine") == "claude":
                 chat_models.remember(m.get("model") or "_default", actual)
             elif not m.get("model"):
                 chat_models.remember("last-default:" + m["engine"], actual)

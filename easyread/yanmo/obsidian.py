@@ -130,6 +130,16 @@ def parse_properties(text: str) -> list[tuple[str, str]]:
     return out
 
 
+def _trim_blank_lines(text: str) -> str:
+    """去掉开头和结尾的空行（空行在 parse_properties 里本来就被忽略）。"""
+    lines = str(text or "").splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines)
+
+
 def save(lib, body) -> dict:
     """{vault, folders: {notes, deep, map, compare}, filename, properties}。"""
     if not isinstance(body, dict):
@@ -150,7 +160,7 @@ def save(lib, body) -> dict:
     parse_properties(props)
     with _lock:
         data = _raw()
-        data.update(vault=vault, folders=folders, filename=filename, properties=props.strip())
+        data.update(vault=vault, folders=folders, filename=filename, properties=_trim_blank_lines(props))
         _file().parent.mkdir(parents=True, exist_ok=True)
         write_json_atomic(_file(), data)
     return public(lib)

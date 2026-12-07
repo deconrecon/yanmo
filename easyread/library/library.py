@@ -65,6 +65,12 @@ class Library:
         if meta.get("source_type") == "web":
             from ..weblog.cover import COVER
             thumb = COVER
+        scan_hint = False  # 研墨：扫描件轻提示（只读缓存，异常不影响文献库列表）
+        try:
+            from ..yanmo import scanned
+            scan_hint = scanned.summary_hint(ws, paper, reader, disc, job)
+        except Exception:  # noqa: BLE001
+            scan_hint = False
         return {
             "id": ws.id, "source_type": meta.get("source_type", "pdf"),
             "display_title": meta.get("display_title", ""),
@@ -77,6 +83,7 @@ class Library:
             "abstract": abstract,
             "ai_indexed": item.get("ai_indexed", True), "category_review": item.get("category_review") or {},
             "local_only": item.get("local_only") is True,  # 研墨：仅本地模型（分类上的标记另算）
+            "scan_hint": scan_hint,  # 研墨：扫描件轻提示
             "meta_override": item.get("meta_override") or {},
             "tags": item.get("tags", []), "status": item.get("status", "unread"), "starred": bool(item.get("starred")),
             "added": item.get("added", ""), "last_opened": item.get("last_opened", ""),

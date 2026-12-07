@@ -275,9 +275,22 @@ def image_paths(ws: Workspace, messages: list[dict]) -> list[Path]:
     return paths[-4:]
 
 
-def stream(ecfg: dict, text: str, cwd: Path, cancel: threading.Event, on_model=None, meter=None, images: list[Path] | None = None, *, library_scope=False) -> Iterator[str]:
-    """on_model(实际模型名)：Claude Code 开头会报它实际用的模型。meter：传了就记下这次回答的 token 用量。"""
-    from ..yanmo import local_only  # 研墨：仅本地的论文只发本地模型
+def _without_fallbacks(cfg: dict) -> dict:  # 研墨：交给单次调用前清空备用链，避免 engines.run 再套一层
+    out = dict(cfg)
+    if isinstance(cfg.get("chat"), dict):
+        out["chat"] = {**cfg["chat"], "fallbacks": []}
+    return out
+
+
+def _model_name(cfg: dict) -> str:  # 研墨：换备用模型时给 on_model 报实际用的模型名
+    e = cfg.get("engine") or ""
+    c = cfg.get(e) if isinstance(cfg.get(e), dict) else {}
+    return str(c.get("model") or "").strip() or engines.engine_name(e) or e
+
+
+def _stream_one(ecfg: dict, text: str, cwd: Path, cancel: threading.Event, on_model=None, meter=None,
+                images: list[Path] | None = None, *, library_scope=False) -> Iterator[str]:
+    from ..yanmo import local_only  # 研墨：仅本地的论文只发本地模型，每个候选配置都要过这一关
     ecfg = local_only.guard(ecfg, cwd, images)
     e = ecfg.get("engine")
     bad = netcheck.problem(ecfg)
@@ -290,24 +303,78 @@ def stream(ecfg: dict, text: str, cwd: Path, cancel: threading.Event, on_model=N
         raise engines.EngineError(tr("当前模型未启用看图，请选择支持图片的模型"))
     if images and engines.image_mode(ecfg) == "claude":
         text += "\n\n读者附上的图片，请用读图工具查看这些本地文件：\n" + "\n".join(str(path) for path in images)  # i18n-ok
-    try:
-        if library_scope and e != "openai":
-            ecfg[e]["lean"] = True
-            yield engines.run(ecfg, text, cwd, images, cancel, meter)
-            return
-        if e in engines.CLI_ENGINES:
-            text += chat_tools.CODEX_RESEARCH_PROMPT if e == "codex" else chat_tools.RESEARCH_PROMPT
-        if e == "claude":
-            yield from _stream_claude(ecfg["claude"], text, cwd, cancel, on_model, meter)
-        elif e == "openai":
-            yield from openai_api.stream(ecfg["openai"], text, cancel, meter, images=images)
-        else:  # codex 没有逐字输出，整段给；不拉起用户的 MCP 和用不到的功能（见 codex_lean）
-            options = chat_tools.for_chat(ecfg)
-            if e in engines.agent_cli.ENGINES and on_model:
-                options[e]["_report_model"] = on_model
-            yield engines.run(options, text, cwd, images, cancel, meter)
-    except engines.EngineError as err:
-        raise engines.EngineError(netcheck.explain(ecfg, str(err))) from None
+    if library_scope and e != "openai":
+        lean_cfg = {**ecfg, e: {**ecfg[e], "lean": True}}
+        yield engines.run(lean_cfg, text, cwd, images, cancel, meter)
+        return
+    if e in engines.CLI_ENGINES:
+        text += chat_tools.CODEX_RESEARCH_PROMPT if e == "codex" else chat_tools.RESEARCH_PROMPT
+    if e == "claude":
+        yield from _stream_claude(ecfg["claude"], text, cwd, cancel, on_model, meter)
+    elif e == "openai":
+        yield from openai_api.stream(ecfg["openai"], text, cancel, meter, images=images)
+    else:  # codex 没有逐字输出，整段给；不拉起用户的 MCP 和用不到的功能（见 codex_lean）
+        options = chat_tools.for_chat(ecfg)
+        if e in engines.agent_cli.ENGINES and on_model:
+            options[e]["_report_model"] = on_model
+        yield engines.run(options, text, cwd, images, cancel, meter)
+
+
+def stream(ecfg: dict, text: str, cwd: Path, cancel: threading.Event, on_model=None, meter=None, images: list[Path] | None = None, *, library_scope=False) -> Iterator[str]:
+    """on_model(实际模型名)：Claude Code 开头会报它实际用的模型。meter：传了就记下这次回答的 token 用量。"""
+    from ..yanmo import fallback, local_only  # 研墨：逐字回答也按备用链换模型
+    ecfg = local_only.guard(ecfg, cwd, images)
+    options = fallback.chain(ecfg, images)
+    if len(options) == 1:
+        try:
+            yield from _stream_one(_without_fallbacks(ecfg), text, cwd, cancel, on_model, meter, images, library_scope=library_scope)
+        except engines.OutputLimitReached:
+            raise
+        except engines.EngineError as err:
+            raise engines.EngineError(netcheck.explain(ecfg, str(err))) from None
+        return
+    ready = [c for c in options if not fallback.blocked(c)] or options[:1]
+    last: tuple[dict, engines.EngineError] | None = None
+    for c in ready:
+        alt = c is not ecfg
+        cfg = _without_fallbacks(c)
+        said = False
+        reported = False
+
+        def report_model(name):
+            nonlocal reported
+            reported = True
+            if on_model:
+                if alt:  # 备用模型报的名字只给界面显示，不能记成原卡片别名的实际模型
+                    on_model(name, fallback=True)
+                else:
+                    on_model(name)
+
+        try:
+            for piece in _stream_one(cfg, text, cwd, cancel, report_model if on_model else None, meter, images, library_scope=library_scope):
+                if alt and piece and not said and on_model and not reported:
+                    reported = True
+                    on_model(_model_name(c), fallback=True)
+                if piece:
+                    said = True
+                yield piece
+        except engines.OutputLimitReached:
+            raise
+        except engines.EngineError as err:
+            if said or not fallback.is_quota(str(err)):
+                raise engines.EngineError(netcheck.explain(c, str(err))) from None
+            fallback.mark_exhausted(c)
+            log.warning("额度用完，换备用模型：%s → %s", fallback.key(c), str(err)[:200])
+            last = (c, err)
+            continue
+        if alt:
+            if on_model and not reported:
+                on_model(_model_name(c), fallback=True)
+            log.info("用备用模型完成：%s（原来是 %s）", fallback.key(c), fallback.key(ecfg))
+        return
+    if last:
+        raise engines.EngineError(netcheck.explain(last[0], str(last[1]))) from None
+    raise engines.EngineError("")
 
 
 def _stream_claude(c: dict, text: str, cwd: Path, cancel, on_model=None, meter=None) -> Iterator[str]:
