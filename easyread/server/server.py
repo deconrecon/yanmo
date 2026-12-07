@@ -266,9 +266,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/obsidian":  # 研墨：导出到 Obsidian 的设置和 Vault 状态
             from ..yanmo import obsidian
             return self._json(200, obsidian.public(lib))
-        if path == "/api/yanmo/mineru":  # 研墨：MinerU 解析设置与本机服务状态
-            from ..yanmo import mineru, mineru_local
-            return self._json(200, {"settings": mineru.public_settings(), "local": mineru_local.status()})
+        if path == "/api/yanmo/mineru":  # 研墨：MinerU 解析设置、本机服务与安装状态
+            from ..yanmo import mineru, mineru_install, mineru_local
+            return self._json(200, {"settings": mineru.public_settings(), "local": mineru_local.status(), "install": mineru_install.status()})
+        if path == "/api/yanmo/mineru/install":  # 研墨：轮询本机 MinerU 一键安装状态
+            from ..yanmo import mineru_install, mineru_local
+            return self._json(200, {"install": mineru_install.status(), "local": mineru_local.status()})
         if path == "/api/yanmo/mineru/scan":  # 研墨：扫描件提示状态与 MinerU 可用性
             from ..yanmo import scanned
             ws = lib.ws(parse_qs(url.query).get("id", [""])[0])
@@ -473,8 +476,9 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/open"):
                 return self._json(200, obsidian.open_note(lib, body))
             return self._json(200, obsidian.export(lib, body) if path.endswith("/export") else obsidian.save(lib, body))
-        if path in ("/api/yanmo/mineru", "/api/yanmo/mineru/test", "/api/yanmo/mineru/local/start", "/api/yanmo/mineru/local/stop"):  # 研墨：保存 MinerU 设置、测试服务、启停本机服务
-            from ..yanmo import mineru, mineru_local
+        if path in ("/api/yanmo/mineru", "/api/yanmo/mineru/test", "/api/yanmo/mineru/local/start", "/api/yanmo/mineru/local/stop",
+                    "/api/yanmo/mineru/local/install", "/api/yanmo/mineru/local/install/cancel"):  # 研墨：保存 MinerU 设置、测试服务、启停与一键安装本机服务
+            from ..yanmo import mineru, mineru_install, mineru_local
             body = json.loads(self._body() or b"{}")
             if not isinstance(body, dict):
                 raise ValueError(i18n.tr("参数不对"))
@@ -484,7 +488,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, mineru_local.start())
             if path.endswith("/local/stop"):
                 return self._json(200, mineru_local.stop())
-            return self._json(200, {"settings": mineru.save_settings(body), "local": mineru_local.status()})
+            if path.endswith("/local/install"):
+                return self._json(200, {"install": mineru_install.start(), "local": mineru_local.status()})
+            if path.endswith("/local/install/cancel"):
+                return self._json(200, {"install": mineru_install.cancel(), "local": mineru_local.status()})
+            return self._json(200, {"settings": mineru.save_settings(body), "local": mineru_local.status(), "install": mineru_install.status()})
         if path == "/api/yanmo/mineru/scan":  # 研墨：扫描件用 MinerU 整理原文
             from ..yanmo import scanned
             body = json.loads(self._body() or b"{}")

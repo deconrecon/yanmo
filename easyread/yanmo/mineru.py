@@ -205,6 +205,21 @@ def resolve_service_key(service: dict) -> dict:
     return {"url": url, "local": bool(service.get("local")), "key": key}
 
 
+def ensure_local_service() -> bool:
+    """若已配置的 MinerU 服务里没有本机地址，在末尾补一条默认本机地址并保存。返回是否新增。"""
+    with _settings_lock:
+        cur = load_settings()
+        services = cur.get("services") or []
+        if any(isinstance(s, dict) and mineru_local.is_local_url(s.get("url") or "") for s in services):
+            return False
+        services.append({"url": f"http://127.0.0.1:{mineru_local.DEFAULT_PORT}", "local": True, "key": ""})
+        cur["services"] = services
+        path = _settings_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(path, cur)
+        return True
+
+
 # ---------- HTTP 底层与协议判断 ----------
 
 def _compat_ssl_context() -> ssl.SSLContext:
