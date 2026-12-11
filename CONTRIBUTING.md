@@ -7,8 +7,8 @@
 需要 Python 3.10+。
 
 ```bash
-git clone https://github.com/Edwardxlai/easyread
-cd easyread
+git clone https://github.com/deconrecon/yanmo
+cd yanmo
 python -m pip install -e .
 easyread
 ```

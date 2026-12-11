@@ -1,26 +1,53 @@
-# EasyRead
+# YanMo
 
-Read papers at your own pace. Drop in a PDF and start reading as soon as the first translated passage appears. Compare a passage with the original page, highlight it, leave a note or ask a question in the margin. You can also read the English original.
+YanMo is a paper reader for the Mac. It builds on [EasyRead](https://github.com/Edwardxlai/easyread) and adds features from [PaperRead](https://github.com/YuriyLin/PaperRead). Import a PDF, an arXiv ID or a web article and start reading as soon as the first passage is translated. When a sentence is hard, open the original text or the PDF page next to it, then highlight, take notes, write by hand or ask AI in the margin. You can also read the English original.
 
-[Download](https://github.com/Edwardxlai/easyread/releases/latest) · [Try the demo](https://edwardxlai.github.io/easyread/demo/) · [Project site](https://edwardxlai.github.io/easyread/en/) · [简体中文](README.md)
+The interface comes in English, Simplified Chinese and Traditional Chinese. [简体中文](README.md)
 
 ![Translated text alongside the original PDF](docs/images/en/hero.png)
 
+## What YanMo adds to EasyRead
+
+- **Research board**: track papers as unread, reading, to organize, done or paused, and add your own columns. Keep a list of papers you want to read, search for papers, plan a reading path and compare papers.
+- **AI analysis**: a reader side panel with an in-depth analysis, an AI mind map and smart highlights.
+- **Handwriting and stickers**: write on the translation and place stickers (ported from PaperRead).
+- **Local models only**: mark a category or a single paper so its AI features only use models on your Mac.
+- **MinerU PDF parsing**: optional. Detects paragraphs, equations, tables and figures, and recovers text from scanned PDFs. Settings can install it on your Mac in one click.
+- **More ways to import**: finds the main text of web articles, optionally imports X posts, and moves EasyRead and PaperRead libraries over.
+- **And more**: convert translations between Simplified and Traditional Chinese directly, export to Obsidian, see every background task in one place, pick a model per task, and switch to a backup model when one runs out of quota.
+
 ## Install
 
-Choose the Windows installer (`.exe`), Apple silicon Mac disk image (`.dmg`) or Linux AppImage from the download page. See the [installation guide](docs/guide.en.md#install) for first-launch instructions.
+There are no installers yet, so run YanMo from source. It needs Python 3.10 or newer:
 
-<a id="run-from-source"></a>
+```bash
+git clone https://github.com/deconrecon/yanmo.git
+cd yanmo
+./start.sh
+```
 
-To run from source with Python 3.10+, double-click `start.cmd` on Windows or run `./start.sh` on macOS or Linux.
+The first run creates `.venv` in the project and installs dependencies. Later runs start right away and open the library in your browser. It is faster with [uv](https://docs.astral.sh/uv/) installed.
+
+For the desktop app (Apple silicon Mac), install Node.js 22 and PyInstaller, then run `npm install` and `npm run dist`. The installer is written to `dist/electron/`. A build you make yourself is not properly signed, so it is only for your own Mac and cannot update itself.
+
+EasyRead's Windows and Linux code is still here, but YanMo has only been tested on the Mac.
 
 ## Read your first paper
 
-1. Drop in a PDF, enter an arXiv ID, or paste a blog URL. Pick a translation language or read the original.
-2. For translation or questions, select a supported CLI you are signed in to, or configure a model API in Settings. Your library lives on your computer. The selected model receives the material needed for your request.
-3. Open the PDF and your notes side by side. To find something you read earlier, choose **Ask the library** and follow a citation back to its passage.
+1. Drop a PDF into the library, enter an arXiv ID or paste a web link. Choose a target language, or read the original.
+2. Before translating or asking questions, pick a signed-in command-line tool in Settings (such as Claude Code, Codex or Antigravity), or set up a model API. The library stays on your Mac; translating and asking send the relevant text to the model you chose.
+3. Read the PDF and write notes side by side in the side panel. Open the research board to plan what to read next.
 
-[User guide](docs/guide.en.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Contributors](docs/guide.en.md#contributors) · [License and demo paper credit](docs/guide.en.md#license)
+[User guide](docs/guide.en.md) (YanMo's features are under [What YanMo adds](docs/guide.en.md#what-yanmo-adds)) · [Contributing](CONTRIBUTING.md) · [EasyRead changelog](CHANGELOG.md) (in Chinese) · [License](#license)
+
+## Contributors
+
+YanMo's code was mainly written by Anthropic's Claude Opus 5.5 in [Claude Code](https://claude.com/claude-code).
+
+- **Claude Opus 5.5** (Anthropic): main developer; designed and wrote the code and tests.
+- [@deconrecon](https://github.com/deconrecon): maintainer; sets the requirements, tries things out and reviews.
+
+For EasyRead's contributors, see the [user guide](docs/guide.en.md#contributors). For PaperRead's, see [its repository](https://github.com/YuriyLin/PaperRead).
 
 ## Open-source projects used by YanMo
 
@@ -32,4 +59,8 @@ YanMo builds on [EasyRead](https://github.com/Edwardxlai/easyread) (MIT) and bri
 | [trafilatura](https://github.com/adbar/trafilatura) | Apache-2.0 | Finding the article text when importing a web page (navigation, sidebars and comments are left out), and reading its author, date and site name. It includes code adapted from [jusText](https://github.com/miso-belica/jusText) (BSD-2-Clause) and [readability-lxml](https://github.com/buriy/python-readability) (Apache-2.0) |
 | trafilatura's dependencies: [htmldate](https://github.com/adbar/htmldate), [courlan](https://github.com/adbar/courlan) (Apache-2.0); [lxml](https://lxml.de), [dateparser](https://github.com/scrapinghub/dateparser), [python-dateutil](https://github.com/dateutil/dateutil) (BSD-3-Clause); [charset-normalizer](https://github.com/jawah/charset_normalizer), [urllib3](https://github.com/urllib3/urllib3), [pytz](https://pythonhosted.org/pytz/), [tzlocal](https://github.com/regebro/tzlocal) (MIT); [regex](https://github.com/mrabarnett/mrab-regex) (Apache-2.0 and CNRI-Python) | See each project | Parsing pages and dates |
 | [FxEmbed](https://github.com/FxEmbed/FxEmbed) (FxTwitter) | MIT | Optional and off by default. When turned on in Settings → Web articles, YanMo imports X posts and X Articles through its public API at api.fxtwitter.com; a second switch, Include replies (also off by default), uses it to fetch the first page of a post's replies (the link of the post you import is sent to this third-party service). Reading the X Article format follows its implementation |
-| [MinerU](https://github.com/opendatalab/MinerU) | MinerU Open Source License (Apache-2.0 with additional terms) | Optional and off by default. When turned on in Settings → PDF parsing, YanMo uses it to detect paragraphs, equations, tables and figures in PDFs, so the model only translates text. MinerU is not bundled: install it yourself or enter a service URL. The integration code is ported from PaperRead |
+| [MinerU](https://github.com/opendatalab/MinerU) | MinerU Open Source License (Apache-2.0 with additional terms) | Optional and off by default. When turned on in Settings → PDF parsing, YanMo uses it to detect paragraphs, equations, tables and figures in PDFs, so the model only translates text. MinerU is not bundled: install it yourself (Settings has a one-click install) or enter a service URL. The integration code is ported from PaperRead |
+
+## License
+
+MIT, see [LICENSE](LICENSE). YanMo keeps the copyright notices of EasyRead and PaperRead. Credits for the demo paper are in the [user guide](docs/guide.en.md#license).

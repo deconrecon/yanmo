@@ -64,6 +64,8 @@
 
 ## 安装
 
+> 研墨还没有发布安装包。下面说的安装包是上游 EasyRead 的，装上的是 EasyRead，不是研墨。要用研墨，请按 [README](../README.md#安装) 从源码运行。
+
 **最省事：下载安装包**（不用装 Python）。在 [Releases](https://github.com/Edwardxlai/easyread/releases/latest) 下载：
 
 - **Windows**：`EasyRead-Setup-x.x.x.exe`，双击安装。没有代码签名，如果弹出“Windows 已保护你的电脑”，点“更多信息 → 仍要运行”。
