@@ -59,7 +59,7 @@ Papers are translated one at a time by default, with parallel batches still avai
 
 ## Install
 
-> YanMo has no installers yet. The installers below are upstream EasyRead's and install EasyRead, not YanMo. To use YanMo, run it from source as described in the [README](../README.en.md#install).
+> The installers below are upstream EasyRead's and install EasyRead, not YanMo. For YanMo's installer and first-launch steps, see the [README](../README.en.md#install).
 
 **Easiest: download the installer** (no Python needed). From [Releases](https://github.com/Edwardxlai/easyread/releases/latest):
 

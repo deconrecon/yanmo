@@ -18,7 +18,22 @@ The interface comes in English, Simplified Chinese and Traditional Chinese. [简
 
 ## Install
 
-There are no installers yet, so run YanMo from source. It needs Python 3.10 or newer:
+**Download the installer**: get `YanMo-x.x.x-arm64.dmg` (Apple silicon Mac) from [Releases](https://github.com/deconrecon/yanmo/releases/latest), open it and drag YanMo into Applications.
+
+The installer is not signed with an Apple developer certificate or notarized, so macOS blocks the first launch:
+
+1. When macOS says Apple could not verify YanMo, click "Done" (not "Move to Trash").
+2. Open System Settings → Privacy & Security, find YanMo near the bottom, click "Open Anyway" and confirm.
+
+If macOS says the app "is damaged and can't be opened", make sure you downloaded it from the Releases page above, then run this in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/YanMo.app
+```
+
+Your library and settings live in `~/YanMo`. This version cannot update itself; when a new version is out, download it from Releases and install it over the old one.
+
+**Or run from source**, with Python 3.10 or newer:
 
 ```bash
 git clone https://github.com/deconrecon/yanmo.git
@@ -26,9 +41,7 @@ cd yanmo
 ./start.sh
 ```
 
-The first run creates `.venv` in the project and installs dependencies. Later runs start right away and open the library in your browser. It is faster with [uv](https://docs.astral.sh/uv/) installed.
-
-For the desktop app (Apple silicon Mac), install Node.js 22 and PyInstaller, then run `npm install` and `npm run dist`. The installer is written to `dist/electron/`. A build you make yourself is not properly signed, so it is only for your own Mac and cannot update itself.
+The first run creates `.venv` in the project and installs dependencies. Later runs start right away and open the library in your browser. It is faster with [uv](https://docs.astral.sh/uv/) installed. To build the desktop app yourself, install Node.js 22 and PyInstaller, then run `npm install` and `npm run dist`; the installer is written to `dist/electron/`.
 
 EasyRead's Windows and Linux code is still here, but YanMo has only been tested on the Mac.
 
@@ -42,12 +55,7 @@ EasyRead's Windows and Linux code is still here, but YanMo has only been tested 
 
 ## Contributors
 
-YanMo's code was mainly written by Anthropic's Claude Opus 5.5 in [Claude Code](https://claude.com/claude-code).
-
-- **Claude Opus 5.5** (Anthropic): main developer; designed and wrote the code and tests.
-- [@deconrecon](https://github.com/deconrecon): maintainer; sets the requirements, tries things out and reviews.
-
-For EasyRead's contributors, see the [user guide](docs/guide.en.md#contributors). For PaperRead's, see [its repository](https://github.com/YuriyLin/PaperRead).
+YanMo's code was mainly developed by Claude Opus 5.5.
 
 ## Open-source projects used by YanMo
 

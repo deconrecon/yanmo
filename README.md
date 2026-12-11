@@ -18,7 +18,22 @@
 
 ## 安装
 
-安装包还没有发布，现在只能从源码运行，需要 Python 3.10 以上：
+**下载安装包**：在 [Releases](https://github.com/deconrecon/yanmo/releases/latest) 下载 `YanMo-x.x.x-arm64.dmg`（Apple 芯片 Mac），打开后把 YanMo 拖进“应用程序”。
+
+安装包没有 Apple 开发者签名，也没有经过公证，第一次打开会被系统拦下：
+
+1. 看到“Apple 无法验证……”时，先点“完成”（不要点“移到废纸篓”）。
+2. 打开“系统设置 → 隐私与安全性”，在页面下方找到 YanMo，点“仍要打开”，按提示确认。
+
+如果提示“已损坏，无法打开”，先确认安装包是从上面的 Releases 下载的，再在终端运行：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/YanMo.app
+```
+
+文献库和设置存在 `~/YanMo`。这一版还不能应用内更新，出新版本时回 Releases 下载，覆盖安装即可。
+
+**或者从源码运行**，需要 Python 3.10 以上：
 
 ```bash
 git clone https://github.com/deconrecon/yanmo.git
@@ -26,9 +41,7 @@ cd yanmo
 ./start.sh
 ```
 
-第一次运行会在项目里建 `.venv` 并安装依赖，以后直接启动，浏览器会打开文献库。装了 [uv](https://docs.astral.sh/uv/) 会快一些。
-
-想要桌面版（Apple 芯片 Mac），可以按[桌面版说明](docs/guide.md#桌面版electron)自己打包。自己打的包没有正式签名，只适合在本机用，也不能应用内更新。
+第一次运行会在项目里建 `.venv` 并安装依赖，以后直接启动，浏览器会打开文献库。装了 [uv](https://docs.astral.sh/uv/) 会快一些。想自己打包桌面版，见[桌面版说明](docs/guide.md#桌面版electron)。
 
 EasyRead 原有的 Windows、Linux 代码都还在，但研墨只在 Mac 上测过。
 
@@ -42,12 +55,7 @@ EasyRead 原有的 Windows、Linux 代码都还在，但研墨只在 Mac 上测�
 
 ## 贡献者
 
-研墨的代码主要由 Anthropic 的 Claude Opus 5.5 在 [Claude Code](https://claude.com/claude-code) 里开发。
-
-- **Claude Opus 5.5**（Anthropic）：主要开发者，负责设计、写代码和测试。
-- [@deconrecon](https://github.com/deconrecon)：维护者，提需求、试用、把关。
-
-EasyRead 的贡献者见[使用指南](docs/guide.md#贡献者)，PaperRead 的贡献者见[它的仓库](https://github.com/YuriyLin/PaperRead)。
+研墨的代码主要由 Claude Opus 5.5 开发完成。
 
 ## 研墨用到的开源项目
 
