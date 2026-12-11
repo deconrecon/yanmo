@@ -24,6 +24,8 @@
 
 `meta.pages`、`page_count`、`source_sha256`、`pdf` 由导入时写，不要手改。文献库页里改的标题、作者等存在 `item.json` 的 `meta_override`，不改 paper.json。研墨：`meta.source_lang` 在导入时检测出原文已经是目标译文语言时写入（`"zh"` / `"en"` / `"ja"` / `"ko"`），阅读页据此不再提示“翻译成…”。
 
+网页文章使用 `meta.source_type = "web"`。`meta.url` 保存导入链接，可选的 `meta.live_url` 保存交互阅读加载的最终网页地址。`meta.interactive = true` 表示使用交互模式导入或在导入时检测到了网页控件。旧条目没有 `live_url` 时，桌面阅读器用 `meta.url` 打开公开 HTTPS 网页。交互阅读和快照共用正文块中的 `web_runs` 译文。可选的 `paper.web_visible[target]` 保存补译的画面文字，由原文映射到译文。桌面版的离线交互资源按文章保存在 Electron 用户目录的 `OfflineWeb`，文件清单记录原 URL、响应头和内容哈希。
+
 `references` 的 `id` 通常是论文的引用键：编号式列表是编号（`"13"`），作者-年份式是用连字符连接的姓和年份（如 `Jimenez-2024`、`Chen-Jiang-2025`、`Chen-2026a`），字母标签式是标签（`JYW+24`）。缺少引用键时按条目内容生成 ID。同一键有不同条目时，每条保留独立 ID，原键写在 `cite_key` 中，正文不跳转到有歧义的目标。`page` 是翻译时这条所在那批的第一页，条目按它排序。参考文献表仅显示编号式、字母标签式的原标签。
 
 ### 块
@@ -143,7 +145,9 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 ## job.json（后台任务状态）
 
-`{"type": "translate", "state": "queued | running | done | partial | error | cancelled", "message": "…", "done": 4, "total": 14, "error": "", "failed": {"7": "原因"}, "scope": "all | body | first:N"}`。服务重启后 queued / running 的任务会自动继续。`partial` 表示有页没译成功（`failed` 里是页码和原因），页面上可以一键重试。每篇的翻译过程记在 `job.log`。研墨：由导入排入的任务带 `from_import: true`；若原文已是目标语言而跳过翻译，会写入 `state: "done"`、`translate: false`、`skipped: "same_language"`、`source_lang` 及说明 `message`。
+`{"type": "translate", "state": "queued | running | done | partial | error | cancelled", "message": "…", "done": 4, "total": 14, "error": "", "failed": {"7": "原因"}, "scope": "all | body | first:N"}`。服务重启后 queued / running 的任务会自动继续。`partial` 表示还有未完成的内容。`failed` 记录页码和原因，其中 `boundary_failed` 列出的页已保存正文，点重试只处理页首句。旧任务没有此字段时沿用原有的失败页重试。每篇的翻译过程记在 `job.log`。研墨：由导入排入的任务带 `from_import: true`；若原文已是目标语言而跳过翻译，会写入 `state: "done"`、`translate: false`、`skipped: "same_language"`、`source_lang` 及说明 `message`。
+
+PDF 的 `paper.json` 在同一次写入中保存正文、`translation.done_pages` 和 `translation.boundary_pending`。后者用后一页的页码标记两页交界，其中 `translation.boundary_starts` 标记分属两批的交界。服务重启后可以继续核对。确认缺句时每次只补一句；无法确定原文顺序的位置可在 `discussion.json` 留下原文核对提示。
 
 ## layout.json（自动生成的原页定位）
 

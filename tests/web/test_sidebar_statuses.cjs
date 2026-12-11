@@ -284,17 +284,15 @@ test("settings-library lists dynamic statuses with v:<id> pin keys and sidebar h
   assert.match(settingsHtml, /复现中/);
   assert.match(settingsHtml, /有论文时才出现/);
 
-  // 无项目文件夹时顶部不显示项目分组，底部放低调入口
+  // 上游 1.5.2 把项目文件夹并进了分类：不再有单独的“项目文件夹”分组和添加入口；旧式项目文件夹作为分类行出现
   L.useProjects([]);
   PR.renderSide();
-  assert.doesNotMatch(side.innerHTML, /<h3>项目文件夹<\/h3>/);
-  assert.match(side.innerHTML, /class="srow tree hint-row" data-project-add>.*添加项目文件夹…/);
-
-  // 有项目文件夹后顶部显示分组，底部不再重复
+  assert.doesNotMatch(side.innerHTML, /<h3>项目文件夹<\/h3>|data-project-add/);
   L.useProjects([{ id: "proj1", name: "Lab", path: "/example/lab", papers: [] }]);
   PR.renderSide();
-  assert.match(side.innerHTML, /<h3>项目文件夹<\/h3>/);
-  assert.doesNotMatch(side.innerHTML, /添加项目文件夹…/);
+  assert.match(side.innerHTML, /data-project="proj1"[\s\S]*Lab/);
+  assert.ok(L.VIEWS.some((v) => v[0] === "project-proj1"), "project view kept alongside dynamic statuses");
+  assert.ok(L.VIEWS.some((v) => v[0] === "s-repro1"), "dynamic status views still listed");
 });
 
 test("library-nav list snapshot preserves statuses for return restoration", () => {

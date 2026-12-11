@@ -311,13 +311,13 @@ def merge_meta(meta: dict, extra: dict, *, override: bool = False) -> dict:
     return meta
 
 
-def freeze(soup, url: str, extra: dict | None = None):
+def freeze(soup, url: str, extra: dict | None = None, *, assets=None):
     """snapshot.fetch、X 帖子、粘贴导入、登录后导入共用：整理 → 冻快照 → 补 meta。
 
     extra 是调用方确定知道的信息（X 帖子的作者、日期；粘贴时用户填的标题），比网页上猜的优先。"""
     from ..weblog import snapshot
     found = prepare(soup, url)
-    html_text, meta, blocks = snapshot.freeze(soup, url)
+    html_text, meta, blocks = snapshot.freeze(soup, url, assets=assets)  # assets：上游互动网页不存资源
     merge_meta(meta, found, override=_wechat(url))
     merge_meta(meta, extra or {}, override=True)
     stamp = re.match(r"(\d{4}-\d{2}-\d{2})T\d", meta.get("date") or "")

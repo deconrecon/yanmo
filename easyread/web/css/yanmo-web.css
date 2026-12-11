@@ -32,8 +32,8 @@
 #importDlg .imp-summary-text { color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
 #importDlg .imp-toggle { flex: none; margin: 0; font-size: 0.8125rem; color: var(--accent); }
 #importDlg .imp-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
-#importDlg .imp-more {
-  margin-top: 10px; padding: 14px 14px 10px; border-radius: 10px;
+#importDlg .imp-more {  /* 上游 1.5.2 的 details.imp-more 也用这个类名，字号还原成研墨的 */
+  margin-top: 10px; padding: 14px 14px 10px; border-radius: 10px; font-size: inherit;
   border: 1px solid var(--rule); background: var(--bg);
 }
 #importDlg .imp-more > .imp-opts:first-child { margin-top: 0; }

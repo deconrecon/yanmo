@@ -238,11 +238,14 @@ window.PR = window.PR || {};
     pendingIdx = -1;
   }
 
+  // 和上游一致：空的 items 当普通菜单项；danger 项标红
+  const hasSubItems = (it) => !!it && Array.isArray(it.items) && it.items.length > 0;
+
   function renderMenuItems(items) {
     return '<div class="menu-list">' + items.map((it, i) => {
       if (it === "-") return "<hr>";
-      const sub = Array.isArray(it.items);
-      return '<button data-i="' + i + '"' + (it.disabled ? " disabled" : "") +
+      const sub = hasSubItems(it);
+      return '<button type="button" data-i="' + i + '"' + (it.danger ? ' class="danger"' : "") + (it.disabled ? " disabled" : "") +
         (sub ? ' aria-haspopup="menu" aria-expanded="false"' : "") + ">" +
         (it.icon ? PR.icon(it.icon, "sm") : "") + "<span>" + PR.esc(it.label) + "</span>" +
         (sub ? '<span class="menu-arrow" aria-hidden="true">›</span>' : (it.kbd ? '<span class="kbd">' + PR.esc(it.kbd) + "</span>" : "")) +
@@ -280,7 +283,7 @@ window.PR = window.PR || {};
     const parent = menuLevels[parentDepth];
     if (!parent) return;
     const it = parent.items[idx];
-    if (!it || it.disabled || !Array.isArray(it.items)) return;
+    if (!it || it.disabled || !hasSubItems(it)) return;
     if (parent.openIndex === idx && menuLevels[parentDepth + 1]) {
       closeMenuFrom(parentDepth + 2);
       return;
@@ -326,7 +329,7 @@ window.PR = window.PR || {};
       if (!lv) return;
       const idx = +b.dataset.i, it = lv.items[idx];
       if (!it || it.disabled) return;
-      if (Array.isArray(it.items)) {
+      if (hasSubItems(it)) {
         openSubmenu(depth, idx, b);
         return;
       }
@@ -340,7 +343,7 @@ window.PR = window.PR || {};
       const lv = menuLevels[depth];
       if (!lv) return;
       const idx = +b.dataset.i, it = lv.items[idx];
-      const hasSub = !!(it && Array.isArray(it.items) && !it.disabled && !b.disabled);
+      const hasSub = hasSubItems(it) && !it.disabled && !b.disabled;
       if (lv.openIndex === idx) {
         if (subTimer && pendingDepth === depth) clearSubTimer();
         return;

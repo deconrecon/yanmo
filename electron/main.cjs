@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, crashReporter, dialog, Menu, shell, ipcMain } = require("electron");
+const { app, BaseWindow, BrowserWindow, WebContentsView, crashReporter, dialog, Menu, shell, ipcMain, session } = require("electron");
 const { execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -11,6 +11,7 @@ const { registerUpdates } = require("./desktop-updates.cjs");
 const { registerExports } = require("./desktop-exports.cjs");
 const deepLink = require("./deep-link.cjs");
 const desktopTabs = require("./desktop-tabs.cjs");
+const interactiveReader = require("./interactive-reader.cjs");
 const dataDir = require("./data-dir.cjs");
 const { registerWebLogin } = require("./yanmo-web-login.cjs");  // 研墨：登录后导入（阶段 5d）
 const backendPort = require("./yanmo-backend-port.cjs");  // 研墨：记住后端端口，保住 localStorage
@@ -400,6 +401,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     // 研墨：语言要等 ready 后才读得准；“设置…”“导入论文…”交给标签外壳，切到文献库标签打开
     if (process.platform === "darwin") Menu.setApplicationMenu(Menu.buildFromTemplate(desktopTabs.macMenu(app.getLocale(), app.name || "YanMo", libraryAction)));
+    interactiveReader.register({ app, ipcMain, WebContentsView, session, trustedWindow, backendJson, getWindow: () => mainWindow });
     registerExports({ app, ipcMain, dialog, getWindow: () => mainWindow, trustedWindow });
     registerWebLogin({ electron: require("electron"), ipcMain, trustedWindow, getBackendUrl: () => backendUrl,
       openPaper: id => openLink("/read/" + encodeURIComponent(id)) });  // 研墨

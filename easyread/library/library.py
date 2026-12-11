@@ -80,6 +80,7 @@ class Library:
             "year": meta.get("year") or _year(meta.get("date", "")), "date": meta.get("date", ""),
             "venue": meta.get("venue", ""), "arxiv": meta.get("arxiv", ""), "url": _link(meta), "doi": meta.get("doi", ""),
             "pages": meta.get("page_count", 0), "done_pages": len(tr.get("done_pages", [])), "en_pages": len(tr.get("en_pages", [])),
+            "pending_boundaries": len(tr.get("boundary_pending", [])),
             "todo": _todo(meta.get("page_count", 0), tr),
             "abstract": abstract,
             "ai_indexed": item.get("ai_indexed", True), "category_review": item.get("category_review") or {},
@@ -94,7 +95,7 @@ class Library:
             "open_questions": len([n for n in notes if n.get("kind") == "question" and n["id"] not in replied]),
             "discussions": len(disc.get("entries", [])),
             "has_paper_note": bool((reader.get("paper_note") or {}).get("body")),
-            "job": {k: job.get(k) for k in ("type", "state", "message", "done", "total", "updated", "error", "failed", "scope", "read", "model", "target", "pages", "cap_check", "page_cap", "usage", "usage_total", "skipped", "source_lang")} if job else None,
+            "job": {k: job.get(k) for k in ("type", "state", "message", "done", "total", "updated", "error", "failed", "boundary_failed", "scope", "read", "model", "target", "pages", "cap_check", "page_cap", "usage", "usage_total", "skipped", "source_lang")} if job else None,
             "thumb": f"/p/{ws.id}/{thumb}" if (ws.root / thumb).exists() else "",
         }
 
@@ -203,7 +204,7 @@ class Library:
         """Keep scholarly/PDF resolution; fall back to a frozen web article for ordinary URLs."""
         from ..weblog import snapshot
         ref = (ref or "").strip().strip("<>")
-        if kind not in ("auto", "web", "pdf"):
+        if kind not in ("auto", "web", "pdf", "interactive"):
             raise ValueError("Unknown import type")
         canonical = urldefrag(ref)[0]
         digest = sha256_bytes(("web:" + canonical).encode())
@@ -211,7 +212,7 @@ class Library:
             existing = self.ws(digest[:12])
             if existing and existing.load("paper").get("meta", {}).get("source_type") == "web":
                 return existing, False
-        if kind != "web":
+        if kind not in ("web", "interactive"):
             try:
                 data, name, meta = self.fetch(ref)
                 return self.create_from_pdf(data, name, meta)
@@ -223,7 +224,8 @@ class Library:
         ws = self.ws(digest[:12])
         if ws:
             return ws, False
-        html, meta, blocks = snapshot.fetch(canonical)
+        html, meta, blocks = (snapshot.fetch(canonical, interactive=True) if kind == "interactive"
+                              else snapshot.fetch(canonical))
         return self.create_web(digest, html, meta, blocks)
 
     def create_web(self, digest: str, html: str, meta: dict, blocks: list) -> tuple[Workspace, bool]:

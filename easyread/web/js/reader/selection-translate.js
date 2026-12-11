@@ -19,9 +19,9 @@
       '<div class="st-actions"><button class="btn sm line" data-st-retry hidden>' + PR.t("重试") + '</button>' +
       '<button class="btn sm line" data-st-copy disabled>' + PR.t("复制译文") + '</button></div></div>' +
       '<div class="st-more" hidden><button class="btn sm line" data-st-slow disabled>' + PR.t("慢速朗读") + '</button>' +
-      '<select class="st-accent" data-st-accent aria-label="' + PR.t("朗读口音") + '">' +
+      '<select class="input st-accent" data-st-accent aria-label="' + PR.t("朗读口音") + '">' +
       '<option value="en-US">' + PR.t("美音") + '</option><option value="en-GB">' + PR.t("英音") + '</option></select>' +
-      '<select class="st-voice" data-st-voice aria-label="' + PR.t("朗读音色") + '" disabled><option>' + PR.t("加载音色…") + '</option></select></div>' +
+      '<select class="input st-voice" data-st-voice aria-label="' + PR.t("朗读音色") + '" disabled><option>' + PR.t("加载音色…") + '</option></select></div>' +
       '<span class="hint st-speech-status" data-st-speech-status role="status"></span></section>', {
         sticky: true, wide: true, onClose: () => {
           if (speech) speech.dispose();

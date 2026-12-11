@@ -235,6 +235,7 @@ test("summary updates live as options change and opts() still reads collapsed co
   assert.deepEqual(JSON.parse(JSON.stringify(post.req.body)), {
     ref: "https://example.com/post",
     kind: "web",
+    category: "",
     translate: true,
     read: false,
     scope: "range:2-7",

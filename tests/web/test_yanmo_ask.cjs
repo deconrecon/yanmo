@@ -220,7 +220,7 @@ test("opening panel renders exact scope pill text and hover tooltip for papers, 
   assert.equal(env.PR.yanmoAsk.scopeTooltip({ papers: [many[0].id, many[1].id, many[2].id] }), "论文 1\n论文 2\n论文 3");
 
   await env.PR.yanmoAsk.open({ scope: { category: "Vision/Transformer" }, fresh: true });
-  assert.match(env.getPanel().innerHTML, /<span>分类：Vision › Transformer<\/span>/);
+  assert.match(env.getPanel().innerHTML, /<span>分类：Vision \/ Transformer<\/span>/);
   const tip = env.PR.yanmoAsk.scopeTooltip({ category: "Vision/Transformer" });
   assert.equal(tip.split("\n").length, 9, "8 titles plus '等 N 篇'");
   assert.match(tip, /论文 8\n等 10 篇$/);
@@ -324,7 +324,7 @@ test("history list renders threads, switches conversations, and sidebar row refl
   const histHtml = env.getPanel().innerHTML;
   assert.match(histHtml, /Transformer 对比/);
   assert.match(histHtml, /视觉分类总结/);
-  assert.match(histHtml, /12-04 · 分类：Vision › Transformer · 1 问/);
+  assert.match(histHtml, /12-04 · 分类：Vision \/ Transformer · 1 问/);
 
   await env.PR.yanmoAsk.openThread("t-2");
   assert.equal(env.PR.yanmoAsk.state.cur, "t-2");

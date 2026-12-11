@@ -67,6 +67,7 @@ function makeEl(tag, className = "") {
       const want = sel.replace(/^\./, "");
       for (let cur = el; cur; cur = cur.parent) {
         if (sel.startsWith(".") && cur.classList.contains(want)) return cur;
+        if (sel === "[data-d]" && "d" in cur.dataset) return cur;
         if (sel.startsWith("[data-d=") && cur.dataset.d === sel.slice(9, -2)) return cur;
       }
       return null;
@@ -116,7 +117,7 @@ function setup({ items, cats, localStatus = { categories: [], papers: [], model:
   const detailBox = makeEl("aside", "detail");
   detailBox.id = "detail";
   const anchorBtn = makeEl("button", "catchip add");
-  anchorBtn.dataset.d = "pickcat";
+  anchorBtn.dataset.d = "newcat";
   const docListeners = {};
   const winListeners = {};
   const toggles = [];
@@ -152,7 +153,7 @@ function setup({ items, cats, localStatus = { categories: [], papers: [], model:
     titles: (i) => ({ main: i.title_zh || i.title_en || "" }),
     $: (sel) => {
       if (sel === "#detail") return detailBox;
-      if (sel === '#detail [data-d="pickcat"]') return anchorBtn;
+      if (sel === '#detail [data-d="newcat"]') return anchorBtn;
       return null;
     },
     menu: (where, list) => { menus.push({ where, list }); },
@@ -206,19 +207,6 @@ function setup({ items, cats, localStatus = { categories: [], papers: [], model:
   return { PR, L: PR.lib, body, detailBox, anchorBtn, document, toggles, added, menus };
 }
 
-test("detailCatsHtml shows only the paper's current categories with remove buttons and a + 分类 trigger", () => {
-  const items = [{ id: "p1", tags: ["ML/LLM", "Systems"] }];
-  const { L } = setup({ items, cats: ["ML", "ML/LLM", "NLP", "CV", "Systems", "Tools"] });
-  const html = L.detailCatsHtml(items[0]);
-  assert.match(html, /data-cattoggle="ML\/LLM"/);
-  assert.match(html, /ML › LLM/);
-  assert.match(html, /data-cattoggle="Systems"/);
-  assert.match(html, /\[x\]/);
-  assert.match(html, /data-d="pickcat"/);
-  assert.match(html, /\[plus\]分类/);
-  assert.doesNotMatch(html, /NLP|CV|Tools|data-cattoggle="ML"/, "other library categories are not rendered as a wall");
-});
-
 test("detailCatRows filters categories, shows full path when searching, and offers create when absent", () => {
   const items = [{ id: "p1", tags: ["LAB/器件"] }];
   const { L } = setup({ items, cats: ["LAB", "LAB/器件", "综述"] });
@@ -232,7 +220,7 @@ test("detailCatRows filters categories, shows full path when searching, and offe
 
   const filtered = L.detailCatRows(items[0], "器件");
   assert.equal(filtered.rows.length, 1);
-  assert.equal(filtered.rows[0].text, "LAB › 器件");
+  assert.equal(filtered.rows[0].text, "LAB / 器件");
   assert.equal(filtered.rows[0].depth, 0);
   assert.equal(filtered.create, "器件");
 
@@ -280,9 +268,9 @@ test("detail category picker supports multi-select, Enter-to-create, Escape, and
   assert.equal(picker.hidden, true, "closes when switching to another paper");
 });
 
-test("detail pane removes inline smart-category, adds empty metadata placeholders, and reveals local-only via More menu", () => {
+test("detail pane renders newcat trigger to open picker, removes inline smart-category, adds empty metadata placeholders, and reveals local-only via More menu", () => {
   const items = [{ id: "p1", title_en: "Demo Paper", tags: ["ML"], authors: "", year: "", venue: "", url: "", doi: "", added: "2026-01-01T00:00:00Z" }];
-  const { PR, detailBox, menus } = setup({
+  const { PR, L, body, detailBox, anchorBtn, menus } = setup({
     items,
     cats: ["ML", "NLP", "CV"],
     localStatus: { categories: [], papers: [], model: "" },
@@ -291,25 +279,34 @@ test("detail pane removes inline smart-category, adds empty metadata placeholder
 
   PR.renderDetail();
   assert.doesNotMatch(detailBox.innerHTML, /data-d="smart-category"/, "inline smart-category button removed");
-  assert.match(detailBox.innerHTML, /data-d="pickcat"/);
+  assert.match(detailBox.innerHTML, /data-cattoggle="ML"/);
+  assert.doesNotMatch(detailBox.innerHTML, /data-cattoggle="NLP"|data-cattoggle="CV"/, "only paper's current categories are rendered as chips");
+  assert.match(detailBox.innerHTML, /data-d="newcat"/);
   assert.doesNotMatch(detailBox.innerHTML, /local-only-row/, "local-only row hidden by default without local models");
   for (const field of ["authors", "year", "venue", "url", "doi"]) {
     assert.match(detailBox.innerHTML, new RegExp('data-meta="' + field + '"[^>]*data-ph="点击补充"'));
   }
 
+  // 点击 data-d="newcat" 打开研墨的多选分类选择器
+  detailBox.dispatch("click", { target: anchorBtn });
+  const picker = body.children.find((c) => c.id === "detailCatPicker");
+  assert.ok(picker && picker.classList.contains("open") && !picker.hidden, "clicking newcat opens category picker");
+  L.closeDetailCatPicker();
+
   // 列表右键菜单不放“仅用本地模型…”，详情栏更多菜单才放
   PR.rowMenu("p1", { x: 10, y: 10 });
-  assert.equal(menus[0].list.some((x) => x.label === "仅用本地模型…"), false);
+  const listMenu = menus[0].list;
+  assert.equal(listMenu.some((x) => x.label === "仅用本地模型…"), false);
+
+  // 列表右键菜单的“加入分类…”二级菜单保留“按相似论文归类”入口
+  const filingMenu = listMenu.find((x) => x.label === "加入分类…");
+  assert.ok(filingMenu && Array.isArray(filingMenu.items));
+  assert.ok(filingMenu.items.some((x) => x.label === "按相似论文归类"));
 
   PR.rowMenu("p1", { closest: (sel) => (sel === "#detail" ? detailBox : null) });
   const detailMenu = menus[1].list;
   const reveal = detailMenu.find((x) => x.label === "仅用本地模型…");
   assert.ok(reveal, "detail More menu offers 仅用本地模型…");
-
-  // “加入分类…”二级菜单里的“按相似论文归类”入口不受影响
-  const filingMenu = detailMenu.find((x) => x.label === "加入分类…");
-  assert.ok(Array.isArray(filingMenu.items));
-  assert.ok(filingMenu.items.some((x) => x.label === "按相似论文归类"));
 
   reveal.fn();
   assert.match(detailBox.innerHTML, /local-only-row/);

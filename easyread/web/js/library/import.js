@@ -21,7 +21,7 @@
   // forDrop：拖进来导入时对话框没开，生成中文 PDF 和链接类型都不适用，不写进摘要
   function summaryText(forDrop = false) {
     const p = pref();
-    const after = L.engine === "none" ? "none" : p.after;
+    const after = defaultAfter(p);
     const parts = [];
     if (after === "translate") {
       const code = PR.$("#impTarget")?.value || PR.target;
@@ -67,7 +67,7 @@
   }
 
   const VALID_AFTER = new Set(["none", "translate", "read"]);  // 研墨：导入后默认动作由配置决定，临时改不写 localStorage
-  const defaultAfter = () => {
+  const configAfter = () => {
     const v = L.importAfter || PR.importAfter || "none";
     return VALID_AFTER.has(v) ? v : "none";
   };
@@ -79,7 +79,7 @@
     delete clean.auto;
     const p = Object.assign({ scope: "all", from: 1, to: 10 }, clean);
     if (p.scope === "first") Object.assign(p, { scope: "range", from: 1, to: p.first || 10 });  // 旧的“前几页”
-    p.after = dlg.classList.contains("open") && VALID_AFTER.has(sessionAfter) ? sessionAfter : defaultAfter();
+    p.after = dlg.classList.contains("open") && VALID_AFTER.has(sessionAfter) ? sessionAfter : configAfter();
     return p;
   };
   const savePref = (p) => {
@@ -90,14 +90,22 @@
     return PR.ls.set("easyread-import", next);
   };
 
+  function defaultAfter(p) {
+    if (L.engine === "none") return "none";
+    if (dlg.classList.contains("open") && VALID_AFTER.has(sessionAfter)) return sessionAfter;
+    return L.tag && L.folderAutoTranslate?.(L.tag) && p.after === "none" ? "translate" : p.after;
+  }
+
   PR.openImport = function (ref) {
     sessionAfter = null;  // 研墨：每次打开恢复配置里的默认动作
     const p = pref();
     const off = L.engine === "none";
-    const after = off ? "none" : p.after;
+    const after = defaultAfter(p);
+    // 上游：桌面版标签页能在线打开时，链接类型多一个“交互网页”
+    const interactive = window.easyreadDesktop && window.parent !== window && window.parent.easyreadLiveTabs && PR.feature?.("interactiveWeb");
     // 研墨：导入框渐进呈现——主区仅留拖放与链接输入，详细选项折叠在摘要行后，次要入口置底
     dlg.querySelector(".dialog").innerHTML =
-      "<h2>" + PR.t("导入论文或网页文章") + "</h2>" +
+      '<div class="imp-head"><h2>' + PR.t("导入论文或网页文章") + '</h2><button type="button" class="btn icon" id="impCloseX" aria-label="' + PR.t("关闭") + '" title="' + PR.t("关闭") + '">' + PR.icon("x", "sm") + "</button></div>" +
       '<div class="dropzone" id="pick">' + PR.icon("upload") + '<div class="big">' + PR.t("选择 PDF，或拖到这里") + '</div><div class="hint">' + PR.t("可以一次选多个；同一个文件不会重复导入") + "</div></div>" +
       '<div class="or">' + PR.t("或者") + "</div>" +
       '<label class="field imp-ref"><span>' + PR.t("链接、arXiv 编号、DOI 或论文标题") + '</span><div class="inline"><input class="input" id="arxivRef" placeholder="' + PR.t("2411.00640 · 10.18653/v1/N19-1423 · 论文或博客网页链接 · 论文标题") + '">' +
@@ -115,12 +123,12 @@
       '<option value="">' + PR.esc(L.engineLabel || PR.t("未设置")) + "</option></select>" +
       '<button class="linkish" id="impEngine" title="' + PR.t("增删模型在设置 → 模型") + '">' + PR.t("管理模型") + "</button></div>" +
       '<div id="impExtra"' + (after === 'translate' ? '' : ' hidden') + '>' + PR.translationExtraHtml() + '</div>' +
-      '<label class="field imp-kind"><span>' + PR.t("链接类型") + '</span><select class="input" id="impKind"><option value="auto">' + PR.t("自动识别") + '</option><option value="web">' + PR.t("网页 / 博客（保留原排版）") + '</option><option value="pdf">' + PR.t("PDF 论文") + '</option></select><span class="hint">' + PR.t("博客保留网页排版、图片和链接；页码范围仅用于 PDF。读博客原文无需模型。") + '</span></label>' +
+      '<label class="field imp-kind"><span>' + PR.t("链接类型") + '</span><select class="input" id="impKind"><option value="auto">' + PR.t("自动识别") + '</option><option value="web">' + PR.t("网页 / 博客（保留原排版）") + '</option>' + (interactive ? '<option value="interactive">' + PR.t("交互网页（在线阅读）") + "</option>" : "") + '<option value="pdf">' + PR.t("PDF 论文") + '</option></select><span class="hint">' + PR.t("博客保留网页排版、图片和链接；页码范围仅用于 PDF。读博客原文无需模型。") + '</span></label>' +
       '<label class="zt-opt"><input type="checkbox" id="impKeepFilename"' + (p.keepFilename ? " checked" : "") + ">" + PR.t("用原文件名作为文献库标题") + "</label>" +
       // 研墨：“生成中文 PDF”挪到单篇“导出”菜单与批量操作，不再放在导入框
       "</div>" +
-      '<div class="imp-bulk"><button class="linkish" id="folderGo" type="button">' + PR.t("导入整个文件夹") + "</button>" +
-      '<button class="linkish" id="zoteroGo" type="button">' + PR.t("从 Zotero 迁移") + "</button>" +
+      '<div class="imp-bulk"><button class="linkish" id="folderGo" type="button">' + PR.icon("folder", "sm") + PR.t("导入整个文件夹") + "</button>" +
+      '<button class="linkish" id="zoteroGo" type="button">' + PR.icon("upload", "sm") + PR.t("从 Zotero 迁移") + "</button>" +
       (PR.yanmoWeb ? PR.yanmoWeb.importLinks() : "") + "</div>" +  // 研墨：粘贴网页正文、登录后导入（yanmo-web.js）
       '<div class="actions"><button class="btn" id="impClose" type="button">' + PR.t("关闭") + "</button></div>";
     updateSummary();
@@ -149,7 +157,8 @@
   const close = () => { sessionAfter = null; dlg.classList.remove("open"); };  // 研墨：关框清除临时选的“导入后”
   function opts(pdfOnly = false) {
     const p = pref();
-    const after = pdfOnly || L.engine === "none" ? "none" : p.after;
+    const selected = dlg.classList.contains("open") && PR.$("#afterSeg [data-after].on", dlg)?.dataset.after;
+    const after = pdfOnly || L.engine === "none" ? "none" : selected || defaultAfter(p);
     const from = Math.max(1, +p.from || 1), to = Math.max(1, +p.to || from);
     const scope = p.scope === "range" ? "range:" + Math.min(from, to) + "-" + Math.max(from, to) : p.scope;
     const sel = PR.$("#impModel"), tgt = PR.$("#impTarget");  // 拖进来导入时对话框没开，用设置里的译文语言
@@ -174,7 +183,7 @@
       }
       return;
     }
-    if (e.target === dlg || e.target.closest("#impClose")) close();
+    if (e.target === dlg || e.target.closest("#impClose, #impCloseX")) close();
     if (e.target.closest("#pick")) { delete PR.$("#fileInput").dataset.pdfOnly; PR.$("#fileInput").click(); }
     if (e.target.closest("#arxivGo")) importRef(PR.$("#arxivRef").value);
     if (e.target.closest("#impEngine")) { close(); PR.openSettings(); }
@@ -265,11 +274,12 @@
       o.translation_extra = extra;
     }
     const keepFilename = pref().keepFilename ? "1" : "0";
+    const activeCat = !pdfOnly && L.tag ? L.tag : "";
     let last = null;
     for (const [k, f] of pdfs.entries()) {
       PR.toast(PR.t("正在导入 {i}/{n}：{name}", { i: k + 1, n: pdfs.length, name: PR.esc(f.name) }), null, 60000);
       try {
-        const r = await PR.api("/api/import?translate=" + (o.translate ? 1 : 0) + "&read=" + (o.read ? 1 : 0) + "&model=" + encodeURIComponent(o.model) + "&target=" + encodeURIComponent(o.target) + "&scope=" + encodeURIComponent(o.scope) + "&translation_extra=" + encodeURIComponent(o.translation_extra) + "&keep_filename=" + keepFilename + "&name=" + encodeURIComponent(f.name), { method: "POST", body: f });
+        const r = await PR.api("/api/import?translate=" + (o.translate ? 1 : 0) + "&read=" + (o.read ? 1 : 0) + "&model=" + encodeURIComponent(o.model) + "&target=" + encodeURIComponent(o.target) + "&scope=" + encodeURIComponent(o.scope) + "&translation_extra=" + encodeURIComponent(o.translation_extra) + "&keep_filename=" + keepFilename + "&category=" + encodeURIComponent(activeCat) + "&name=" + encodeURIComponent(f.name), { method: "POST", body: f });
         last = r.id;
         if (o.pdf_export) await PR.pdfExport.start(r.id, o.model, o.pdf_output_dir);
         if (!r.new) PR.toast(r.queued ? PR.t("《{name}》已重新加入准备队列", { name: PR.esc(f.name) }) : PR.t("《{name}》已经在库里了", { name: PR.esc(f.name) }));
@@ -282,18 +292,25 @@
   async function importRef(ref, pdfOnly = false) {
     ref = (ref || "").trim();
     if (!ref) return;
-    if (!(await PR.pdfExport.prepare(pdfOnly))) return;
+    const kind = PR.$("#impKind")?.value || "auto";
+    const interactive = kind === "interactive" && !pdfOnly;
+    if (!interactive && !(await PR.pdfExport.prepare(pdfOnly))) return;
     clearError();  // 研墨：重新导入前清掉旧的被拦提示
     const btn = PR.$("#arxivGo");
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + PR.t("查找中"); }
     else PR.toast('<span class="spin"></span> ' + PR.t("正在查找并下载 {ref}", { ref: PR.esc(ref) }), null, 60000);
     const o = opts(pdfOnly);
+    const activeCat = !pdfOnly && L.tag ? L.tag : "";
     try {
-      const r = await PR.api("/api/import-url", { method: "POST", body: { ref, kind: PR.$("#impKind")?.value || "auto", ...o } });
-      if (o.pdf_export) await PR.pdfExport.start(r.id, o.model, o.pdf_output_dir);
+      const r = await PR.api("/api/import-url", { method: "POST", body: { ref, kind: pdfOnly ? "pdf" : kind, category: activeCat, ...o } });
+      if (!interactive && o.pdf_export) await PR.pdfExport.start(r.id, o.model, o.pdf_output_dir);
       close();
       await L.load();
       L.select(r.id);
+      if (interactive && window.parent.easyreadTabs) {
+        await window.parent.easyreadTabs.open("/read/" + encodeURIComponent(r.id), { interactive: true });
+        return;
+      }
       const skippedMsg = r.skipped === "same_language"
         ? PR.t("这篇原文已经是{lang}，没有翻译", { lang: PR.targetName(r.source_lang || o.target || PR.target) })
         : null;  // 研墨：原文已是目标语言时说明没翻译

@@ -169,6 +169,8 @@ function loadWebpage(snapOpts) {
         dataset: {},
         children: [],
         append(...n) { this.children.push(...n); },
+        // 上游 1.5.2 的 loadWebSnapshot 用 src / srcdoc 属性判断 iframe 是否已在加载
+        hasAttribute(name) { return name in this.attrs || this[name] !== undefined; },
         querySelectorAll() { return []; },
         addEventListener(type, fn) { (frameListeners.get(type) || frameListeners.set(type, []).get(type)).push(fn); },
         getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 600 }; },

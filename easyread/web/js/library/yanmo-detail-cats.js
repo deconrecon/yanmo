@@ -1,32 +1,10 @@
-/* 研墨：详情栏分类芯片与多选分类选择器。
-   详情栏里只画这篇论文已在的分类（带 × 移出）和“+ 分类”按钮，避免全库分类一多把元数据挤出首屏。
-   点“+ 分类”打开挂在 body 上的弹层，支持搜索、多选切换和直接输入新建分类（含“父/子”层级）。 */
+/* 研墨：详情栏的多选分类选择器。
+   已归属分类的芯片由上游 detail.js 画（只画这篇论文已在的分类）；点“+ 添加分类”打开挂在 body 上的弹层，
+   支持搜索、多选切换和直接输入新建分类（含“父/子”层级），分类多时不用翻长菜单。 */
 (function (PR) {
   "use strict";
   const L = PR.lib, T = PR.catTree;
   let pickerEl = null, openId = null, active = -1, listeners = null, openAnchor = null;
-
-  /* 这篇论文已在的分类，按全库树序排好（同时保留不在列表里的旧标签） */
-  function paperCats(i) {
-    const tags = (i && i.tags) || [];
-    const out = L.cats().filter((c) => tags.includes(c));
-    tags.forEach((t) => { if (!out.includes(t)) out.push(t); });
-    return out;
-  }
-
-  /* 详情栏分类区 HTML：已选分类芯片（带 × 移出）+“+ 分类”按钮 */
-  L.detailCatsHtml = function (i) {
-    const chips = paperCats(i).map((c) => {
-      const label = T.label(c), escLabel = PR.esc(label), escCat = PR.esc(c);
-      const rm = PR.esc(PR.t("移出“{name}”", { name: label }));
-      return '<span class="catchip on" title="' + escLabel + '"><span>' + escLabel + '</span>' +
-        '<button type="button" class="catchip-x" data-cattoggle="' + escCat + '" aria-label="' + rm + '" title="' + rm + '">' +
-        PR.icon("x", "sm") + "</button></span>";
-    }).join("");
-    const expanded = openId && i && openId === i.id ? "true" : "false";
-    return chips + '<button type="button" class="catchip add" data-d="pickcat" aria-haspopup="listbox" aria-expanded="' +
-      expanded + '">' + PR.icon("plus", "sm") + PR.t("分类") + "</button>";
-  };
 
   /* 选择器候选行与新建项（纯数据，方便渲染与测试） */
   L.detailCatRows = function (i, query) {
@@ -48,7 +26,7 @@
   };
 
   function anchorEl() {
-    return (PR.$ && PR.$('#detail [data-d="pickcat"]')) || (openAnchor?.isConnected ? openAnchor : null);
+    return (PR.$ && PR.$('#detail [data-d="newcat"]')) || (openAnchor?.isConnected ? openAnchor : null);
   }
 
   function closePicker(restoreFocus) {
@@ -206,7 +184,7 @@
     listeners = new AbortController();
     const opts = { signal: listeners.signal };
     document.addEventListener("mousedown", (e) => {
-      if (el.contains(e.target) || e.target.closest?.('[data-d="pickcat"]')) return;
+      if (el.contains(e.target) || e.target.closest?.('[data-d="newcat"]')) return;
       closePicker(false);
     }, opts);
     document.addEventListener("keydown", (e) => {

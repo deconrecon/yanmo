@@ -159,9 +159,9 @@
       (l === M.level ? " checked" : "") + "><b>" + esc(levelName(l)) + "</b><span>" + esc(levelHint(l)) + "</span></label>").join("");
     return '<form class="ya-form" id="ymForm">' +
       '<p class="ya-intro">' + esc(PR.t("让模型按段读这篇论文，提出值得划的句子，分四种颜色。提出的先列在这里，你逐条接受了才变成划线。")) + "</p>" + legend() +
-      '<label class="ya-field"><span>' + esc(PR.t("范围")) + '</span><select id="ymSection">' + secs + "</select></label>" +
+      '<label class="ya-field"><span>' + esc(PR.t("范围")) + '</span><select class="input" id="ymSection">' + secs + "</select></label>" +
       '<div class="ya-field"><span>' + esc(PR.t("强度")) + '</span><div class="ym-levels" role="radiogroup">' + levels + "</div></div>" +
-      '<label class="ya-field"><span>' + esc(PR.t("模型")) + '</span><select id="ymModel"' + (models.length ? "" : " disabled") + ">" +
+      '<label class="ya-field"><span>' + esc(PR.t("模型")) + '</span><select class="input" id="ymModel"' + (models.length ? "" : " disabled") + ">" +
       (opts || '<option value="">' + esc(M.data.local_only ? PR.t("还没有本地模型") : PR.t("没有可用的模型")) + "</option>") + "</select></label>" +
       '<p class="ya-privacy" id="ymCost">' + esc(estimate()) + " " + esc(M.data.local_only ? PR.t("这篇论文仅用本地模型：正文只发给本地模型。") : PR.t("分段发给所选模型。")) + "</p>" +
       '<div class="ya-actions"><button class="btn accent sm" type="submit"' + (models.length ? "" : " disabled") + ">" + PR.icon("sparkle", "sm") + esc(PR.t("开始划线")) + "</button>" +

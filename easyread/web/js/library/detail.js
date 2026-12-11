@@ -38,14 +38,33 @@
       h += read ? "<div>" + (same ? PR.t("原文：{done} / {total} 页", { done: i.done_pages, total: i.pages }) : PR.t("英文原文：{done} / {total} 页", { done: i.done_pages, total: i.pages })) + (full ? PR.t(" · 全文") : "") + (i.done_pages - en ? PR.t(" · 其中 {n} 页已译", { n: i.done_pages - en }) : "") + "</div>"
         : "<div>" + PR.t("译文：{s}", { s: i.pages ? PR.t("{done} / {total} 页", { done: i.done_pages, total: i.pages }) : PR.t("尚未处理") }) + (full ? PR.t(" · 全文") : "") + "</div>";
       const failed = Object.keys(j.failed || {}).map(Number).sort((a, b) => a - b);
+      const boundary = new Set(j.boundary_failed || []);
       if (j.type === "figure-images" && ["error", "partial"].includes(j.state)) h += '<div class="err">' + PR.esc(j.message || "") + ' ' + PR.esc(j.error || "") + '</div>';
       else if (j.state === "error") h += '<div class="err">' + (j.read ? PR.t("上次整理原文出错：") : PR.t("上次翻译出错：")) + PR.esc(j.error || j.message) + "</div>";
       if (j.read && j.state === "error") h += '<p class="hint">' + PR.t("整理原文需要可用模型。请检查模型设置后重试；重试使用当前翻译模型，已整理的内容会保留。") + '</p><button class="btn sm line" data-d="model-settings">' + PR.t("模型设置") + "</button>";
       if (j.state === "done" && j.skipped === "same_language" && j.message) h += '<div class="hint">' + PR.esc(j.message) + "</div>";  // 研墨：原文已是目标语言跳过翻译的记录
       h += PR.usageCard(j.usage, j.usage_total);
-      if (j.state === "partial" && failed.length) h += '<div class="err">' + (j.read ? PR.t("第 {pages} 页没整理成功：", { pages: PR.esc(pageList(failed)) }) : PR.t("第 {pages} 页没译成功：", { pages: PR.esc(pageList(failed)) })) + PR.esc(j.error || "") + "</div>";
+      if (j.state === "partial" && failed.length) {
+        const byReason = new Map();
+        const fallback = failed.every(n => !j.failed[n]) ? j.error : "";
+        for (const n of failed) {
+          const reason = j.failed[n] || fallback || "";
+          if (boundary.has(n)) {
+            h += '<div class="err">' + PR.t("第 {n} 页正文已保存，跨页句待补", { n }) + " · " + PR.esc(reason) + "</div>";
+            continue;
+          }
+          if (!byReason.has(reason)) byReason.set(reason, []);
+          byReason.get(reason).push(n);
+        }
+        for (const [reason, pages] of byReason) {
+          const range = { pages: PR.esc(pageList(pages)) };
+          const label = j.read ? PR.t("第 {pages} 页没整理成功：", range) : PR.t("第 {pages} 页没译成功：", range);
+          h += '<div class="err">' + label + PR.esc(reason) + "</div>";
+        }
+      }
       h += '<div class="row2" style="margin-top:8px">' +
-        (j.state === "partial" && failed.length ? '<button class="btn sm accent" data-d="retry-failed">' + PR.t("重试这 {n} 页", { n: failed.length }) + "</button>" : "") +
+        (i.pending_boundaries && j.state !== "partial" ? '<button class="btn sm accent" data-d="retry-boundaries">' + PR.t("只补跨页句") + "</button>" : "") +
+        (j.state === "partial" && failed.length ? '<button class="btn sm accent" data-d="retry-failed">' + (boundary.size === failed.length ? PR.t("只补跨页句") : boundary.size ? PR.t("重试未完成的部分") : PR.t("重试这 {n} 页", { n: failed.length })) + "</button>" : "") +
         (en && !same ? '<button class="btn sm accent" data-d="translate-en">' + PR.t("翻译成{lang}", { lang: PR.targetName(PR.target) }) + "</button>" : "") +
         (!full && !(j.state === "partial" && failed.length) ? '<button class="btn sm ' + (en ? "line" : "accent") + '" data-d="' + (read ? "read-rest" : "translate") + '">' + (read ? (j.state === "error" ? PR.t("重试整理原文") : PR.t("继续整理剩下的页")) : i.done_pages ? PR.t("继续翻译剩下的页") : PR.t("开始翻译")) + "</button>" : "") +
         (!full && j.state === "partial" && failed.length && i.pages - i.done_pages > failed.length ? '<button class="btn sm line" data-d="' + (read ? "read-rest" : "translate") + '">' + (read ? PR.t("继续整理剩下的页") : PR.t("继续翻译剩下的页")) + "</button>" : "") +
@@ -79,8 +98,12 @@
     const readLabel = i.progress > 0.02 ? PR.t("继续阅读 · {pct}%", { pct: Math.round(i.progress * 100) }) : PR.t("开始阅读");
     const status = (PR.yanmoStatus?.pairs() || [["unread", PR.t("未读")], ["reading", PR.t("在读")], ["done", PR.t("已读")]]).map(([k, l]) =>  // 研墨：认科研看板的列
       '<button data-status="' + k + '" class="' + ((i.status || "unread") === k ? "on" : "") + '">' + PR.esc(l) + "</button>").join("");
-    // 研墨：只画这篇已在的分类芯片（带 × 移出）和“+ 分类”选择器，避免分类一多把元数据挤出首屏
-    const cats = L.detailCatsHtml ? L.detailCatsHtml(i) : "";
+    // 分类胶囊：只展示当前论文已归属的分类，点击即可移出；点“+ 添加分类”轻量勾选已有分类或直接输入新建
+    const T = PR.catTree || { MAX_PATH: 120 };
+    const cats = (i.tags || []).map((c) =>
+      '<button class="catchip on" type="button" data-cattoggle="' + PR.esc(c) + '" title="' + PR.t("移出“{name}”", { name: PR.esc(c) }) + '">' +
+      PR.icon(L.catIcon ? L.catIcon(c) : "tag", "sm") + "<span>" + PR.esc(c) + "</span>" + PR.icon("x", "sm") + "</button>"
+    ).join("");
     const metaPh = ' data-ph="' + PR.esc(PR.t("点击补充")) + '"';  // 研墨：空元数据占位提示
     box.innerHTML = '<div class="detail-head"><span>' + PR.t("论文详情") + '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") + "</button></div>" +
       '<div class="detail-inner">' +
@@ -92,7 +115,8 @@
       '<button class="btn icon line" data-d="more" title="' + PR.t("更多：导出、打开文件夹、回收站") + '">' + PR.icon("more", "sm") + "</button></div></div></div>" +
       titleFields(i) +
       (PR.yanmoScan ? PR.yanmoScan.detailHtml(i) : "") +  // 研墨：扫描件提示
-      '<div class="cats">' + cats + "</div>" +  // 研墨：分类芯片与“+ 分类”选择器（去掉此处的智能分类按钮）
+      '<div class="cats">' + cats + '<span class="cat-actions"><button class="catchip add" type="button" data-d="newcat">' + PR.icon("plus", "sm") + PR.t("添加分类") + "</button>" +
+      '<input id="catInput" class="catchip" placeholder="' + PR.t("分类名，回车确定") + '" maxlength="' + T.MAX_PATH + '" hidden></span></div>' +  // 研墨：去掉此处的智能分类按钮
       (L.localDetailHtml ? L.localDetailHtml(i) : "") +  // 研墨：仅本地模型
       '<div class="seg">' + status + "</div>" +
       '<div class="kv"><span>' + PR.t("作者") + '</span><span contenteditable="plaintext-only" data-meta="authors"' + metaPh + '>' + PR.esc(i.authors) + "</span>" +
@@ -130,6 +154,21 @@
   box.addEventListener("focusout", (e) => { if (e.target.matches("[data-meta]")) saveMeta(e.target); });
   box.addEventListener("keydown", (e) => {
     if (e.target.matches("[data-meta]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+    if (e.target.id === "catInput" && e.key === "Enter" && e.target.value.trim()) {
+      const val = e.target.value;
+      e.target.value = "";
+      e.target.hidden = true;
+      e.target.blur?.();
+      L.addCat(val, L.selected);
+    }
+    if (e.target.id === "catInput" && e.key === "Escape") { e.stopPropagation(); e.target.value = ""; e.target.blur(); }
+  });
+  /* 新分类：平时是个按钮，点了才变成输入框；没输入就离开，变回按钮 */
+  box.addEventListener("focusout", (e) => {
+    if (e.target.id !== "catInput" || e.target.value.trim()) return;
+    e.target.hidden = true;
+    const btn = box.querySelector('[data-d="newcat"]');
+    if (btn) btn.hidden = false;
   });
   box.addEventListener("click", async (e) => {
     const i = L.byId(L.selected);
@@ -145,7 +184,12 @@
     const d = e.target.closest("[data-d]");
     if (!d) return;
     const act = d.dataset.d;
-    if (act === "pickcat") return L.openDetailCatPicker?.(i.id, d);  // 研墨：打开分类选择器
+    if (act === "newcat") {
+      if (L.openDetailCatPicker) return L.openDetailCatPicker(i.id, d);  // 研墨：分类选择器（搜索、多选、直接新建），没加载时用上游菜单
+      if (L.cats().length && L.catMenuItems) return PR.menu(d, L.catMenuItems(i.id, d));
+      if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: i.id, anchor: d });
+      d.hidden = true; const inp = PR.$("#catInput"); inp.hidden = false; inp.focus(); return;
+    }
     if (act === "close") L.select(null);
     else if (act === "star") L.patch(i.id, { starred: !i.starred });
     else if (act === "read") L.openReader(i.id);
@@ -162,6 +206,7 @@
     else if (act === "more") PR.rowMenu(i.id, d);
     else if (act === "cancel") { await PR.api("/api/p/" + i.id + "/cancel", { method: "POST", body: {} }); L.load(); }
     else if (act === "retry-failed") { await PR.api("/api/p/" + i.id + "/translate", { method: "POST", body: { failed: true } }); PR.toast(PR.t("正在重试")); L.load(); }
+    else if (act === "retry-boundaries") { await PR.api("/api/p/" + i.id + "/translate", { method: "POST", body: { boundaries: true } }); PR.toast(PR.t("正在重试")); L.load(); }
     else if (act === "log") { const r = await PR.api("/api/p/" + i.id + "/log"); PR.showText(PR.t("翻译记录"), r.text); }
     else if (act === "pick-pages") PR.pickPages(i, d);
     else if (act === "translate") { if (await PR.startTranslation(i.id)) { PR.toast(PR.t("已开始翻译")); L.load(); } }
@@ -181,24 +226,62 @@
 
   PR.rowMenu = function (id, where) {
     const i = L.byId(id);
+    if (!i) return;
+    const inDetail = Boolean(where?.closest?.("#detail"));
+    const pinned = L.side.pinned.includes("p:" + id);
     const setStatus = (s) => () => L.patch(id, { status: s });
-    // 研墨：二级菜单改用 items，由 PR.menu 悬停展开
     const group = (label, icon, items) => ({ label, icon, items });
-    const inDetail = !!where?.closest?.("#detail");
+    const trashItem = {
+      label: PR.t("移到回收站"), icon: "trash", danger: true, fn: async () => {
+        if (!(await PR.confirm({ title: PR.t("移到回收站？"), body: PR.t("《{title}》会放进回收站，随时可以在左侧“回收站”里恢复。", { title: i.title_zh || i.title_en }), ok: PR.t("移到回收站"), danger: true }))) return;
+        const r = await PR.api("/api/p/" + id + "/delete", { method: "POST", body: {} }).catch((e) => { PR.toast(PR.t("没删成：") + PR.esc(e.message)); return null; });
+        if (!r) return;
+        if (L.selected === id) L.select(null);
+        await L.load();
+        const name = r && r.trash ? r.trash.split(/[\\/]/).pop() : "";
+        PR.toast(PR.t("已移到回收站"), name ? { label: PR.t("撤销"), fn: () => PR.restoreTrash(name) } : null);
+      }
+    };
+    /* 详情栏上的“⋯”：旁边已摆出来的打开阅读、原 PDF、复制引用、星标、分类芯片都不重复列 */
+    if (inDetail) {
+      return PR.menu(where, [
+        { label: pinned ? PR.t("取消置顶") : PR.t("置顶到侧栏"), icon: "pin", fn: () => L.togglePin("p:" + id) },
+        ...(L.suggestForPaper ? [{ label: PR.t("AI 建议分类"), icon: "sparkle", fn: () => L.suggestForPaper(id) }] : []),
+        ...(L.openCategoryMatch ? [{ label: PR.t("按相似论文归类"), icon: "sparkle", disabled: L.loadStatus !== "ready" || i.ai_indexed === false || !!i.load_error, fn: () => L.openCategoryMatch(id) }] : []),  // 研墨：详情栏没有内联“智能分类”按钮，入口放这里
+        ...(L.localDetailMenu ? [L.localDetailMenu(id)].filter(Boolean) : []),  // 研墨：未配本地模型时在详情栏更多菜单里展开仅本地一行
+        { label: PR.t("打开所在文件夹"), icon: "folder", fn: () => PR.api("/api/p/" + id + "/reveal", { method: "POST", body: {} }).catch((e) => PR.toast(PR.esc(e.message))) },
+        "-",
+        { label: PR.t("导出离线 HTML（可发给别人）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export"; } },
+        { label: PR.t("导出手机版（只读，体积小）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export?mobile=1"; } },
+        ...(PR.yanmoPdfExport && i.source_type !== "web" ? [{ label: PR.t("生成中文 PDF…"), icon: "pdf", fn: () => PR.yanmoPdfExport.open([i]) }] : []),  // 研墨：中文 PDF 挪到导出菜单
+        ...(PR.yanmoObsidian ? [{ label: PR.t("导出到 Obsidian…"), icon: "download", fn: () => PR.yanmoObsidian.export({ papers: [id], title: i.title_zh || i.title_en }) }] : []),  // 研墨
+        "-",
+        { label: PR.t("全部重新翻译"), icon: "redo", fn: () => retranslateAll(i) },
+        ...(PR.yanmoRetarget && i.done_pages > i.en_pages ? [{ label: PR.t("翻译成其他语言…"), icon: "redo", fn: () => PR.yanmoRetarget({ id, pages: i.pages, target: PR.yanmoPaperTarget(i) }).then((t) => { if (t) L.load(); }) }] : []),  // 研墨
+        { label: PR.t("翻译记录"), icon: "log", fn: async () => { const r = await PR.api("/api/p/" + id + "/log"); PR.showText(PR.t("翻译记录"), r.text); } },
+        "-",
+        trashItem,
+      ]);
+    }
+    const curStatus = i.status || "unread";
     const filing = [
-      ...L.catMenuItems(id), "-",
+      ...L.catMenuItems(id, where), "-",
       { label: PR.t("按相似论文归类"), icon: "sparkle", disabled: L.loadStatus !== "ready" || i.ai_indexed === false || !!i.load_error, fn: () => L.openCategoryMatch(id) },  // 研墨：原“智能分类”改名
-      ...(inDetail ? [{ label: PR.t("AI 建议分类"), icon: "folder", fn: () => L.suggestForPaper(id) }] : []),
       ...(L.localPaperMenu ? [L.localPaperMenu(id)] : []),  // 研墨：仅本地模型
     ];
-    const more = [
+    PR.menu(where, [
+      { label: PR.t("打开阅读"), icon: "book", kbd: "Enter", fn: () => L.openReader(id) },
       { label: (i.source_type === "web" ? PR.t("打开原网页") : PR.t("打开原 PDF")), icon: "pdf", fn: () => window.open("/p/" + id + (i.source_type === "web" ? "/source.html" : "/source.pdf")) },
-      group(PR.t("切换状态…"), "book", PR.yanmoStatus ? PR.yanmoStatus.list().map((s) => ({ label: PR.t("标为{status}", { status: s.label }), fn: setStatus(s.id) })) : [  // 研墨：认科研看板的列
-        { label: PR.t("标为未读"), fn: setStatus("unread") },
-        { label: PR.t("标为在读"), fn: setStatus("reading") },
-        { label: PR.t("标为已读"), fn: setStatus("done") },
+      group(PR.t("加入分类…"), "tag", filing),
+      group(PR.t("切换状态…"), "book", PR.yanmoStatus ? PR.yanmoStatus.list().map((s) => ({ label: s.label, kbd: curStatus === s.id ? "✓" : "", fn: setStatus(s.id) })) : [  // 研墨：认科研看板的列
+        { label: PR.t("未读"), kbd: curStatus === "unread" ? "✓" : "", fn: setStatus("unread") },
+        { label: PR.t("在读"), kbd: curStatus === "reading" ? "✓" : "", fn: setStatus("reading") },
+        { label: PR.t("已读"), kbd: curStatus === "done" ? "✓" : "", fn: setStatus("done") },
       ]),
-      group(PR.t("导出"), "download", [
+      { label: i.starred ? PR.t("取消星标") : PR.t("加星标"), icon: "star", kbd: "S", fn: () => L.patch(id, { starred: !i.starred }) },
+      { label: pinned ? PR.t("取消置顶") : PR.t("置顶到侧栏"), icon: "pin", fn: () => L.togglePin("p:" + id) },
+      "-",
+      group(PR.t("导出与引用…"), "download", [
         { label: PR.t("复制 BibTeX"), icon: "copy", fn: () => copy(PR.cite(i, "bibtex"), " BibTeX") },
         { label: PR.t("导出离线 HTML（可发给别人）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export"; } },
         { label: PR.t("导出手机版（只读，体积小）"), icon: "download", fn: () => { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + id + "/export?mobile=1"; } },
@@ -207,27 +290,9 @@
       ]),
       { label: PR.t("打开所在文件夹"), icon: "folder", fn: () => PR.api("/api/p/" + id + "/reveal", { method: "POST", body: {} }).catch((e) => PR.toast(PR.esc(e.message))) },
       { label: PR.t("全部重新翻译"), icon: "redo", fn: () => retranslateAll(i) },
-      ...(i.done_pages > i.en_pages ? [{ label: PR.t("翻译成其他语言…"), icon: "redo", fn: () => PR.yanmoRetarget({ id, pages: i.pages, target: PR.yanmoPaperTarget(i) }).then((t) => { if (t) L.load(); }) }] : []),  // 研墨
-      { label: PR.t("翻译记录"), icon: "log", fn: async () => { const r = await PR.api("/api/p/" + id + "/log"); PR.showText(PR.t("翻译记录"), r.text); } },
+      ...(PR.yanmoRetarget && i.done_pages > i.en_pages ? [{ label: PR.t("翻译成其他语言…"), icon: "redo", fn: () => PR.yanmoRetarget({ id, pages: i.pages, target: PR.yanmoPaperTarget(i) }).then((t) => { if (t) L.load(); }) }] : []),  // 研墨
       "-",
-      { label: PR.t("移到回收站"), icon: "trash", fn: async () => {
-        if (!(await PR.confirm({ title: PR.t("移到回收站？"), body: PR.t("《{title}》会放进回收站，随时可以在左侧“回收站”里恢复。", { title: i.title_zh || i.title_en }), ok: PR.t("移到回收站"), danger: true }))) return;
-        const r = await PR.api("/api/p/" + id + "/delete", { method: "POST", body: {} }).catch((e) => { PR.toast(PR.t("没删成：") + PR.esc(e.message)); return null; });
-        if (!r) return;
-        if (L.selected === id) L.select(null);
-        await L.load();
-        const name = r && r.trash ? r.trash.split(/[\\/]/).pop() : "";
-        PR.toast(PR.t("已移到回收站"), name ? { label: PR.t("撤销"), fn: () => PR.restoreTrash(name) } : null);
-      } },
-    ];
-    PR.menu(where, [
-      { label: PR.t("打开阅读"), icon: "book", kbd: "Enter", fn: () => L.openReader(id) },
-      group(PR.t("加入分类…"), "folder", filing),
-      { label: i.starred ? PR.t("取消星标") : PR.t("加星标"), icon: "star", kbd: "S", fn: () => L.patch(id, { starred: !i.starred }) },
-      { label: L.side.pinned.includes("p:" + id) ? PR.t("取消置顶") : PR.t("置顶到侧栏"), icon: "pin", fn: () => L.togglePin("p:" + id) },
-      ...(inDetail && L.localDetailMenu ? [L.localDetailMenu(id)].filter(Boolean) : []),  // 研墨：未配本地模型时在详情栏更多菜单里展开仅本地一行
-      "-",
-      group(PR.t("更多"), "more", more),
+      trashItem,
     ]);
   };
 })(window.PR);

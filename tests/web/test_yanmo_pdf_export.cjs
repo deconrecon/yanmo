@@ -140,7 +140,7 @@ function setupDialog(opts = {}) {
   return { PR, storage, startCalls, showCalls, pickCalls, toasts, appended, docListeners, flush };
 }
 
-test("single-paper Export menu shows Generate Chinese PDF only for PDF papers", () => {
+test("single-paper Export & Cite submenu and detail More menu show Generate Chinese PDF only for PDF papers", () => {
   let lastMenu = null;
   const opened = [];
   const detailBox = { innerHTML: "", addEventListener() {} };
@@ -174,10 +174,8 @@ test("single-paper Export menu shows Generate Chinese PDF only for PDF papers", 
   function exportItemsFor(id) {
     lastMenu = null;
     PR.rowMenu(id, { x: 10, y: 20 });
-    const more = lastMenu.find((m) => m && m.label === "更多");
-    assert.ok(more && Array.isArray(more.items), "rowMenu has More submenu");
-    const exp = more.items.find((m) => m && m.label === "导出");
-    assert.ok(exp && Array.isArray(exp.items), "More submenu has Export submenu");
+    const exp = lastMenu.find((m) => m && m.label === "导出与引用…");
+    assert.ok(exp && Array.isArray(exp.items), "rowMenu has Export & Cite submenu");
     return exp.items;
   }
 
@@ -190,6 +188,20 @@ test("single-paper Export menu shows Generate Chinese PDF only for PDF papers", 
 
   const webMenu = exportItemsFor("web889900112");
   assert.equal(webMenu.find((m) => m && m.label === "生成中文 PDF…"), undefined, "web article omits Generate Chinese PDF…");
+
+  // 详情栏“⋯”菜单一层平铺，同样只在 PDF 论文里显示“生成中文 PDF…”
+  const inDetailWhere = { closest: (sel) => (sel === "#detail" ? detailBox : null) };
+  lastMenu = null;
+  PR.rowMenu("170603762001", inDetailWhere);
+  const detailPdfItem = lastMenu.find((m) => m && m.label === "生成中文 PDF…");
+  assert.ok(detailPdfItem, "detail More menu includes Generate Chinese PDF… for PDF paper");
+  detailPdfItem.fn();
+  assert.equal(opened.length, 2);
+  assert.deepEqual(plain(opened[1].map((i) => i.id)), ["170603762001"]);
+
+  lastMenu = null;
+  PR.rowMenu("web889900112", inDetailWhere);
+  assert.equal(lastMenu.find((m) => m && m.label === "生成中文 PDF…"), undefined, "detail More menu omits Generate Chinese PDF… for web article");
 });
 
 test("batch toolbar and context menu include Chinese PDF action", () => {

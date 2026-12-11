@@ -18,6 +18,10 @@ from ..pdf import sources
 from .cover import image_tags
 
 MAX_HTML = 8 * 1024 * 1024
+MIN_BODY_TEXT = 160
+REMOVED_TAGS = ('script', 'noscript', 'base', 'iframe', 'object', 'embed', 'form', 'template')
+NON_BODY_TAGS = (*REMOVED_TAGS, 'style', 'svg', 'math', 'nav', 'footer', 'button', 'textarea', 'select')
+NON_PROSE_TAGS = (*NON_BODY_TAGS, 'pre', 'code')
 CSP = ("default-src 'none'; style-src 'unsafe-inline' https: http:; "
        "img-src data: https: http:; font-src data: https: http:; "
        "media-src data: https: http:; base-uri 'none'; form-action 'none'; frame-src 'none'; script-src 'none'")
@@ -61,49 +65,96 @@ def _read_page(url):
     return BeautifulSoup(data, 'html.parser'), final
 
 
-def _static_space_page(soup, url):
+def _space_slug(url):
+    parsed = urlparse(url)
+    match = re.fullmatch(r'([\w-]+)(?:\.static)?\.hf\.space', parsed.netloc.lower())
+    return match.group(1) if parsed.scheme == 'https' and match else None
+
+
+def _space_frame(soup, url):
     parsed = urlparse(url)
     if parsed.scheme != 'https' or parsed.netloc.lower() not in ('huggingface.co', 'www.huggingface.co'):
         return None
     space = re.fullmatch(r'/spaces/([\w-]+)/([\w-]+)/?', parsed.path)
     if not space:
         return None
-    host = '-'.join(space.groups()).lower().replace('_', '-') + '.static.hf.space'
+    # 分享页可能包含多个内嵌页面，只取与当前 Space 的作者和项目名相符的正文。
+    slug = '-'.join(space.groups()).lower().replace('_', '-')
     for frame in soup.select('iframe[src]'):
         target = urljoin(url, frame['src'])
-        address = urlparse(target)
-        if address.scheme == 'https' and address.netloc.lower() == host:
+        if _space_slug(target) == slug:
             return target
     return None
 
 
-def fetch(url: str):
+def _visible(node):
+    return not (node.has_attr('hidden') or node.get('aria-hidden') == 'true' or
+                re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', node.get('style', ''), re.I))
+
+
+def _prose(node):
+    return (not isinstance(node, (Comment, Tag)) and bool(str(node).strip()) and
+            all(p.name not in NON_PROSE_TAGS and _visible(p) and p.get('translate') != 'no' and
+                not {'katex', 'MathJax'}.intersection(p.get('class', [])) for p in node.parents))
+
+
+def _has_body_text(scope):
+    length = 0
+    for node in scope.strings:
+        if _prose(node) or (node.find_parent('pre') is not None and
+                            all(p.name not in NON_BODY_TAGS and _visible(p) for p in node.parents)):
+            length += len(str(node).strip())
+            if length >= MIN_BODY_TEXT:
+                return True
+    return False
+
+
+def _body_scope(soup):
+    for name in ('article', 'main'):
+        for candidate in soup.find_all(name):
+            if _has_body_text(candidate):
+                return candidate
+    return soup.body or soup
+
+
+def fetch(url: str, *, interactive=False):
     if urlparse(url).scheme not in ('http', 'https'):
         raise ValueError('博客导入只支持 HTTP / HTTPS 链接。')
+    if interactive and urlparse(url).scheme != 'https':
+        raise ValueError('交互网页需要公开的 HTTPS 链接。')
     from ..yanmo import web_sources, web_x  # 研墨：站点规则、正文识别、X 链接（阶段 5）
     special = web_x.special(url)
     if special:
         return web_sources.freeze(*special)
-    soup, source = _read_page(url)
-    web_sources.check_blocked(soup, source)  # 研墨：验证页不必再交给无头浏览器
-    frame = _static_space_page(soup, source)
-    final = source
-    if frame:
-        soup, final = _read_page(frame)
-    body = soup.body or soup
-    if len(body.get_text(' ', strip=True)) < 160 and soup.find('script'):
+    soup, original = _read_page(url)
+    web_sources.check_blocked(soup, original)  # 研墨：验证页不必再交给无头浏览器
+    final = original
+    target = _space_frame(soup, original)
+    if target:
+        soup, final = _read_page(target)
+        if _space_slug(final) != _space_slug(target):
+            raise ValueError('无法识别 Hugging Face Space 的正文地址。')
+    if interactive and urlparse(final).scheme != 'https':
+        raise ValueError('交互网页需要公开的 HTTPS 链接。')
+    if not _has_body_text(_body_scope(soup)) and soup.find('script'):
         soup = BeautifulSoup(render(final), 'html.parser')
-    html, meta, blocks = web_sources.freeze(soup, final)  # 研墨：先整理网页、找正文容器
-    if frame:
-        meta.update(url=source, source=source)
-    return html, meta, blocks
+    has_controls = soup.select_one('article input[type="range"], main input[type="range"], canvas, [role="slider"], d-figure input, article select') is not None
+    # 研墨：先整理网页、找正文容器
+    result, meta, blocks = web_sources.freeze(soup, final, assets=Assets(archive=not interactive))
+    if has_controls and urlparse(final).scheme == 'https':
+        meta['interactive'] = True
+    if final != original or interactive:
+        meta.update(url=original, source=original, live_url=final)
+    if interactive:
+        meta['interactive'] = True
+    return result, meta, blocks
 
 
 class Assets:
     """Best-effort self-contained styles/images, bounded to 32 MB per snapshot."""
-    def __init__(self):
+    def __init__(self, archive=True):
         self.cache = {}
-        self.remaining = 32 * 1024 * 1024
+        self.remaining = 32 * 1024 * 1024 if archive else 0
         self.requests = 0
         self.missing = []
 
@@ -159,6 +210,11 @@ def freeze(soup, url, *, assets=None):
         soup.html.insert(0, soup.new_tag('head'))
     if not soup.body:
         raise ValueError('网页没有正文。')
+    # 研墨：web_sources 认出的正文容器优先（data-yanmo-main）；X 短帖等正文不长时，容器外的标题和评论区也算进去
+    scope = soup.find(attrs={'data-yanmo-main': True}) or _body_scope(soup)
+    extra = soup.find_all(attrs={'data-yanmo-title': True}) + soup.find_all(attrs={'data-yanmo-more': True})
+    if not _has_body_text(scope) and sum(len(str(n).strip()) for part in [scope, *extra] for n in part.strings if _prose(n)) < MIN_BODY_TEXT:
+        raise ValueError('没有找到足够的博客正文；网页可能需要登录或无法在浏览器中加载。')
     title_tag = soup.find('meta', property='og:title') or soup.find('meta', attrs={'name': 'twitter:title'})
     title = title_tag.get('content', '') if title_tag else ''
     title = title or (soup.title.get_text() if soup.title else urlparse(url).hostname)
@@ -177,7 +233,7 @@ def freeze(soup, url, *, assets=None):
         src = image.get('src') or image.get('data-src')
         if src:
             assets.get(urljoin(base_url, src))
-    for el in list(soup.select('script, noscript, base, iframe, object, embed, form, template')):
+    for el in list(soup.select(', '.join(REMOVED_TAGS))):
         el.decompose()
     for el in list(soup.find_all('meta')):
         if el.has_attr('http-equiv'):
@@ -227,8 +283,7 @@ def freeze(soup, url, *, assets=None):
         if el.name == 'a' and not el.get('href', '').startswith('#'):
             el['target'], el['rel'] = '_blank', 'noopener noreferrer'
     blocks, groups = [], {}
-    # 研墨：web_sources 认出的正文容器优先（data-yanmo-main）
-    scope = soup.find(attrs={'data-yanmo-main': True}) or soup.find('article') or soup.find('main') or soup.body
+    # 研墨：data-yanmo-main 已在前面当作 scope，这里只去掉标记
     scope.attrs.pop('data-yanmo-main', None)
     title = soup.find(attrs={'data-yanmo-title': True})  # 研墨：正文容器外面的文章标题，放在第一段
     if title is not None:
@@ -247,9 +302,7 @@ def freeze(soup, url, *, assets=None):
         tail.extend(more.descendants)
     for node in lead + list(scope.descendants) + tail:
         ancestors = list(node.parents)
-        if any(p.has_attr('hidden') or p.get('aria-hidden') == 'true'
-               or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', p.get('style', ''), re.I)
-               for p in ancestors):
+        if not all(map(_visible, ancestors)):
             continue
         if isinstance(node, Tag):
             if node.name == 'img' and node.get('src') and not (str(node.get('width', '')).isdigit() and int(node['width']) <= 150):
@@ -261,11 +314,7 @@ def freeze(soup, url, *, assets=None):
                                'en': '```\n' + node.get_text() + '\n```', 'page': 1})
                 node['data-easyread-block'] = blocks[-1]['id']  # 研墨：同上
             continue
-        if isinstance(node, Comment) or not str(node).strip():
-            continue
-        if any(p.name in ('script', 'style', 'pre', 'code', 'svg', 'math', 'nav', 'footer', 'button', 'textarea', 'select')
-               or p.has_attr('hidden') or p.get('aria-hidden') == 'true' or p.get('translate') == 'no'
-               or 'katex' in p.get('class', []) or 'MathJax' in p.get('class', []) for p in node.parents):
+        if not _prose(node):
             continue
         parent = node.find_parent(re.compile(r'^h[1-6]$')) or node.find_parent(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'figcaption', 'td', 'th', 'blockquote']) or node.parent
         key = id(parent)
@@ -285,8 +334,6 @@ def freeze(soup, url, *, assets=None):
         span = soup.new_tag('span', attrs={'data-easyread-run': rid, 'style': 'display:contents'})
         span.string = text
         node.replace_with(span)
-    if sum(len(b.get('en', '')) for b in blocks) < 160:
-        raise ValueError('没有找到足够的博客正文；网页可能需要登录或无法在浏览器中加载。')
     # Logical batches only; never manufacture a PDF or change the blog's layout.
     page, size = 1, 0
     for block in blocks:

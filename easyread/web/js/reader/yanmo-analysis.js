@@ -44,7 +44,7 @@
         : PR.t("让模型把整篇论文整理成大纲，画成思维导图。可以放进论文笔记，之后和笔记的导图一样能改、能导出 XMind。")) + "</p>" +
       (deep ? '<label class="ya-field"><span>' + esc(PR.t("关注点（可不填）")) + '</span><input id="yaFocus" maxlength="300" value="' +
         esc(A.again.deep ? run.focus || (A.data.deep || {}).focus || "" : "") + '" placeholder="' + esc(PR.t("比如：这个方法放到小数据集上还成立吗")) + '"></label>' : "") +
-      '<label class="ya-field"><span>' + esc(PR.t("模型")) + '</span><select id="yaModel"' + (models.length ? "" : " disabled") + ">" +
+      '<label class="ya-field"><span>' + esc(PR.t("模型")) + '</span><select class="input" id="yaModel"' + (models.length ? "" : " disabled") + ">" +
       (opts || '<option value="">' + esc(A.data.local_only ? PR.t("还没有本地模型") : PR.t("没有可用的模型")) + "</option>") + "</select></label>" +
       '<p class="ya-privacy">' + esc(A.data.local_only ? PR.t("这篇论文仅用本地模型：正文只发给本地模型。")
         : deep ? PR.t("会把论文正文（太长时按章节节选，约 4 万字）发给所选模型，一次调用。") : PR.t("会把论文正文（太长时按章节节选，约 3 万字）发给所选模型，一次调用。")) + "</p>" +

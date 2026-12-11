@@ -234,7 +234,7 @@ function loadUtil({ innerWidth = 1000, innerHeight = 700 } = {}) {
   return { PR, body, clock, rootMenu, subMenus, openSubs, fireDoc };
 }
 
-test("submenu item renders aria-haspopup and arrow, opens on hover with right content, and skips disabled groups", () => {
+test("submenu item renders aria-haspopup and arrow, skips disabled or empty-items groups, and marks danger items", () => {
   const env = loadUtil();
   env.PR.menu({ x: 100, y: 80 }, [
     { label: "打开阅读", icon: "book", kbd: "Enter", fn() {} },
@@ -247,26 +247,39 @@ test("submenu item renders aria-haspopup and arrow, opens on hover with right co
         { label: "新建分类…", icon: "plus", fn() {} },
       ],
     },
-    { label: "移到…", icon: "folder", disabled: true, items: [] },
+    { label: "移到…", icon: "folder", disabled: true, items: [{ label: "归档", fn() {} }] },
+    { label: "空分组", icon: "folder", items: [] },
+    { label: "移到回收站", icon: "trash", danger: true, fn() {} },
   ]);
 
   const root = env.rootMenu();
   assert.ok(root.classList.contains("open"));
-  const [openBtn, catBtn, disBtn] = root.buttons();
+  const [openBtn, catBtn, disBtn, emptyBtn, dangerBtn] = root.buttons();
 
+  assert.equal(openBtn.getAttribute("type"), "button");
   assert.equal(openBtn.getAttribute("aria-haspopup"), null);
   assert.match(openBtn._rawInner, /class="kbd">Enter<\/span>/);
+  assert.equal(catBtn.getAttribute("type"), "button");
   assert.equal(catBtn.getAttribute("aria-haspopup"), "menu");
   assert.equal(catBtn.getAttribute("aria-expanded"), "false");
   assert.match(catBtn._rawInner, /class="menu-arrow"[^>]*>›<\/span>/);
   assert.equal(disBtn.disabled, true);
   assert.equal(disBtn.getAttribute("aria-haspopup"), "menu");
+  assert.match(disBtn._rawInner, /class="menu-arrow"[^>]*>›<\/span>/);
+  // 空 items 当普通菜单项，不出箭头也不标 aria-haspopup
+  assert.equal(emptyBtn.getAttribute("aria-haspopup"), null);
+  assert.equal(emptyBtn.getAttribute("aria-expanded"), null);
+  assert.doesNotMatch(emptyBtn._rawInner, /menu-arrow/);
+  assert.equal(dangerBtn.classList.contains("danger"), true);
+  assert.equal(dangerBtn.getAttribute("type"), "button");
 
-  // 悬停禁用项不弹二级菜单
+  // 悬停禁用分组或空 items 项都不弹二级菜单
   root.dispatch("mouseover", { target: disBtn });
   assert.equal(env.openSubs().length, 0);
+  root.dispatch("mouseover", { target: emptyBtn });
+  assert.equal(env.openSubs().length, 0);
 
-  // 悬停带 items 的项立即展开二级菜单，高亮父项并标记 aria-expanded="true"
+  // 悬停带非空 items 的项立即展开二级菜单，高亮父项并标记 aria-expanded="true"
   root.dispatch("mouseover", { target: catBtn });
   assert.equal(env.openSubs().length, 1);
   assert.equal(catBtn.getAttribute("aria-expanded"), "true");
@@ -462,50 +475,11 @@ test("supports 3-level nesting for detail.js More -> Export and closes deepest l
   assert.equal(env.openSubs().length, 0);
 });
 
-test("sidebar.js move menu and batch.js context menu pass nested items arrays to PR.menu", () => {
+test("batch.js context menu passes nested items arrays to PR.menu", () => {
   const t = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => (k in v ? v[k] : "{" + k + "}"));
   const esc = (s) => String(s == null ? "" : s);
 
-  // sidebar.js：“移到…”产出 items 数组；顶层无其他目标时禁用
-  let sideMenu = null;
-  const moved = [];
-  const sideListeners = new Map();
-  const sidePR = {
-    t, esc, icon: () => "", foldSlot: () => "", sideTreeHtml: () => "",
-    el: () => ({ addEventListener() {} }),
-    ls: { get: (_, d) => d, set() {} },
-    menu: (_w, items) => { sideMenu = items; },
-    $: (sel) => (sel === "#side"
-      ? { innerHTML: "", classList: { add() {}, remove() {} }, contains: () => false, addEventListener: (k, f) => sideListeners.set(k, f) }
-      : { style: { setProperty() {} }, appendChild() {} }),
-    $$: () => [],
-    lib: {
-      items: [], view: "all", tag: null,
-      side: { pinned: [], hidden: [], cats: ["ML", "ML/LLM", "Systems"] },
-      isPinned: () => false,
-      cats: () => ["ML", "ML/LLM", "Systems"],
-      inCat: () => false,
-      byId: () => null,
-      render() {},
-      moveCatTo: (c, to) => moved.push([c, to]),
-    },
-  };
-  const sideCtx = { window: { PR: sidePR }, PR: sidePR, document: { addEventListener() {}, activeElement: null, body: { classList: { add() {}, remove() {} } } } };
-  vm.runInNewContext(read("easyread/web/js/library/cat-tree.js"), sideCtx);
-  vm.runInNewContext(read("easyread/web/js/library/sidebar.js"), sideCtx);
-
-  sideListeners.get("contextmenu")({
-    clientX: 50, clientY: 60, preventDefault() {},
-    target: { closest: () => ({ dataset: { cat: "ML/LLM" } }) },
-  });
-  const moveEntry = sideMenu.find((it) => it && it.label === "移到…");
-  assert.ok(moveEntry && Array.isArray(moveEntry.items), "sidebar move entry uses items");
-  assert.equal(moveEntry.fn, undefined);
-  assert.equal(moveEntry.disabled, false);
-  assert.deepEqual(plain(moveEntry.items.map((x) => (x === "-" ? "-" : x.label))), ["移到最外层", "-", "Systems"]);
-  moveEntry.items[2].fn();
-  assert.deepEqual(moved, [["ML/LLM", "Systems"]]);
-
+  // sidebar.js 的“移到…”随上游 1.5.2 去掉了（分类改成拖拽排序、拖入成子分类），这里只查 batch.js
   // batch.js 右键菜单：“加入分类…”和“切换状态…”使用 items 数组
   let batchMenu = null;
   const listListeners = new Map();
