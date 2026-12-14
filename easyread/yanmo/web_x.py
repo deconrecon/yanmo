@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 from ..app import config
 from ..app.i18n import tr
@@ -318,7 +318,98 @@ def build(data: dict, sid: str, replies=None):
            f'<meta property="og:title" content="{_e(title)}"><meta name="author" content="{_e(who)}">'
            f'<style>{CSS}</style></head><body><article data-yanmo-main>{body}</article></body></html>')
     extra = {"authors": who, "venue": "X", "date": _date(st), "title_en": title, "web_via": "fxtwitter"}
-    return BeautifulSoup(doc, "html.parser"), url, {k: v for k, v in extra.items() if v}
+    soup = BeautifulSoup(doc, "html.parser")
+    tidy_links(soup.find("article"))
+    return soup, url, {k: v for k, v in extra.items() if v}
+
+
+# ---------- 整理正文里的链接（FxTwitter 和登录后导入都用） ----------
+# 作者在 X 长文里手写的 Markdown 链接 [网址](网址)，X 不认、原样显示，网址还被自动识别成两个链接
+_MD_LINK = re.compile(r"\[([^\[\]\n]{1,500})\]\((https?://[^\s()<>]{1,2000})\)")
+_PARA_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "figcaption", "td", "th"}
+_KEEP_TAGS = ["img", "video", "picture", "svg", "iframe", "br"]
+
+
+def _is_para(el) -> bool:
+    return isinstance(el, Tag) and (el.name in _PARA_TAGS or el.get("data-block") == "true")
+
+
+def _bare(s: str) -> str:
+    return re.sub(r"^https?://(?:www\.)?", "", s.strip(), flags=re.I).rstrip("/").lower()
+
+
+def _tidy_text(nodes: list) -> list:
+    """一段里的文字节点：[网址](网址) 只留前一个网址，[文字](网址) 去掉方括号。返回被删空的节点原来的父元素。"""
+    text = "".join(str(t) for t in nodes)
+    drop = set()
+    for m in _MD_LINK.finditer(text):
+        if _bare(m.group(1)) == _bare(m.group(2)):
+            drop.add(m.start())
+            drop.update(range(m.end(1), m.end()))
+        else:
+            drop.update((m.start(), m.end(1)))
+    emptied, pos = [], 0
+    for t in nodes if drop else []:
+        old = str(t)
+        new = "".join(ch for i, ch in enumerate(old, pos) if i not in drop)
+        pos += len(old)
+        if new == old:
+            continue
+        if new:
+            t.replace_with(NavigableString(new))
+        else:
+            emptied.append(t.parent)
+            t.extract()
+    return emptied
+
+
+def tidy_links(scope) -> None:
+    """X 正文整理：手写的 Markdown 链接收成一个链接；长文里独占一行的链接外壳 div 拆掉，链接回到句子里。代码块不动。"""
+    if not isinstance(scope, Tag):
+        return
+    groups: dict = {}
+    for t in scope.find_all(string=True):
+        if type(t) is not NavigableString or t.find_parent(["pre", "code", "script", "style", "textarea"]):
+            continue
+        box = next((p for p in t.parents if _is_para(p)), None)
+        if box is not None:
+            groups.setdefault(id(box), (box, []))[1].append(t)
+    for box, nodes in groups.values():
+        for el in _tidy_text(nodes) if "](" in "".join(nodes) else []:
+            while el is not None and el is not box and not el.decomposed and el.name in ("a", "span", "div") \
+                    and not el.get_text() and el.find(_KEEP_TAGS) is None:
+                up = el.parent
+                el.decompose()
+                el = up
+    for box in scope.select('[data-block="true"]'):
+        for a in box.find_all("a"):
+            wrap = a.parent
+            if (isinstance(wrap, Tag) and wrap is not box and wrap.name == "div" and not wrap.has_attr("data-offset-key")
+                    and [c for c in wrap.children if not (isinstance(c, NavigableString) and not c.strip())] == [a]):
+                wrap.unwrap()
+
+
+# ---------- 评论区从哪一段开始（阅读页“隐藏评论”用） ----------
+_COMMENTS_AT = re.compile(r'class="[^"]*\byx-comments\b')
+_FIRST_BLOCK = re.compile(r'data-easyread-(?:run|block)="(web-\d+)')
+
+
+def backfill_comments(ws) -> None:
+    """X 帖子在 meta.comments_from 记下评论区第一块的 id，没收评论记空串。只看一次快照，记下后不再看。"""
+    paper = ws.load("paper") or {}
+    meta = paper.get("meta") or {}
+    if meta.get("source_type") != "web" or "comments_from" in meta or not is_x(meta.get("url") or meta.get("source") or ""):
+        return
+    try:
+        raw = (ws.root / "source.html").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    found = ""
+    at = _COMMENTS_AT.search(raw)
+    first = _FIRST_BLOCK.search(raw, at.end()) if at else None
+    if first and any(b.get("id") == first.group(1) for b in paper.get("blocks") or [] if isinstance(b, dict)):
+        found = first.group(1)
+    ws.update("paper", lambda cur: cur.setdefault("meta", {}).setdefault("comments_from", found))
 
 
 # ---------- X 长文（Draft.js 格式） ----------

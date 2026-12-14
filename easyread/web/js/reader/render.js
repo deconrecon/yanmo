@@ -74,6 +74,8 @@
       PR.blockById[id] = missingReferences;
       PR.headings.push(missingReferences);
     }
+    // 研墨：隐藏评论时目录不列评论区里的标题，blockById 和 order 仍保留全量
+    if (PR.hiddenComment) PR.headings = PR.headings.filter((h) => !PR.hiddenComment(h.id));
   }
 
   function staleTag(key) { return PR.isStale(key) ? '<button class="stale-tag" data-t="stale" title="' + PR.t("你改过这段之后，译者稿又更新了") + '">' + PR.t("译者稿有更新") + "</button>" : ""; }
@@ -330,14 +332,29 @@
     const defer = opening && blocks.length >= 80 && PR.store.mode === "server" &&
       S.paper.meta?.source_type !== "web" && typeof IntersectionObserver !== "undefined";
     const sections = [];
+    const commentsFrom = PR.commentsFrom?.() || "";  // 研墨：评论区第一块之前放提示条，隐藏时跳过评论块
+    const hideComments = !!commentsFrom && !!PR.commentsHidden?.();
+    let commentsBarInserted = false;
     for (const raw of blocks) {
       const b = raw && typeof raw === "object" ? raw : null;
       if (!b || !R[b.type]) continue;
       if (S.paper.meta?.source_type === "web" && b.en?.trim() === S.paper.meta.title_en?.trim()) continue;
-      let before = "";
+      let commentsBar = "";
+      if (commentsFrom && !commentsBarInserted && (b.id === commentsFrom || PR.isCommentBlock?.(b.id))) {
+        commentsBar = PR.commentsBarHtml ? PR.commentsBarHtml() : "";
+        commentsBarInserted = true;
+      }
+      if (hideComments && PR.isCommentBlock?.(b.id)) {
+        if (commentsBar) {
+          if (defer) sections.push({ block: b, section: () => commentsBar });
+          else html += commentsBar;
+        }
+        continue;
+      }
+      let before = commentsBar;
       if (b.page && b.page > lastPage + 1) {
         const gap = allPages.filter((p) => p.n > lastPage && p.n < b.page && !done.has(p.n));
-        if (gap.length) before = gapHtml(gap);
+        if (gap.length) before += gapHtml(gap);
       }
       let extra = "";
       if (b.appendix && !appendixSeen) { extra = " appendix-start"; appendixSeen = true; }

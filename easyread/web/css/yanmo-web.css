@@ -50,3 +50,12 @@
 #importDlg .imp-bulk .linkish { color: var(--ink-3); font-size: 0.78125rem; }
 #importDlg .imp-bulk .linkish:hover { color: var(--ink); }
 #importDlg .actions { margin-top: 12px; }
+
+/* 研墨：评论区折叠提示条（yanmo-comments.js） */
+.ym-comments-bar {
+  display: flex; align-items: center; gap: 10px;
+  margin: 2.2em 0 1em; padding-top: 1em; border-top: 1px solid var(--rule);
+  font: 13px/1.5 var(--ui); color: var(--ink-3);
+}
+.ym-comments-bar.is-hidden { margin-bottom: 1.4em; }
+.ym-comments-bar .ym-comments-note { color: var(--ink-3); }

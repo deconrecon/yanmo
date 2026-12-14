@@ -202,6 +202,18 @@ class Assets:
         return re.sub(r'url\(([^)]+)\)', resource, css)
 
 
+_PARAGRAPH_TAGS = {'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'figcaption', 'td', 'th', 'blockquote'}
+
+
+def _paragraph_of(node):
+    """最近的段落容器。研墨：Draft.js 编辑器（X 长文）的一段是 data-block="true" 的 div，
+    里面链接、粗体各是一个叶子，不按它归段的话一段会被切成好几段。"""
+    for parent in node.parents:
+        if parent.name in _PARAGRAPH_TAGS or parent.get('data-block') == 'true':
+            return parent
+    return None
+
+
 def freeze(soup, url, *, assets=None):
     assets = assets or Assets()
     if not soup.html:
@@ -316,7 +328,7 @@ def freeze(soup, url, *, assets=None):
             continue
         if not _prose(node):
             continue
-        parent = node.find_parent(re.compile(r'^h[1-6]$')) or node.find_parent(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'figcaption', 'td', 'th', 'blockquote']) or node.parent
+        parent = node.find_parent(re.compile(r'^h[1-6]$')) or _paragraph_of(node) or node.parent
         key = id(parent)
         if key not in groups:
             bid = f'web-{len(blocks) + 1:04d}'

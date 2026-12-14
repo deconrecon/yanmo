@@ -368,6 +368,7 @@ def prepare(soup: BeautifulSoup, url: str, replies=None) -> dict:
     if focal is None:
         return {"venue": "X", "web_via": "login"}
     extra, handle = _extract_meta(focal, url, sid)
+    web_x.tidy_links(focal)  # 手写的 Markdown 链接、独占一行的链接外壳
     if isinstance(replies, (list, str)):
         sec = BeautifulSoup(_comments_html(replies, handle), "html.parser").find("section")
         if sec is not None:

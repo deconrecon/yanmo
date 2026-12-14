@@ -342,6 +342,8 @@ class Handler(BaseHTTPRequestHandler):
                     opened["status"] = "reading"
                 if app.location.status == "idle":
                     ws.patch_item(opened)
+                    from ..yanmo import web_x  # 研墨：X 帖子记下评论区从哪段开始（阅读页“隐藏评论”）
+                    web_x.backfill_comments(ws)
                 # Take versions before reading content: concurrent preparation
                 # can then trigger a later poll, never tag old data as current.
                 versions = ws.versions()

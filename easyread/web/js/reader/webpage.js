@@ -42,8 +42,14 @@
     [data-easyread-document]::highlight(ym-focus) { background-color:rgba(248, 230, 161, .85) }
     html[data-easyread-document], html[data-easyread-document] body { overscroll-behavior:auto!important; overscroll-behavior-y:auto!important }
     html[data-easyread-document] { overflow-y:hidden!important }
+    html[data-easyread-hide-comments] .yx-comments { display:none!important }
+    [data-easyread-comments-bar] { display:flex; align-items:center; gap:10px; margin:16px 0 8px; padding:6px 0; font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:inherit; opacity:.78 }
+    [data-easyread-comments-bar] [hidden] { display:none!important }
+    [data-easyread-comments-bar] span { opacity:.85 }
+    [data-easyread-comments-bar] button { padding:2px 9px; border:1px solid currentColor; border-radius:6px; background:transparent; color:inherit; font:inherit; line-height:1.5; cursor:pointer; opacity:.85 }
+    [data-easyread-comments-bar] button:hover { opacity:1 }
   `;
-  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮；最后两条覆盖快照自带的 overscroll-behavior 和 html 纵向滚动，把滚轮交回外层页面
+  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮；其后覆盖快照自带的 overscroll-behavior 和 html 纵向滚动，最后几条用于隐藏/显示评论区
 
   PR.webRect = function (el) {
     if (!loaded || el?.ownerDocument !== doc()) return null;
@@ -94,6 +100,7 @@
 
   PR.webContentWindow = () => nativeMode && loaded ? frame.contentWindow : null;
   PR.webSearchGroups = () => !nativeMode || !loaded ? null : (S.paper.blocks || []).flatMap(b =>
+    PR.hiddenComment?.(b.id) ? [] :  // 研墨：隐藏的评论不参与页内查找
     ["zh", "en"].map(side => ({ roots: rootsFor(b.id, side), block: hosts.get(b.id), domId: "b-" + b.id }))
       .filter(group => group.block && group.roots.length));
 
@@ -193,8 +200,54 @@
     }
     PR.applyMarks();
     renderPins();
+    syncComments(false);  // 研墨：同步评论显隐与提示条文字
     resize(true);
   }
+  // 研墨：在快照的 .yx-comments 前插入提示条并同步评论显隐状态
+  function mountCommentsBar() {
+    const d = doc();
+    const from = PR.commentsFrom?.();
+    if (!d || !from || d.querySelector?.("[data-easyread-comments-bar]")) return;
+    const section = hosts.get(from)?.closest?.(".yx-comments") || d.querySelector?.(".yx-comments");
+    if (!section) return;
+    const bar = d.createElement("div");
+    bar.dataset.easyreadCommentsBar = "";
+    bar.setAttribute?.("translate", "no");
+    bar.setAttribute?.("contenteditable", "false");
+    const note = d.createElement("span");
+    const btn = d.createElement("button");
+    btn.type = "button";
+    btn.addEventListener?.("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      PR.setCommentsHidden?.(!PR.commentsHidden?.());
+    });
+    bar.append?.(note, btn);
+    section.before?.(bar);
+  }
+  function syncComments(shouldResize = true) {
+    const d = doc();
+    if (!d) return;
+    mountCommentsBar();
+    const hidden = !!PR.commentsHidden?.();
+    const root = d.documentElement;
+    if (root) {
+      if (hidden) root.dataset.easyreadHideComments = "";
+      else delete root.dataset.easyreadHideComments;
+    }
+    const bar = d.querySelector?.("[data-easyread-comments-bar]");
+    if (bar) {
+      const note = bar.querySelector?.("span");
+      const btn = bar.querySelector?.("button");
+      if (note) {
+        note.textContent = hidden ? PR.t("评论已隐藏") : "";
+        note.hidden = !hidden;
+      }
+      if (btn) btn.textContent = hidden ? PR.t("显示评论") : PR.t("隐藏评论");
+    }
+    if (shouldResize) resize(true);
+  }
+  PR.webSyncComments = () => syncComments(true);
   // 研墨：量快照里最后一块真正有内容的元素的下沿，裁掉虚拟列表等留下的尾部空白占位
   const CONTENT_TAGS = new Set(["IMG", "VIDEO", "SVG", "CANVAS", "PICTURE", "IFRAME", "TABLE", "PRE"]);
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
@@ -504,7 +557,7 @@
       syncLayout();
       frame.addEventListener("load", () => {
         if (!frame.hasAttribute("src") && !frame.hasAttribute("srcdoc")) return;
-        loaded = true; register(); bind(); updateText();
+        loaded = true; register(); bind(); syncComments(false); updateText();  // 研墨：加载完成时插入并同步评论提示条
         PR.emit?.("web-layout"); // 研墨：iframe 就绪后画出智能划线预览
         if (doc()?.querySelector('canvas, input[type="range"], [role="slider"], [data-easyread-interactive]')) PR.detectInlineWeb?.();
         if (!nativeMode) return;
