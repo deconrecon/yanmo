@@ -5,6 +5,7 @@
   const S = PR.state;
   const isWeb = () => S.paper?.meta?.source_type === "web";
   let frame, layout, nativeMode = true, pendingPosition, loaded = false, dirty = false, resizing = false, lastView, lastOrder;
+  let snapshotVersion = 0;  // 研墨：重载快照时加版本参数绕过缓存
   const runs = new Map(), hosts = new Map(), editors = new Map(), codeRoots = new Map();
   const doc = () => loaded ? frame.contentDocument : null;
   const selection = () => doc()?.getSelection();
@@ -48,8 +49,23 @@
     [data-easyread-comments-bar] span { opacity:.85 }
     [data-easyread-comments-bar] button { padding:2px 9px; border:1px solid currentColor; border-radius:6px; background:transparent; color:inherit; font:inherit; line-height:1.5; cursor:pointer; opacity:.85 }
     [data-easyread-comments-bar] button:hover { opacity:1 }
+    .yx-imgtext { border-left:3px solid #d2d2d7; padding-left:.9em; margin:.4em 0 1.6em }
+    .yx-imgtext h2 { font-size:1.15em; margin:.9em 0 .4em }
+    .yx-imgtext h3 { font-size:1.05em; margin:.7em 0 .35em }
+    .yx-imgtext > :first-child { margin-top:0 }
+    .yx-imgtext > :last-child { margin-bottom:0 }
+    [data-easyread-imgtext-bar] { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin:0 0 14px; padding:6px 0; font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:inherit; opacity:.78 }
+    [data-easyread-imgtext-bar][hidden], [data-easyread-imgtext-bar] [hidden] { display:none!important }
+    [data-easyread-imgtext-bar] .ym-it-text { flex:1 1 180px; opacity:.85 }
+    [data-easyread-imgtext-bar] .ym-it-acts { display:inline-flex; align-items:center; gap:6px }
+    [data-easyread-imgtext-bar] button { padding:2px 9px; border:1px solid currentColor; border-radius:6px; background:transparent; color:inherit; font:inherit; line-height:1.5; cursor:pointer; opacity:.85 }
+    [data-easyread-imgtext-bar] button:hover { opacity:1 }
+    [data-easyread-imgtext-bar] button:disabled { opacity:.45; cursor:default }
+    [data-easyread-imgtext-bar] .ym-it-close { border-color:transparent; padding:2px 6px }
+    [data-easyread-imgtext-bar] .ym-it-spin { display:inline-block; width:11px; height:11px; margin-right:6px; vertical-align:-1px; border:1.5px solid currentColor; border-top-color:transparent; border-radius:50%; animation:er-spin .7s linear infinite }
+    @keyframes er-spin { to { transform:rotate(360deg) } }
   `;
-  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮；其后覆盖快照自带的 overscroll-behavior 和 html 纵向滚动，最后几条用于隐藏/显示评论区
+  // 研墨：FRAME_STYLE 末尾的 ym-* 是智能划线的预览高亮；其后覆盖快照自带的 overscroll-behavior 和 html 纵向滚动，最后几条用于隐藏/显示评论区和图内文字提示条
 
   PR.webRect = function (el) {
     if (!loaded || el?.ownerDocument !== doc()) return null;
@@ -201,6 +217,7 @@
     PR.applyMarks();
     renderPins();
     syncComments(false);  // 研墨：同步评论显隐与提示条文字
+    syncImgText(false);   // 研墨：同步图内文字提示条
     resize(true);
   }
   // 研墨：在快照的 .yx-comments 前插入提示条并同步评论显隐状态
@@ -248,6 +265,109 @@
     if (shouldResize) resize(true);
   }
   PR.webSyncComments = () => syncComments(true);
+  // 研墨：在快照正文顶部挂载“识别图中文字”提示条并同步状态
+  function mountImgTextBar() {
+    const d = doc();
+    if (!d || d.querySelector?.("[data-easyread-imgtext-bar]")) return null;
+    const host = d.querySelector?.(".yx-post") || d.querySelector?.("article") || d.body;
+    if (!host) return null;
+    const bar = d.createElement("div");
+    bar.dataset.easyreadImgtextBar = "";
+    bar.setAttribute?.("translate", "no");
+    bar.setAttribute?.("contenteditable", "false");
+    bar.setAttribute?.("role", "status");
+    bar.hidden = true;
+    const spin = d.createElement("span");
+    spin.className = "ym-it-spin";
+    spin.setAttribute?.("aria-hidden", "true");
+    spin.hidden = true;
+    const text = d.createElement("span");
+    text.className = "ym-it-text";
+    const label = d.createElement("span");
+    text.append?.(spin, label);
+    const acts = d.createElement("span");
+    acts.className = "ym-it-acts";
+    const actBtn = d.createElement("button");
+    actBtn.type = "button";
+    actBtn.dataset.ymImgtextAct = "run";
+    const closeBtn = d.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "ym-it-close";
+    closeBtn.dataset.ymImgtextAct = "dismiss";
+    closeBtn.textContent = "×";
+    acts.append?.(actBtn, closeBtn);
+    bar.append?.(text, acts);
+    bar.addEventListener?.("click", (e) => {
+      const btn = e.target?.closest?.("[data-ym-imgtext-act]");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const act = btn.dataset?.ymImgtextAct;
+      if (act === "run") PR.yanmoImgText?.run?.();
+      else if (act === "settings") PR.yanmoImgText?.openSettings?.();
+      else if (act === "dismiss") PR.yanmoImgText?.dismissBar?.();
+    });
+    if (host.prepend) host.prepend(bar);
+    else if (host.insertBefore) host.insertBefore(bar, host.firstChild || null);
+    return bar;
+  }
+  function syncImgText(shouldResize = true) {
+    const d = doc();
+    if (!d) return;
+    const state = PR.yanmoImgText?.barState?.();
+    let bar = d.querySelector?.("[data-easyread-imgtext-bar]");
+    if (!state) {
+      if (bar && !bar.hidden) {
+        bar.hidden = true;
+        if (shouldResize) resize(true);
+      }
+      return;
+    }
+    if (!bar) bar = mountImgTextBar();
+    if (!bar) return;
+    bar.hidden = false;
+    const spin = bar.querySelector?.(".ym-it-spin");
+    const label = bar.querySelector?.(".ym-it-text > span:last-child");
+    const acts = bar.querySelector?.(".ym-it-acts");
+    const actBtn = acts?.querySelector?.("button:first-child");
+    const closeBtn = bar.querySelector?.(".ym-it-close");
+    if (state.mode === "started") {
+      if (spin) spin.hidden = false;
+      if (label) label.textContent = PR.t("正在识别图中文字…");
+      if (acts) acts.hidden = true;
+    } else {
+      if (spin) spin.hidden = true;
+      if (label) label.textContent = PR.t("这篇的正文在图片里，识别图中文字后才能翻译。");
+      if (acts) acts.hidden = false;
+      if (actBtn) {
+        actBtn.dataset.ymImgtextAct = state.ready ? "run" : "settings";
+        actBtn.textContent = state.ready ? PR.t("识别图中文字") : PR.t("设置 MinerU…");
+        actBtn.disabled = !!(state.ready && state.busy);
+      }
+      if (closeBtn) {
+        const tip = PR.t("这篇不再提示");
+        closeBtn.setAttribute?.("aria-label", tip);
+        closeBtn.setAttribute?.("title", tip);
+      }
+    }
+    if (shouldResize) resize(true);
+  }
+  PR.webSyncImgText = () => syncImgText(true);
+  // 研墨：图内文字识别完成后重载网页快照并保持阅读位置
+  PR.reloadWebSnapshot = function () {
+    if (!frame || !isWeb() || S.web_snapshot) return;
+    snapshotVersion = Math.max(Date.now(), snapshotVersion + 1);
+    if (nativeMode) {
+      if (loaded && PR.progressOp) pendingPosition = PR.progressOp();
+      loaded = false; dirty = false;
+      runs.clear(); hosts.clear(); editors.clear(); codeRoots.clear();
+      frame.src = "/p/" + PR.pid + "/source.html?v=" + snapshotVersion;
+    } else {
+      loaded = false; dirty = false;
+      runs.clear(); hosts.clear(); editors.clear(); codeRoots.clear();
+      frame.removeAttribute("src");
+    }
+  };
   // 研墨：量快照里最后一块真正有内容的元素的下沿，裁掉虚拟列表等留下的尾部空白占位
   const CONTENT_TAGS = new Set(["IMG", "VIDEO", "SVG", "CANVAS", "PICTURE", "IFRAME", "TABLE", "PRE"]);
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
@@ -557,18 +677,18 @@
       syncLayout();
       frame.addEventListener("load", () => {
         if (!frame.hasAttribute("src") && !frame.hasAttribute("srcdoc")) return;
-        loaded = true; register(); bind(); syncComments(false); updateText();  // 研墨：加载完成时插入并同步评论提示条
+        loaded = true; register(); bind(); syncComments(false); syncImgText(false); updateText();  // 研墨：加载完成时插入并同步评论与图内文字提示条
         PR.emit?.("web-layout"); // 研墨：iframe 就绪后画出智能划线预览
         if (doc()?.querySelector('canvas, input[type="range"], [role="slider"], [data-easyread-interactive]')) PR.detectInlineWeb?.();
         if (!nativeMode) return;
-        if (pendingPosition) { alignPosition(pendingPosition); pendingPosition = null; }
+        if (pendingPosition) { const pos = pendingPosition; pendingPosition = null; alignPosition(pos); requestAnimationFrame(() => alignPosition(pos)); }
         else if (location.hash.startsWith("#b-")) PR.jumpTo(location.hash.slice(1), { noBack: true, instant: true });
         else PR.restoreProgress();
       });
       PR.loadWebSnapshot = () => {
         if (frame.hasAttribute("src") || frame.hasAttribute("srcdoc")) return;
         if (S.web_snapshot) frame.srcdoc = S.web_snapshot;
-        else frame.src = "/p/" + PR.pid + "/source.html";
+        else frame.src = "/p/" + PR.pid + "/source.html" + (snapshotVersion ? "?v=" + snapshotVersion : "");  // 研墨：切回网页排版时加载最新快照
       };
       if (window.frameElement?.dataset.requestInline) {
         delete window.frameElement.dataset.requestInline;

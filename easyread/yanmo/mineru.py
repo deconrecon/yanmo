@@ -1,4 +1,4 @@
-"""研墨：MinerU PDF 版面解析接入（设置、客户端、缓存与翻译流程对接）。
+"""研墨：MinerU PDF 版面解析接入（设置、客户端、缓存与翻译流程对接）；网页文章的图片也走这里（image_text.py）。
 
 仅支持自建 MinerU 服务（MinerU 4.x V1 任务接口与 2.x/3.x /file_parse），不上传到第三方云端。
 - 设置保存在应用配置旁边的 yanmo-mineru.json，密钥在返回给界面时打码。
@@ -460,6 +460,19 @@ def _format_page_range(pages: list[int]) -> str:
     return ",".join(ranges)
 
 
+def same_origin(base_url: str, url: str) -> str:
+    """服务端给的上传、结果链接指向服务自己（同一主机名）时，改用设置里的协议和端口。
+
+    MinerU 放在 HTTPS 反向代理后面时，按自己收到的请求拼链接，会给出 http:// 开头、
+    却是代理 TLS 端口的地址，直接用会失败（代理回 502）。相对链接照常拼到服务地址上。
+    """
+    full = urllib.parse.urljoin(base_url.rstrip("/") + "/", url)
+    base, got = urllib.parse.urlsplit(base_url), urllib.parse.urlsplit(full)
+    if got.hostname and base.hostname and got.hostname.lower() == base.hostname.lower():
+        got = got._replace(scheme=base.scheme, netloc=base.netloc)
+    return urllib.parse.urlunsplit(got)
+
+
 def _cancel_v1_task(base_url: str, task_id: str, auth: dict[str, str]) -> None:
     try:
         _http_request(
@@ -515,7 +528,7 @@ def _parse_v1_group(
         if cancel and cancel.is_set():
             _cancel_v1_task(base_url, str(task_id), auth)
             raise engines.Cancelled()
-        up_url = urllib.parse.urljoin(base_url + "/", str(up["url"]))
+        up_url = same_origin(base_url, str(up["url"]))
         up_headers = dict(up.get("headers") or {"Content-Type": "application/octet-stream"})
         for k, v in auth.items():
             up_headers.setdefault(k, v)
@@ -539,7 +552,7 @@ def _parse_v1_group(
             rurl = f_detail.get("result_url")
             if not rurl:
                 raise MinerUError(tr("MinerU 解析完成但缺少结果链接"))
-            full_rurl = urllib.parse.urljoin(base_url + "/", str(rurl))
+            full_rurl = same_origin(base_url, str(rurl))
             _, res_bytes = _http_request(full_rurl, headers=poll_headers, timeout=60)
             try:
                 if res_bytes[:2] == b"PK":
@@ -557,6 +570,130 @@ def _parse_v1_group(
         time.sleep(_POLL_INTERVAL)
     _cancel_v1_task(base_url, str(task_id), auth)
     raise MinerUError(tr("MinerU 解析超时"))
+
+
+def _error_text(err) -> str:
+    if isinstance(err, dict):
+        return f"{err.get('code', 'failed')}: {err.get('message', 'MinerU task failed')}".strip(": ")
+    return str(err or "MinerU task failed")
+
+
+def _fetch_result(base_url: str, auth: dict[str, str], rurl: str) -> list[dict]:
+    _, res_bytes = _http_request(same_origin(base_url, rurl), headers={"Accept": "application/json", **auth}, timeout=60)
+    try:
+        if res_bytes[:2] == b"PK":
+            return mineru_blocks.extract_zip_content_list(res_bytes)
+        return mineru_blocks.extract_json_content_list(json.loads(res_bytes.decode("utf-8", errors="replace")))
+    except (mineru_blocks.ParseFormatError, ValueError) as exc:
+        raise MinerUError(str(exc)) from exc
+
+
+def parse_files_v1(
+    base_url: str,
+    auth: dict[str, str],
+    files: list[tuple[str, bytes, str]],
+    tier: str,
+    cancel,
+    on_file,
+    timeout: int = DEFAULT_TIMEOUT,
+) -> None:
+    """研墨：把几个整份解析的文件（图片）作为一个 V1 任务提交，不带 page_range（只有 PDF 支持）。
+
+    files 是 [(文件名, 内容, sha256)]；每个文件做完或失败时回调 on_file(下标, 条目列表或 None, 错误说明)。
+    服务端按顺序逐个处理，总时限按文件数放宽。
+    """
+    if not files:
+        return
+    if cancel and cancel.is_set():
+        raise engines.Cancelled()
+    headers = {"Content-Type": "application/json", "Accept": "application/json", **auth}
+    body = {
+        "files": [{"file_name": name, "bytes": len(data), "sha256sum": sha} for name, data, sha in files],
+        "tier": tier,
+        "ocr_mode": "auto",
+        "output_formats": ["default"],
+    }
+    _, raw = _http_request(f"{base_url}/v1/tasks", method="POST", data=json.dumps(body).encode("utf-8"),
+                           headers=headers, timeout=30)
+    created = json.loads(raw.decode("utf-8", errors="replace"))
+    task_id = created.get("task_id")
+    entries = created.get("files") or []
+    if not task_id or len(entries) != len(files):
+        raise MinerUError(tr("MinerU 未返回任务信息"))
+    index_of = {str(e.get("file_id")): i for i, e in enumerate(entries) if isinstance(e, dict) and e.get("file_id")}
+    for entry, (_name, data, _sha) in zip(entries, files):
+        up = entry.get("upload") if isinstance(entry, dict) else None
+        if isinstance(up, dict) and up.get("url"):
+            if cancel and cancel.is_set():
+                _cancel_v1_task(base_url, str(task_id), auth)
+                raise engines.Cancelled()
+            up_headers = dict(up.get("headers") or {"Content-Type": "application/octet-stream"})
+            for k, v in auth.items():
+                up_headers.setdefault(k, v)
+            _http_request(same_origin(base_url, str(up["url"])), method="PUT", data=data, headers=up_headers,
+                          timeout=max(60, timeout // 2))
+
+    poll_headers = {"Accept": "application/json", **auth}
+    deadline = time.monotonic() + timeout + 120 * len(files)
+    reported: set[int] = set()
+    while time.monotonic() < deadline:
+        if cancel and cancel.is_set():
+            _cancel_v1_task(base_url, str(task_id), auth)
+            raise engines.Cancelled()
+        _, poll_raw = _http_request(f"{base_url}/v1/tasks/{urllib.parse.quote(str(task_id))}",
+                                    headers=poll_headers, timeout=30)
+        st = json.loads(poll_raw.decode("utf-8", errors="replace"))
+        for pos, f in enumerate(st.get("files") or []):
+            if not isinstance(f, dict):
+                continue
+            i = index_of.get(str(f.get("file_id")), pos)
+            if i in reported or i >= len(files):
+                continue
+            fstatus = f.get("status")
+            if fstatus == "completed":
+                if not f.get("result_url"):
+                    reported.add(i)
+                    on_file(i, None, tr("MinerU 解析完成但缺少结果链接"))
+                    continue
+                items = _fetch_result(base_url, auth, str(f["result_url"]))
+                reported.add(i)
+                on_file(i, items, "")
+            elif fstatus in ("failed", "canceled"):
+                reported.add(i)
+                on_file(i, None, _error_text(f.get("error")))
+        if len(reported) >= len(files):
+            return
+        if st.get("status") in ("failed", "canceled", "completed", "partial"):
+            err = _error_text(st.get("error")) if st.get("status") in ("failed", "canceled") else tr("MinerU 未返回这张图的结果")
+            for i in range(len(files)):
+                if i not in reported:
+                    reported.add(i)
+                    on_file(i, None, err)
+            return
+        time.sleep(_POLL_INTERVAL)
+    _cancel_v1_task(base_url, str(task_id), auth)
+    raise MinerUError(tr("MinerU 解析超时"))
+
+
+def parse_file_legacy(base_url: str, auth: dict[str, str], data: bytes, name: str, cancel,
+                      timeout: int = DEFAULT_TIMEOUT) -> list[dict]:
+    """研墨：旧版 /file_parse 整份解析一个文件（图片），中英文都认。"""
+    if cancel and cancel.is_set():
+        raise engines.Cancelled()
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    ctype = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+             "gif": "image/gif", "bmp": "image/bmp"}.get(ext, "application/octet-stream")
+    fields = {"return_content_list": "true", "return_middle_json": "false", "return_md": "false",
+              "parse_method": "auto", "lang_list": "ch", "formula_enable": "true", "table_enable": "true"}
+    body, content_type = _encode_multipart(fields, [("files", name, data, ctype)])
+    _, raw = _http_request(f"{base_url}/file_parse", method="POST", data=body,
+                           headers={"Content-Type": content_type, "Accept": "application/json", **auth}, timeout=timeout)
+    try:
+        if raw[:2] == b"PK":
+            return mineru_blocks.extract_zip_content_list(raw)
+        return mineru_blocks.extract_json_content_list(json.loads(raw.decode("utf-8", errors="replace")))
+    except (mineru_blocks.ParseFormatError, ValueError) as exc:
+        raise MinerUError(str(exc)) from exc
 
 
 def _parse_legacy_group(

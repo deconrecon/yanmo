@@ -207,6 +207,7 @@
     if (b.cont) c += " cont";
     if (b.role === "abstract") c += " abstract";
     if (b.role === "footnote") c += " footnote";
+    if (b.image_text) c += " ym-imgtext";  // 研墨：图内识别出的文字块
     return c;
   }
   const edited = (b) => PR.blockKeys(b).some((k) => PR.editOf(k));
@@ -325,7 +326,7 @@
   PR.renderPaper = function (opening = false) {
     PR.cancelPaperChunks?.();
     buildIndex();
-    let html = headHtml() + (PR.yanmoScan ? PR.yanmoScan.readerHtml() : "") + (PR.store.mode === "server" ? PR.pageCapHtml(S.job) : ""), appendixSeen = false, lastPage = 0;  // 研墨：扫描件提示
+    let html = headHtml() + (PR.yanmoScan ? PR.yanmoScan.readerHtml() : "") + (PR.yanmoImgText ? PR.yanmoImgText.readerHtml() : "") + (PR.store.mode === "server" ? PR.pageCapHtml(S.job) : ""), appendixSeen = false, lastPage = 0;  // 研墨：扫描件与图内文字提示
     const done = new Set((S.paper.translation || {}).done_pages || []);
     const allPages = (S.paper.meta || {}).pages || [];
     const blocks = S.paper.blocks || [];

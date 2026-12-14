@@ -279,6 +279,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/yanmo/mineru/install":  # 研墨：轮询本机 MinerU 一键安装状态
             from ..yanmo import mineru_install, mineru_local
             return self._json(200, {"install": mineru_install.status(), "local": mineru_local.status()})
+        if path == "/api/yanmo/image-text":  # 研墨：网页文章图中文字的状态（几张图、要不要提示、MinerU 能不能用）
+            from ..yanmo import image_text
+            ws = lib.ws(parse_qs(url.query).get("id", [""])[0])
+            if not ws:
+                return self._json(404, {"error": tr("没有这篇论文")})
+            return self._json(200, image_text.status(ws))
         if path == "/api/yanmo/mineru/scan":  # 研墨：扫描件提示状态与 MinerU 可用性
             from ..yanmo import scanned
             ws = lib.ws(parse_qs(url.query).get("id", [""])[0])
@@ -502,6 +508,15 @@ class Handler(BaseHTTPRequestHandler):
             if path.endswith("/local/install/cancel"):
                 return self._json(200, {"install": mineru_install.cancel(), "local": mineru_local.status()})
             return self._json(200, {"settings": mineru.save_settings(body), "local": mineru_local.status(), "install": mineru_install.status()})
+        if path == "/api/yanmo/image-text":  # 研墨：网页文章用 MinerU 识别图中文字，再翻译
+            from ..yanmo import image_text
+            body = json.loads(self._body() or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError(i18n.tr("参数不对"))
+            ws = lib.ws(str(body.get("id") or ""))
+            if not ws:
+                return self._json(404, {"error": tr("没有这篇论文")})
+            return self._json(200, image_text.start(ws, app.jobs, body))
         if path == "/api/yanmo/mineru/scan":  # 研墨：扫描件用 MinerU 整理原文
             from ..yanmo import scanned
             body = json.loads(self._body() or b"{}")

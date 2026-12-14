@@ -59,3 +59,6 @@
 }
 .ym-comments-bar.is-hidden { margin-bottom: 1.4em; }
 .ym-comments-bar .ym-comments-note { color: var(--ink-3); }
+
+/* 研墨：图内识别出的文字块（yanmo-imgtext.js） */
+.blk.ym-imgtext { border-left: 3px solid var(--rule); padding-left: .8em; }

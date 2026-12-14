@@ -219,6 +219,9 @@ class Jobs:
         if job.get("type") == "figure-images":
             from . import figure_jobs
             return figure_jobs.run(self, ws, job, config.load(), cancel)
+        if job.get("type") == "yanmo-image-text":  # 研墨：网页文章识别图中文字
+            from ..yanmo import image_text
+            return image_text.run(self, ws, job, cancel)
         cfg = engine_for(config.load(), job.get("model"))
         from ..yanmo import local_only  # 研墨：仅本地的论文改用本地模型
         cfg, _ = local_only.for_paper(cfg, ws)

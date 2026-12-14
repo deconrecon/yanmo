@@ -2990,5 +2990,22 @@
   "选择或输入分类名称": "Choose or enter a category name",
   "隐藏评论": "Hide replies",
   "显示评论": "Show replies",
-  "评论已隐藏": "Replies hidden"
+  "评论已隐藏": "Replies hidden",
+  "正在识别图中文字…": "Reading text in images…",
+  "识别图中文字": "Read text in images",
+  "这篇的正文在图片里，识别图中文字后才能翻译。": "This article's text is inside its images. Read the text in the images to translate it.",
+  "只有网页文章能识别图中文字": "Only web articles can read text in images",
+  "这篇没有要识别的图片": "This article has no images to read",
+  "没有可用的 MinerU 服务": "No MinerU service is available",
+  "没有可用的模型，图中文字先放原文": "No model is available, so the text from the images stays untranslated",
+  "正在翻译图中文字（{a}/{b} 批）": "Translating text from images (batch {a}/{b})",
+  "模型漏译了部分段落": "The model left some paragraphs untranslated",
+  "图中文字第 {n} 批没译成功：{err}": "Batch {n} of the text from images was not translated: {err}",
+  "MinerU 没认出图中文字：{err}": "MinerU could not read the text in the images: {err}",
+  "正在识别图中文字（{a}/{b} 张）": "Reading text in images ({a}/{b})",
+  "MinerU 识别了 {n} 张图（档位 {tier}），得到 {m} 段文字": "MinerU read {n} images (tier {tier}) and found {m} paragraphs",
+  "图中文字识别完成：{n} 张图，{m} 段": "Text in images read: {n} images, {m} paragraphs",
+  "{n} 张没识别成功": "{n} images could not be read",
+  "{n} 段没译成功": "{n} paragraphs were not translated",
+  "MinerU 未返回这张图的结果": "MinerU returned no result for this image"
 }
