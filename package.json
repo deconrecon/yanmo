@@ -1,6 +1,6 @@
 {
   "name": "yanmo-desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "研墨：论文阅读、翻译、批注与研究工作区（基于 EasyRead）",
   "author": "YanMo contributors",
   "main": "electron/main.cjs",
